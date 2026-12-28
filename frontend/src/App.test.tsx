@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { historyManifest } from "@tests/history";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { createSignal, Show, useContext } from "solid-js";
+import { createSignal, ErrorBoundary, Show, useContext } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { makeTask } from "@tests/task";
 import { wireJSON } from "@tests/wire";
@@ -276,6 +276,7 @@ beforeEach(() => {
   fetchRouter.apiGet(/\/history\/stats$/, () => ({ samples: [] }));
   fetchRouter.apiGet(/\/history\/manifest$/, () => historyManifest([], ""));
   fetchRouter.apiGet("/server-info/config", () => ({ authProviders: [] }));
+  fetchRouter.apiGet("/api/caic/v2/server/tailscale-key", () => ({ source: "none", tags: [] }));
   fetchRouter.apiGet("/.well-known/gomode.json", () => ({
     apiVersion: 1,
     service: "caic",
@@ -287,7 +288,9 @@ beforeEach(() => {
   }));
   taskSources.length = 0;
   initialTaskSnapshot = [];
-  window.__CAIC_BOOTSTRAP__ = { authProviders: [] };
+  // Unmounting the app while signed in keeps its drafts.
+  sessionStorage.clear();
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: [] };
   window.history.replaceState(null, "", "/");
   delete window.goModeHost;
   const taskEvents: typeof api.globalTaskEvents = (handlers) => {
@@ -509,6 +512,7 @@ it("keeps auth-disabled preparation usable after a task stream error and reconne
 
 it("revokes authenticated preparation when a task stream error confirms a missing session", async () => {
   window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
   };
@@ -534,6 +538,7 @@ it("revokes authenticated preparation when a task stream error confirms a missin
 
 it("rebinds prepared task data after a same-account session replacement", async () => {
   window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
   };
@@ -555,6 +560,7 @@ it("rebinds prepared task data after a same-account session replacement", async 
 
 it("reloads instead of adopting another account over rendered task state", async () => {
   window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
   };
@@ -659,6 +665,7 @@ describe("structured warnings", () => {
 
 it("removes account data when the event stream discovers /api/caic/v2/auth/me returned 404", async () => {
   window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
   };
@@ -4807,6 +4814,62 @@ it("drops restored drafts and late failures of tasks missing from a complete sna
   }
 });
 
+it("keeps drafts when an error replaces the app, and restores them on retry", async () => {
+  const [crashed, setCrashed] = createSignal(false);
+  let store: AppStore | null = null;
+  const view = render(() => (
+    <AuthProvider>
+      <MemoryRouter
+        root={(props) => (
+          <ErrorBoundary
+            fallback={(_error: unknown, reset) => (
+              <button type="button" onClick={reset}>
+                Retry
+              </button>
+            )}
+          >
+            <HostModeProvider>
+              <Show when={useAuth().ready()}>
+                <AppStateProvider>{props.children}</AppStateProvider>
+              </Show>
+            </HostModeProvider>
+          </ErrorBoundary>
+        )}
+      >
+        <Route
+          path="/"
+          component={() => {
+            store = useAppState();
+            return (
+              <span>
+                {(() => {
+                  if (crashed()) throw new Error("render failed");
+                  return "Store ready";
+                })()}
+              </span>
+            );
+          }}
+        />
+      </MemoryRouter>
+    </AuthProvider>
+  ));
+  try {
+    await screen.findByText("Store ready");
+    const before = store as AppStore | null;
+    before?.setPrompt("unsent prompt");
+    setCrashed(true);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    setCrashed(false);
+    fireEvent.click(retry);
+    await screen.findByText("Store ready");
+    const after = store as AppStore | null;
+    expect(after).not.toBe(before);
+    expect(after?.prompt()).toBe("unsent prompt");
+  } finally {
+    view.unmount();
+  }
+});
+
 it("rejects task image adoption at the owner boundary before SSE introduction and after deletion", async () => {
   const { create, revoke } = enableImageDrafts();
   const { store, view } = await renderStore();
@@ -4995,6 +5058,7 @@ it("keeps a heartbeating task stream and restarts it offline", async () => {
 for (const retirement of ["hidden", "offline", "dispose"] as const) {
   it(`cancels an in-flight connection auth probe when ${retirement}`, async () => {
     window.__CAIC_BOOTSTRAP__ = {
+      build: "test",
       authProviders: ["github"],
       user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
     };

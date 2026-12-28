@@ -271,6 +271,9 @@ type UserResp struct {
 type AuthBootstrapResp struct {
 	AuthProviders []string  `json:"authProviders"`
 	User          *UserResp `json:"user,omitzero"`
+	// Build identifies the frontend build of the document. Every response names
+	// the build that the server serves now in its X-Caic-Build header.
+	Build string `json:"build"`
 }
 
 // CIStatus is the CI check state for a task or repo default branch.

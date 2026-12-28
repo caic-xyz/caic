@@ -1,15 +1,30 @@
-// Detects that the server serves another frontend build than the one this page runs.
+// Tracks whether the server serves another frontend build than the one this page runs.
 
-import { fetchServer } from "./errors";
+import { createSignal } from "solid-js";
+import type { AuthBootstrapResp } from "@sdk/types.gen";
+
+declare global {
+  interface Window {
+    /** Auth state and build injected into the SPA document by the backend. */
+    __CAIC_BOOTSTRAP__?: AuthBootstrapResp;
+  }
+}
+
+const [newBuildServed, setNewBuildServed] = createSignal(false);
+
+/** newBuildServed reports whether a response came from a server with another build. Only a reload leaves that state. */
+export { newBuildServed };
 
 /**
- * servesNewBuild compares the entry script that the server's index.html names with the one this page loaded. A
- * development server names no built script, so it never reports a new build.
+ * noteServedBuild compares the build that a response names with this page's. A document from the Vite dev server has no
+ * build, and an error page of a proxy names none, so neither reports a new one. A response with a max-age, such as a
+ * history slice, can come from the browser's cache and name an older build, which would reload the page forever.
  */
-export async function servesNewBuild(signal: AbortSignal): Promise<boolean> {
-  const loaded = document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.src;
-  if (!loaded) return false;
-  const html = await (await fetchServer("/index.html", { signal })).text();
-  const served = html.match(/<script[^>]+src="([^"]*\/assets\/[^"]+)"/)?.[1];
-  return served !== undefined && !loaded.endsWith(served);
+export function noteServedBuild(headers: Headers): void {
+  // A worker, such as the STEP parser's, has no page to reload.
+  if (typeof window === "undefined") return;
+  if (headers.get("Cache-Control")?.includes("max-age")) return;
+  const page = window.__CAIC_BOOTSTRAP__?.build;
+  const served = headers.get("X-Caic-Build");
+  if (page && served && served !== page) setNewBuildServed(true);
 }

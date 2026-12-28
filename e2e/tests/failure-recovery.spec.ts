@@ -322,13 +322,43 @@ test("a dropped history connection shows one spinner and moves nothing", async (
   await expect(spinner).toHaveCount(0, { timeout: 30_000 });
 });
 
-// The task stream reconnects after a restarted server, then compares the served bundle with its own.
-async function reconnectToNewBuild(page: Page) {
+test("a history missing a required field reports a load failure and recovers", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("incomplete history"));
+  await waitForTaskState(api, id, "waiting");
+  const manifest = apiRoute(`/tasks/${id}/history/manifest`);
+  await page.route(manifest, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { metadata: { turns: { startedAt?: string }[] } };
+    expect(body.metadata.turns.length).toBeGreaterThan(0);
+    for (const turn of body.metadata.turns) delete turn.startedAt;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/task/@${id}`);
+  const spinner = page.getByRole("status", { name: "Reconnecting" });
+  await expect(spinner).toBeVisible();
+  await spinner.getByRole("button").hover();
+  await expect(page.getByRole("tooltip")).toContainText("Could not load the task history.");
+  await expect(page.getByTestId("error-fallback")).toHaveCount(0);
+  await page.unroute(manifest);
+  await expect(spinner).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("task-message-area")).toContainText("Session started");
+});
+
+// Answers the next request to url as an upgraded server, which names its own build.
+async function serveNewBuild(page: Page, url: string | RegExp) {
   await page.route(
-    "**/index.html",
-    (route) => route.fulfill({ contentType: "text/html", body: '<script src="/assets/next-build.js"></script>' }),
+    url,
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), "x-caic-build": "next" } });
+    },
     { times: 1 },
   );
+}
+
+// The task stream reconnects after a restarted server, then the page reads the server config.
+async function reconnectToNewBuild(page: Page) {
+  await serveNewBuild(page, apiRoute("/server/config"));
   const word = page.getByTestId("new-task-button");
   await page.context().setOffline(true);
   await expect(word).toHaveAttribute("data-status", "disconnected", { timeout: 15_000 });
@@ -350,43 +380,43 @@ test("drafts survive the reload that loads a new build", async ({ page, api, uni
   await expect(page.getByTestId("prompt-input")).toHaveText("Unsent new task");
 });
 
-// The history can answer from an upgraded server before the task stream reconnects and compares the bundles.
-test("a page that cannot read the new server's data loads the new build", async ({ page, api, uniquePrompt }) => {
-  const id = await createTaskAPI(api, uniquePrompt("incompatible history"));
+test("any read from an upgraded server loads the new build", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("upgraded history"));
   await waitForTaskState(api, id, "waiting");
-  const build = page.waitForResponse("**/index.html");
   await page.goto("/");
-  await build;
-  await page.route(
-    "**/index.html",
-    (route) => route.fulfill({ contentType: "text/html", body: '<script src="/assets/next-build.js"></script>' }),
-    { times: 1 },
+  const card = page.locator(`[data-task-id="${id}"]`);
+  await expect(card).toBeVisible();
+  // The task stream stays connected throughout.
+  await serveNewBuild(page, apiRoute(`/tasks/${id}/history/manifest`));
+  await Promise.all([page.waitForEvent("load", { timeout: 30_000 }), card.click()]);
+  await expect(page.getByTestId("task-detail-prompt")).toBeVisible();
+});
+
+test("a page whose code left the server loads the new build", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("new-task-button")).toHaveAttribute("data-status", "connected");
+  let upgraded = false;
+  await page.route(/\/assets\/SettingsPage-[^/]+\.js$/, (route) =>
+    upgraded ? route.continue() : route.fulfill({ status: 404 }),
   );
-  await page.route(
-    apiRoute(`/tasks/${id}/history/manifest`),
-    async (route) => {
-      const response = await route.fetch();
-      const manifest = await response.json();
-      // This build requires anchorAt.
-      manifest.metadata.activities = [{ id: "agent", sectionID: "0", status: "running" }];
-      await route.fulfill({ response, json: manifest });
-    },
-    { times: 1 },
-  );
-  const crash = page.waitForEvent("console", (message) => message.text().includes("reading 'getTime'"));
+  await page.route("**/settings", (route) => {
+    upgraded = true;
+    return route.continue();
+  });
+  await serveNewBuild(page, "**/server-info/config");
+  await page.getByRole("button", { name: "Menu" }).click();
   await Promise.all([
     page.waitForEvent("load", { timeout: 30_000 }),
-    crash,
-    page.locator(`[data-task-id="${id}"]`).click(),
+    page.getByRole("menuitem", { name: "Settings" }).click(),
   ]);
-  await expect(page.getByTestId("task-detail-prompt")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await expect(page.getByTestId("error-fallback")).toHaveCount(0);
 });
 
 // The page keeps its time origin while no reload replaces it.
 async function expectReloadHeld(page: Page, notice: string, reveal: () => Promise<void>) {
   const origin = await page.evaluate(() => performance.timeOrigin);
-  const build = page.waitForResponse("**/index.html");
+  const build = page.waitForResponse((response) => response.headers()["x-caic-build"] === "next");
   await reconnectToNewBuild(page);
   await build;
   await reveal();

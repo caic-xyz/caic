@@ -2,7 +2,7 @@
 
 import { batch, createContext, createSignal, useContext, onCleanup, onMount, type ParentComponent } from "solid-js";
 
-import type { AuthBootstrapResp, Config, UserResp } from "@sdk/types.gen";
+import type { Config, UserResp } from "@sdk/types.gen";
 import { APIError, createApiClient } from "@sdk/api.gen";
 import { api } from "./api";
 import { fetchServer, responseError } from "./errors";
@@ -31,13 +31,6 @@ interface AuthState {
    * to another account reloads instead once bindAccountState has run.
    */
   refreshIdentity: () => Promise<void>;
-}
-
-declare global {
-  interface Window {
-    /** Auth state injected into the SPA document by the backend. */
-    __CAIC_BOOTSTRAP__?: AuthBootstrapResp;
-  }
 }
 
 const AuthContext = createContext<AuthState>();

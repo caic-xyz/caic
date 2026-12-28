@@ -4433,7 +4433,15 @@ data class TaskHistoryStreamError(val message: String)
  * /server-info/config and GET /api/caic/v2/auth/me.
  */
 @Serializable
-data class AuthBootstrapResp(val authProviders: List<String>, @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val user: UserResp? = null)
+data class AuthBootstrapResp(
+    val authProviders: List<String>,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val user: UserResp? = null,
+    /**
+     * Build identifies the frontend build of the document. Every response names
+     * the build that the server serves now in its X-Caic-Build header.
+     */
+    val build: String,
+)
 
 /** TaskDirEntry is one child of a listed directory. */
 @Serializable

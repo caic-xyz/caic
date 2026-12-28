@@ -286,7 +286,7 @@ func TestSpaHandler(t *testing.T) {
 		// The root document is the personalized SPA index with the bootstrap
 		// injected before </head>.
 		want := []byte(`<html><head><script>window.__CAIC_BOOTSTRAP__=` +
-			`{"authProviders":[]};</script></head><body>hello</body></html>`)
+			`{"authProviders":[],"build":""};</script></head><body>hello</body></html>`)
 		if !bytes.Equal(w.Body.Bytes(), want) {
 			t.Errorf("body = %q, want %q", w.Body.Bytes(), want)
 		}
@@ -294,7 +294,7 @@ func TestSpaHandler(t *testing.T) {
 
 	t.Run("BootstrapInjection", func(t *testing.T) {
 		t.Parallel()
-		hb := &spaHandler{dist: testFS(t), authProviders: []string{"github"}, login: &authHandlers{store: openTestAuthStore(t)}}
+		hb := &spaHandler{dist: testFS(t), build: "abc", authProviders: []string{"github"}, login: &authHandlers{store: openTestAuthStore(t)}}
 		// Even with brotli accepted, the personalized document is served
 		// identity-encoded so compressMiddleware can compress it downstream.
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
@@ -315,7 +315,7 @@ func TestSpaHandler(t *testing.T) {
 			t.Errorf("Cache-Control = %q, want no-cache", got)
 		}
 		want := []byte(`<html><head><script>window.__CAIC_BOOTSTRAP__=` +
-			`{"authProviders":["github"]};</script></head><body>hello</body></html>`)
+			`{"authProviders":["github"],"build":"abc"};</script></head><body>hello</body></html>`)
 		if !bytes.Equal(w.Body.Bytes(), want) {
 			t.Errorf("body = %q, want %q", w.Body.Bytes(), want)
 		}
@@ -387,6 +387,24 @@ func TestSpaHandler(t *testing.T) {
 			}
 		})
 	})
+}
+
+func TestFrontendBuild(t *testing.T) {
+	t.Parallel()
+	dist := testFS(t)
+	before, err := frontendBuild(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the import map changes when a build changes no entry script.
+	dist["index.html.br"] = &fstest.MapFile{Data: brCompress(t, []byte(`<html><head><script type="importmap">{}</script></head></html>`))}
+	after, err := frontendBuild(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before == after {
+		t.Errorf("build = %q for two documents", before)
+	}
 }
 
 func TestInjectIntoHead(t *testing.T) {

@@ -142,6 +142,22 @@ func rootAssetNames(dist fs.FS) ([]string, error) {
 	return names, nil
 }
 
+// buildHeader names the frontendBuild in every response, so that a page left
+// open across an upgrade learns that it is outdated.
+const buildHeader = "X-Caic-Build"
+
+// frontendBuild identifies the frontend build in dist. It hashes index.html,
+// whose import map names every chunk: the entry script alone keeps its name
+// when only the chunks it imports change.
+func frontendBuild(dist fs.FS) (string, error) {
+	data, err := fs.ReadFile(dist, "index.html.br")
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8]), nil
+}
+
 // spaHandler serves the single-page-app document. Every route it receives
 // resolves to index.html, served decompressed with the auth bootstrap injected
 // into <head> so the frontend hydrates the logged-in user without a round-trip
@@ -150,6 +166,8 @@ func rootAssetNames(dist fs.FS) ([]string, error) {
 type spaHandler struct {
 	dist fs.FS
 
+	// build is the frontendBuild of dist.
+	build string
 	// authProviders is the configured OAuth provider list, fixed at startup.
 	authProviders []string
 	// login resolves the signed-in user of each request.
@@ -174,7 +192,7 @@ func (s *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // any, matches GET /api/caic/v2/auth/me. EscapeForHTML escapes <, > and & so the payload
 // cannot terminate the script element early.
 func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
-	data := v2.AuthBootstrapResp{AuthProviders: s.authProviders}
+	data := v2.AuthBootstrapResp{AuthProviders: s.authProviders, Build: s.build}
 	if data.AuthProviders == nil {
 		data.AuthProviders = []string{}
 	}

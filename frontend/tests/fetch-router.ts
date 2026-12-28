@@ -59,7 +59,7 @@ export function installFetchRouter(): FetchRouter {
         } as unknown as Response);
       }
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    return Promise.resolve(Response.json({}));
   }) as typeof fetch;
 
   return router;

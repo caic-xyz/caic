@@ -71,7 +71,7 @@ import {
   type ErrorMessage,
   type TaskActionError,
 } from "./errors";
-import { servesNewBuild } from "./newBuild";
+import { newBuildServed } from "./newBuild";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -196,10 +196,11 @@ function createAppStore() {
 
   const [resumeSessionID, setResumeSessionID] = createSignal("");
   // The app tree is keyed by account; a server without authentication has no user.
-  const account = untrack(() => {
+  const currentAccount = () => {
     const user = auth.user();
     return user ? accountKey(user) : "";
-  });
+  };
+  const account = untrack(currentAccount);
   const restoredDrafts = takeDrafts(account);
   const [prompt, setPromptValue] = createSignal(restoredDrafts.prompt);
   let promptRevision = 0;
@@ -434,6 +435,9 @@ function createAppStore() {
     return true;
   };
   createEffect(() => {
+    if (newBuildServed()) untrack(loadNewBuild);
+  });
+  createEffect(() => {
     // An open dialog hides the messages, also from screen readers.
     if (!reloadHeld() || dialogOpen()) return;
     setReloadHeld(false);
@@ -446,7 +450,9 @@ function createAppStore() {
   });
 
   // A reload fires pagehide; a mobile browser can discard a hidden page without
-  // it. This store ends before its page only when the account signs out.
+  // it. This store ends before its page when the account signs out, which
+  // forgets the drafts, or when an error replaces the app, which keeps them for
+  // the reload or retry that follows.
   const storeDrafts = () => saveDrafts(account, { prompt: prompt(), inputs: [...inputDrafts()] });
   const storeHiddenDrafts = () => {
     if (document.hidden) storeDrafts();
@@ -456,7 +462,8 @@ function createAppStore() {
   onCleanup(() => {
     window.removeEventListener("pagehide", storeDrafts);
     document.removeEventListener("visibilitychange", storeHiddenDrafts);
-    clearDrafts();
+    if (auth.ready() && currentAccount() === account) storeDrafts();
+    else clearDrafts();
   });
 
   /** forgetTask drops everything kept for a task that left the list. */
@@ -1037,7 +1044,7 @@ function createAppStore() {
   // Subscribe to task list updates via SSE with automatic reconnection.
   // Backoff: 500ms × 1.5 each failure, capped at 30s with ±25% jitter, reset on success.
   // On a confirmed missing session, stop retrying and clear account state.
-  // On reconnect, check if the frontend was rebuilt and reload if so.
+  // On reconnect, refreshing the server config notices a new frontend build.
   // Pauses reconnection while hidden unless browser alerts can show, and while
   // the browser is offline unless the server is a loopback origin.
   const [connected, setConnected] = createSignal(true);
@@ -1304,12 +1311,8 @@ function createAppStore() {
         setConnected(true);
         void refreshServerConfig(currentStream);
         attempt.opened();
-        // Check if frontend was rebuilt while disconnected.
-        servesNewBuild(attempt.signal)
-          .then((isNew) => {
-            if (isNew && currentStream()) loadNewBuild();
-          })
-          .catch(() => {});
+        // Remind of a held reload; refreshServerConfig notices a new build itself.
+        if (newBuildServed()) loadNewBuild();
       });
       return source;
     });

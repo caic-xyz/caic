@@ -87,7 +87,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `modelError.ts`: Types 3D-model parsing failures by the cause users can act on, with the parser's text as technical detail.
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
-- `newBuild.ts`: Detects that the server serves another frontend build than the one this page runs.
+- `newBuild.test.ts`: Tests which responses report a new frontend build.
+- `newBuild.ts`: Tracks whether the server serves another frontend build than the one this page runs.
 - `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
 - `pageVisibility.ts`: Shares page visibility between caic tabs, so a hidden tab knows when another one is on screen.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login

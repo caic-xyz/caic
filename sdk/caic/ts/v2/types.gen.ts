@@ -3167,6 +3167,11 @@ export interface TaskHistoryStreamError {
 export interface AuthBootstrapResp {
   authProviders: string[];
   user?: UserResp;
+  /**
+   * Build identifies the frontend build of the document. Every response names
+   * the build that the server serves now in its X-Caic-Build header.
+   */
+  build: string;
 }
 
 /** TaskDirEntry is one child of a listed directory. */

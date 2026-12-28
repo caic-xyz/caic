@@ -598,7 +598,11 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	for _, name := range rootFiles {
 		mux.Handle("GET /"+name, assets)
 	}
-	mux.Handle("/", &spaHandler{dist: dist, authProviders: r.serverHandlers.authProviders(), login: r.authHandlers})
+	build, err := frontendBuild(dist)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("/", &spaHandler{dist: dist, build: build, authProviders: r.serverHandlers.authProviders(), login: r.authHandlers})
 
 	// Shared edge policies wrap authentication, decompression and compression.
 	var inner http.Handler = mux
@@ -623,6 +627,7 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	return apidto.RequestIDHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		log := r.log.With("rid", req.Header.Get("X-Request-ID"))
 		ctx := context.WithValue(req.Context(), httpLoggerKey{}, log)
+		w.Header().Set(buildHeader, build)
 		inner.ServeHTTP(w, req.WithContext(ctx))
 	})), nil
 }

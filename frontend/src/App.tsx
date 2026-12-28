@@ -22,9 +22,9 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
 import { copyText } from "./clipboard";
-import { errorMessage, type ErrorMessage, NetworkError } from "./errors";
+import { errorMessage, type ErrorMessage, fetchServer, NetworkError } from "./errors";
 import { CodeLoadError } from "./codeLoad";
-import { servesNewBuild } from "./newBuild";
+import { newBuildServed } from "./newBuild";
 import { AppStateProvider, useAppState } from "./AppState";
 import { accountKey, useAuth } from "./AuthContext";
 import LoginPage from "./pages/LoginPage";
@@ -44,21 +44,22 @@ import styles from "./App.module.css";
 import { useTaskView } from "./taskView";
 
 /**
- * Fallback UI shown when an ErrorBoundary catches a render error. After a server upgrade, this page can read a response
- * of the new API before the task stream reconnects and finds the new build, or lose that stream to the error. So look
- * for a new build here, and show the error only without one or when loadNewBuild holds the reload.
+ * Fallback UI shown when an ErrorBoundary catches a render error. After an upgrade, a chunk of this page's build is
+ * missing from the server, and the error may have ended the app state that reloads the page. So ask the server for its
+ * build here, and show the error only without a new one or when loadNewBuild holds the reload.
  */
 function ErrorFallback(props: { error: unknown; reset: () => void; loadNewBuild: () => boolean }) {
   const [checkingBuild, setCheckingBuild] = createSignal(true);
   const disposal = new AbortController();
   onCleanup(() => disposal.abort());
   onMount(() => {
-    void servesNewBuild(AbortSignal.any([disposal.signal, AbortSignal.timeout(5000)]))
+    const signal = AbortSignal.any([disposal.signal, AbortSignal.timeout(5000)]);
+    void (newBuildServed() ? Promise.resolve() : fetchServer("/server-info/config", { signal }))
       // The error shows when the server cannot tell its build.
-      .catch(() => false)
-      .then((isNew) => {
+      .catch(() => undefined)
+      .then(() => {
         if (disposal.signal.aborted) return;
-        if (!isNew || !props.loadNewBuild()) setCheckingBuild(false);
+        if (!newBuildServed() || !props.loadNewBuild()) setCheckingBuild(false);
       });
   });
   const [copyError, setCopyError] = createSignal<ErrorMessage | null>(null);

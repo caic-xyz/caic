@@ -2,6 +2,8 @@
 
 import { it } from "node:test";
 import { expect, vi } from "@tests/expect";
+import { makeTask } from "@tests/task";
+import { toWire } from "@tests/wire";
 
 import type { Prompt } from "@sdk/types.gen";
 import { api, type PromptOptions } from "./api";
@@ -31,7 +33,8 @@ for (const [name, submit] of [
   ["fork", (options: PromptOptions) => api.forkTask("task", { prompt: { text: "look" } }, options)],
 ] as const) {
   it(`submits ${name} prompt and binary files in one CSRF-protected request`, async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ status: "ok" }));
+    const response = { ...(toWire(makeTask({})) as object), status: "ok" };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(response));
     try {
       const first = new Blob(["first image"], { type: "image/png" });
       const second = new Blob(["second image"], { type: "image/jpeg" });

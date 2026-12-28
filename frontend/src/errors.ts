@@ -4,6 +4,7 @@ import { APIError } from "@sdk/api.gen";
 import type { SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
 import { formatBytes } from "./formatting";
 import { ModelError, type ModelFailure } from "./modelError";
+import { noteServedBuild } from "./newBuild";
 
 /** PushRefusal is a push that the safety checks refused. */
 export interface PushRefusal {
@@ -54,7 +55,8 @@ function toNetworkError(err: unknown): unknown {
  * fetchServer is fetch that rejects with a NetworkError when the connection fails, so that errorMessage tells it
  * apart from a TypeError that code throws. The response's body also rejects with a NetworkError when the connection
  * drops while it streams, whichever of getReader, json, text, arrayBuffer, or blob reads it. Every fetch the frontend
- * sends goes through it, directly or through the API clients.
+ * sends goes through it, directly or through the API clients, so it also notices a new frontend build. Only a read
+ * does: a reload during a write's response could restore the draft that the write just sent.
  */
 export async function fetchServer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let response: Response;
@@ -63,6 +65,7 @@ export async function fetchServer(input: RequestInfo | URL, init?: RequestInit):
   } catch (err) {
     throw toNetworkError(err);
   }
+  if (init?.method === undefined || init.method === "GET") noteServedBuild(response.headers);
   const source = response.body;
   if (!source) return response;
   const reader = source.getReader();

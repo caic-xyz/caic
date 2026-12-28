@@ -6248,10 +6248,14 @@ public struct TaskHistoryStreamError: Codable {
 public struct AuthBootstrapResp: Codable {
     public let authProviders: [String]
     public let user: UserResp?
+    /// Build identifies the frontend build of the document. Every response names
+    /// the build that the server serves now in its X-Caic-Build header.
+    public let build: String
 
-    public init(authProviders: [String], user: UserResp? = nil) {
+    public init(authProviders: [String], user: UserResp? = nil, build: String) {
         self.authProviders = authProviders
         self.user = user
+        self.build = build
     }
 }
 

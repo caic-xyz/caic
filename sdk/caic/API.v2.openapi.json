@@ -5340,12 +5340,17 @@
               "type": "string"
             }
           },
+          "build": {
+            "type": "string",
+            "description": "Build identifies the frontend build of the document. Every response names\nthe build that the server serves now in its X-Caic-Build header."
+          },
           "user": {
             "$ref": "#/components/schemas/UserResp"
           }
         },
         "required": [
-          "authProviders"
+          "authProviders",
+          "build"
         ]
       },
       "BotFixCIReq": {

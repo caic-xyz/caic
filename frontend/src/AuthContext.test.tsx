@@ -33,6 +33,7 @@ function renderAuth() {
 
 beforeEach(() => {
   window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
   };
@@ -69,12 +70,12 @@ it("grants native access only for signed-in or auth-disabled bootstrap", async (
   await waitFor(() => expect(postMessage).toHaveBeenCalledWith('{"authChanged":true,"nativeAccess":true}'));
   cleanup();
 
-  window.__CAIC_BOOTSTRAP__ = { authProviders: ["github"], user: null } as unknown as AuthBootstrapResp;
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github"], user: null } as unknown as AuthBootstrapResp;
   const loggedOut = renderAuth();
   await waitFor(() => expect(loggedOut).toHaveBeenCalledWith('{"authChanged":true,"nativeAccess":false}'));
   cleanup();
 
-  window.__CAIC_BOOTSTRAP__ = { authProviders: [] };
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: [] };
   const noAuth = renderAuth();
   await waitFor(() => expect(noAuth).toHaveBeenCalledWith('{"authChanged":true,"nativeAccess":true}'));
 });
