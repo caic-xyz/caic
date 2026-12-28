@@ -15,7 +15,7 @@ import { aggregateMessageGroups, groupMessages, toolIdentity, type MessageGroup,
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { FakeEventSource } from "@tests/eventSource";
 import { GroupTiming } from "./TranscriptGroup";
-import { ToolMessageGroup } from "./ToolCallCard";
+import { TaskStartDirContext, ToolMessageGroup } from "./ToolCallCard";
 
 function toolRow(toolUseID: string): HTMLElement {
   const row = screen
@@ -48,6 +48,7 @@ describe("ToolCallCard and ToolMessageGroup", () => {
         toolUseID: "edit-1",
         name: "Edit",
         detail: "/workspace/main.go +1 −1",
+        path: "/workspace/main.go",
         input: [
           {
             path: "/workspace/main.go",
@@ -84,12 +85,53 @@ describe("ToolCallCard and ToolMessageGroup", () => {
     ));
 
     expect(screen.getAllByText("100ms")).toHaveLength(1);
-    expect(screen.getAllByText("/workspace/main.go +1 −1")).toHaveLength(1);
-    expect(screen.getAllByText("/workspace/main.go")).toHaveLength(1);
+    expect(toolRow("edit-1").querySelector("summary")).toHaveTextContent("/workspace/main.go +1 −1");
+    // The row and its expanded diff both open the file.
+    const links = screen.getAllByText("/workspace/main.go");
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "/task/@diff-card/view?path=%2Fworkspace%2Fmain.go");
+    }
     const added = screen.getByText((_, element) => element?.textContent === '+\tfmt.Println("Hi, World!")');
     const deleted = screen.getByText((_, element) => element?.textContent === '-\tfmt.Println("Hello, World!")');
     expect(added.className).toMatch(/lineAdded/);
     expect(deleted.className).toMatch(/lineDeleted/);
+  });
+
+  it("links a file tool's path, resolved against the harness's directory, at the line it read", () => {
+    const read = (toolUseID: string, path: string, suffix: string, line?: number): ToolCall => ({
+      use: { toolUseID, name: "Read", input: {}, detail: path + suffix, path, line },
+      done: true,
+      startedAt: 1,
+      durationMs: 1,
+    });
+    renderWithProviders("read-links", () => (
+      <TaskStartDirContext.Provider value={() => "/repo"}>
+        <ToolMessageGroup
+          toolCalls={[
+            read("absolute", "/repo/a b.go", ":10–20", 10),
+            read("relative", "../other/c.go", ""),
+            read("home", "~/notes.md", ""),
+          ]}
+          taskId="read-links"
+          currentPlan={null}
+          nativeByToolUseID={() => new Map()}
+          nativeSettled={() => true}
+          backgroundByToolUseID={() => new Map()}
+          backgroundSettled={() => true}
+        />
+      </TaskStartDirContext.Provider>
+    ));
+
+    const target = (text: string) => {
+      const url = new URL(screen.getByText(text).getAttribute("href") ?? "", "http://localhost");
+      return [url.pathname, url.searchParams.get("path"), url.searchParams.get("line")];
+    };
+    const view = "/task/@read-links/view";
+    expect(target("a b.go")).toEqual([view, "/repo/a b.go", "10"]);
+    expect(target("../other/c.go")).toEqual([view, "/other/c.go", null]);
+    expect(target("~/notes.md")).toEqual([view, "~/notes.md", null]);
+    expect(toolRow("absolute").querySelector("summary")).toHaveTextContent("a b.go:10–20");
   });
 
   it("times a background agent's tool row by the agent instead of its launch", () => {

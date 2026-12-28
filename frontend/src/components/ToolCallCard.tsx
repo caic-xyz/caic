@@ -13,6 +13,7 @@ import {
   Switch,
   useContext,
   type Accessor,
+  type JSX,
 } from "solid-js";
 import { A } from "@solidjs/router";
 import {
@@ -48,7 +49,7 @@ import {
 import { createLiveDuration } from "../liveDuration";
 import { runAt } from "../agentRuns";
 import { useAgentRunHref } from "../openAgent";
-import { taskViewURL } from "../runtimePath";
+import { joinRuntimePath, taskViewURL } from "../runtimePath";
 import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { formatTimingDuration } from "../timing";
 import { boundTooltipText } from "../tooltipText";
@@ -96,6 +97,18 @@ function AgentLink(props: { item: BackgroundItem; call: ToolCall }) {
         </a>
       )}
     </Show>
+  );
+}
+
+// ToolFileLink opens the file or directory that a call names, as it is now. A
+// file tool resolves a relative path against the harness's working directory.
+function ToolFileLink(props: { taskId: string; path: string; line: number | null; children: JSX.Element }) {
+  const startDir = useContext(TaskStartDirContext);
+  const path = () => (/^[/~]/.test(props.path) || !startDir() ? props.path : joinRuntimePath(startDir(), props.path));
+  return (
+    <a link class={styles.toolDetailLink} href={taskViewURL(props.taskId, path(), props.line)}>
+      {props.children}
+    </a>
   );
 }
 
@@ -286,13 +299,17 @@ function GenericToolCallInput(props: { input: Record<string, unknown> }) {
   );
 }
 
-function FileChangesInputView(props: { files: NonNullable<EventToolInputView["files"]> }) {
+function FileChangesInputView(props: { taskId: string; files: NonNullable<EventToolInputView["files"]> }) {
   return (
     <div class={styles.fileChangesInput}>
       <For each={props.files}>
         {(file) => (
           <div class={styles.toolPatchFile}>
-            <div class={styles.toolPatchPath}>{file.path}</div>
+            <div class={styles.toolPatchPath}>
+              <ToolFileLink taskId={props.taskId} path={file.path} line={null}>
+                {file.path}
+              </ToolFileLink>
+            </div>
             <UnifiedDiffBlock diff={file.patch} compact />
           </div>
         )}
@@ -301,11 +318,11 @@ function FileChangesInputView(props: { files: NonNullable<EventToolInputView["fi
   );
 }
 
-function ToolInputView(props: { view: EventToolInputView }) {
+function ToolInputView(props: { taskId: string; view: EventToolInputView }) {
   return (
     <Switch>
       <Match when={props.view.kind === "fileChanges" && props.view.files} keyed>
-        {(files) => <FileChangesInputView files={files} />}
+        {(files) => <FileChangesInputView taskId={props.taskId} files={files} />}
       </Match>
       <Match when={props.view.kind === "subagents" && props.view.subagents} keyed>
         {(spawns) => <SubagentSpawns spawns={spawns} />}
@@ -314,10 +331,10 @@ function ToolInputView(props: { view: EventToolInputView }) {
   );
 }
 
-function ToolCallInput(props: { input: Record<string, unknown>; inputView?: EventToolInputView }) {
+function ToolCallInput(props: { taskId: string; input: Record<string, unknown>; inputView?: EventToolInputView }) {
   return (
     <Show when={props.inputView} keyed fallback={<GenericToolCallInput input={props.input} />}>
-      {(view) => <ToolInputView view={view} />}
+      {(view) => <ToolInputView taskId={props.taskId} view={view} />}
     </Show>
   );
 }
@@ -507,7 +524,18 @@ function ToolCallCard(props: {
                       </Show>
                     }
                   >
-                    <bdi dir="ltr">{detail()}</bdi>
+                    <bdi dir="ltr">
+                      <Show when={props.call.use.path} fallback={detail()}>
+                        {(path) => (
+                          <>
+                            <ToolFileLink taskId={props.taskId} path={path()} line={props.call.use.line ?? null}>
+                              {trimPathPrefix(path(), startDir())}
+                            </ToolFileLink>
+                            {(props.call.use.detail ?? "").slice(path().length)}
+                          </>
+                        )}
+                      </Show>
+                    </bdi>
                   </Show>
                 </span>
               </Show>
@@ -539,7 +567,9 @@ function ToolCallCard(props: {
         </Show>
         <Show
           when={showLoadBtn()}
-          fallback={<ToolCallInput input={effectiveInput()} inputView={props.call.use.inputView} />}
+          fallback={
+            <ToolCallInput taskId={props.taskId} input={effectiveInput()} inputView={props.call.use.inputView} />
+          }
         >
           <button class={styles.loadInputBtn} onClick={loadInput} disabled={loading()}>
             {loading() ? "Loading…" : "Load input"}

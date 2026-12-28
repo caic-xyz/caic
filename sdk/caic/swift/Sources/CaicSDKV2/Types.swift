@@ -4546,6 +4546,10 @@ public struct EventToolUse: Codable {
     public let input: JSONValue?
     /// Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
     public let detail: String?
+    /// File or directory a path tool acts on, as the agent wrote it: a relative path is relative to the harness's working directory. Detail starts with it.
+    public let path: String?
+    /// 1-based line of Path where a partial read starts; omitted when it starts at the top.
+    public let line: Int?
     /// Backend-normalized structured input for tool-card rendering.
     public let inputView: EventToolInputView?
     /// True when Input was omitted due to size; fetch via GET /api/caic/v2/tasks/{id}/tool/{toolUseID}.
@@ -4558,16 +4562,20 @@ public struct EventToolUse: Codable {
         case name
         case input
         case detail
+        case path
+        case line
         case inputView
         case inputTruncated
         case background
     }
 
-    public init(toolUseID: String, name: String, input: JSONValue?, detail: String? = nil, inputView: EventToolInputView? = nil, inputTruncated: Bool? = nil, background: Bool? = nil) {
+    public init(toolUseID: String, name: String, input: JSONValue?, detail: String? = nil, path: String? = nil, line: Int? = nil, inputView: EventToolInputView? = nil, inputTruncated: Bool? = nil, background: Bool? = nil) {
         self.toolUseID = toolUseID
         self.name = name
         self.input = input
         self.detail = detail
+        self.path = path
+        self.line = line
         self.inputView = inputView
         self.inputTruncated = inputTruncated
         self.background = background
@@ -4579,6 +4587,8 @@ public struct EventToolUse: Codable {
         self.name = try c.decode(String.self, forKey: .name)
         self.input = try c.decode(JSONValue?.self, forKey: .input)
         self.detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        self.path = try c.decodeIfPresent(String.self, forKey: .path)
+        self.line = try c.decodeIfPresent(Int.self, forKey: .line)
         self.inputView = try c.decodeIfPresent(EventToolInputView.self, forKey: .inputView)
         self.inputTruncated = try c.decodeIfPresent(Bool.self, forKey: .inputTruncated)
         self.background = try c.decodeIfPresent(Bool.self, forKey: .background)
@@ -4590,6 +4600,8 @@ public struct EventToolUse: Codable {
         try c.encode(self.name, forKey: .name)
         try c.encode(self.input, forKey: .input)
         try c.encodeIfPresent(self.detail, forKey: .detail)
+        try c.encodeIfPresent(self.path, forKey: .path)
+        try c.encodeIfPresent(self.line, forKey: .line)
         try c.encodeIfPresent(self.inputView, forKey: .inputView)
         try c.encodeIfPresent(self.inputTruncated, forKey: .inputTruncated)
         try c.encodeIfPresent(self.background, forKey: .background)

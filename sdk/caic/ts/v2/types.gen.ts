@@ -2325,6 +2325,10 @@ export interface EventToolUse {
   input: unknown;
   /** Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path. */
   detail?: string;
+  /** File or directory a path tool acts on, as the agent wrote it: a relative path is relative to the harness's working directory. Detail starts with it. */
+  path?: string;
+  /** 1-based line of Path where a partial read starts; omitted when it starts at the top. */
+  line?: number /* int */;
   /** Backend-normalized structured input for tool-card rendering. */
   inputView?: EventToolInputView;
   /** True when Input was omitted due to size; fetch via GET /api/caic/v2/tasks/{id}/tool/{toolUseID}. */

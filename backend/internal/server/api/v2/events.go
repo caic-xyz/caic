@@ -143,6 +143,8 @@ type EventToolUse struct {
 	Name           string             `json:"name"` // An [EventToolName], or the native name of a tool without one.
 	Input          jsontext.Value     `json:"input"`
 	Detail         string             `json:"detail,omitempty"`        // Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
+	Path           string             `json:"path,omitzero"`           // File or directory a path tool acts on, as the agent wrote it: a relative path is relative to the harness's working directory. Detail starts with it.
+	Line           int                `json:"line,omitzero"`           // 1-based line of Path where a partial read starts; omitted when it starts at the top.
 	InputView      EventToolInputView `json:"inputView,omitzero"`      // Backend-normalized structured input for tool-card rendering.
 	InputTruncated bool               `json:"inputTruncated,omitzero"` // True when Input was omitted due to size; fetch via GET /api/caic/v2/tasks/{id}/tool/{toolUseID}.
 	Background     bool               `json:"background,omitzero"`     // True when the tool runs in the background (Bash/Agent run_in_background).

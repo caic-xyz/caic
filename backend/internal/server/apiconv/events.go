@@ -212,7 +212,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		return nil
 	case *agent.ToolUseMessage:
 		tt.rememberToolStart(m.Provenance(), m.ToolUseID, now, true)
-		detail, inputView := ToolUseDisplay(m)
+		display := ToolUseDisplay(m)
 		input := m.Input
 		truncated := false
 		if len(input) > InputTruncateThreshold {
@@ -233,8 +233,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				ToolUseID:      m.ToolUseID,
 				Name:           m.Name,
 				Input:          input,
-				Detail:         detail,
-				InputView:      inputView,
+				Detail:         display.Detail,
+				Path:           display.Path,
+				Line:           display.Line,
+				InputView:      display.InputView,
 				InputTruncated: truncated,
 				Background:     bg,
 			},

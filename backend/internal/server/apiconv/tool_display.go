@@ -16,44 +16,68 @@ import (
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
-// ToolUseDisplay returns the label and input view of a tool call. A harness
-// parser's own detail, such as one Codex derives from its parsed command,
-// replaces the label derived here from the canonical name and input.
-func ToolUseDisplay(m *agent.ToolUseMessage) (detail string, inputView v2.EventToolInputView) {
-	inputView = EventToolInputView(&m.InputView)
-	if m.Detail != "" {
-		return m.Detail, inputView
+// ToolDisplay is what clients show of a tool call.
+type ToolDisplay struct {
+	Detail    string
+	Path      string // File or directory that a path tool acts on; Detail starts with it.
+	Line      int    // 1-based line where a partial read of Path starts, or 0.
+	InputView v2.EventToolInputView
+}
+
+// ToolUseDisplay returns the label, file, and input view of a tool call. A
+// harness parser's own detail, such as one Codex derives from its parsed
+// command, replaces the label derived here from the canonical name and input.
+func ToolUseDisplay(m *agent.ToolUseMessage) ToolDisplay {
+	d := ToolDisplay{Detail: m.Detail, InputView: EventToolInputView(&m.InputView)}
+	if d.Detail != "" {
+		return d
 	}
-	return toolDetail(m.Name, objectFields(m.Input), &m.InputView), inputView
+	in := objectFields(m.Input)
+	d.Path = toolPath(m.Name, in, &m.InputView)
+	if m.Name == agent.ToolRead && d.Path != "" {
+		if offset, _ := intField(in, "offset"); offset > 1 {
+			d.Line = offset
+		}
+	}
+	d.Detail = toolDetail(m.Name, d.Path, in, &m.InputView)
+	return d
 }
 
 // genericKeys are input keys that name what a tool without a canonical name
 // acts on, in order of preference.
 var genericKeys = []string{"description", "summary", "query", "url", "path", "file_path", "task", "name", "prompt"}
 
+// toolPath is the file or directory that a path tool acts on, or "" for other
+// tools and for a change to several files.
+func toolPath(name string, in map[string]jsontext.Value, view *agent.ToolInputView) string {
+	switch name {
+	case agent.ToolRead, agent.ToolListDirectory:
+		return inputPath(in)
+	case agent.ToolWrite, agent.ToolEdit, agent.ToolMultiEdit, agent.ToolNotebookEdit:
+		return cmp.Or(inputPath(in), viewPath(view))
+	}
+	return ""
+}
+
 // toolDetail labels a call. A path tool's label starts with its full path, so
 // clients can shorten it relative to the task's directory.
-func toolDetail(name string, in map[string]jsontext.Value, view *agent.ToolInputView) string {
+func toolDetail(name, filePath string, in map[string]jsontext.Value, view *agent.ToolInputView) string {
 	switch name {
 	case agent.ToolRead:
-		return withSuffix(inputPath(in), readRange(in))
+		return withSuffix(filePath, readRange(in))
 	case agent.ToolWrite, agent.ToolEdit, agent.ToolMultiEdit, agent.ToolNotebookEdit:
-		p := inputPath(in)
-		if p == "" {
-			p = viewPath(view)
-		}
 		stats := fileChangeStats(view)
 		if stats == "" && name == agent.ToolWrite {
 			if n := lineCount(field(in, "content")); n > 0 {
 				stats = "+" + strconv.Itoa(n)
 			}
 		}
-		if p == "" {
+		if filePath == "" {
 			return stats
 		}
-		return withSuffix(p, stats)
+		return withSuffix(filePath, stats)
 	case agent.ToolListDirectory:
-		return inputPath(in)
+		return filePath
 	case agent.ToolBash, agent.ToolMonitor:
 		return cmp.Or(field(in, "description"), commandLabel(field(in, "command")))
 	case agent.ToolGrep, agent.ToolGlob:

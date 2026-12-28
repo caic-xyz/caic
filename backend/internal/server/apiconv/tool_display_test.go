@@ -47,22 +47,46 @@ func TestToolUseDisplay(t *testing.T) {
 	} {
 		t.Run(tc.name+" "+tc.want, func(t *testing.T) {
 			t.Parallel()
-			got, _ := ToolUseDisplay(&agent.ToolUseMessage{Name: tc.name, Input: jsontext.Value(tc.input), InputView: tc.view})
+			got := ToolUseDisplay(&agent.ToolUseMessage{Name: tc.name, Input: jsontext.Value(tc.input), InputView: tc.view}).Detail
 			if got != tc.want {
 				t.Errorf("detail = %q, want %q", got, tc.want)
 			}
 		})
 	}
+	t.Run("file", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name     string
+			input    string
+			view     agent.ToolInputView
+			wantPath string
+			wantLine int
+		}{
+			{agent.ToolRead, `{"file_path":"a b.go","offset":100,"limit":51}`, agent.ToolInputView{}, "a b.go", 100},
+			// A read from the top names no line, so a client can render Markdown.
+			{agent.ToolRead, `{"file_path":"/a.md","offset":1,"limit":20}`, agent.ToolInputView{}, "/a.md", 0},
+			{agent.ToolListDirectory, `{"path":"/src"}`, agent.ToolInputView{}, "/src", 0},
+			{agent.ToolEdit, `[]`, agent.FileChangesInputView([]agent.FileChange{{Path: "/b.go", Patch: "+x"}}), "/b.go", 0},
+			{agent.ToolEdit, `[]`, agent.FileChangesInputView([]agent.FileChange{{Path: "/a", Patch: "+x"}, {Path: "/b", Patch: "-y"}}), "", 0},
+			// A search's path is its scope, not what its label names.
+			{agent.ToolGrep, `{"pattern":"Foo","path":"/src"}`, agent.ToolInputView{}, "", 0},
+		} {
+			got := ToolUseDisplay(&agent.ToolUseMessage{Name: tc.name, Input: jsontext.Value(tc.input), InputView: tc.view})
+			if got.Path != tc.wantPath || got.Line != tc.wantLine {
+				t.Errorf("%s %s: file = %q:%d, want %q:%d", tc.name, tc.input, got.Path, got.Line, tc.wantPath, tc.wantLine)
+			}
+		}
+	})
 	t.Run("parser detail", func(t *testing.T) {
 		t.Parallel()
-		got, _ := ToolUseDisplay(&agent.ToolUseMessage{Name: agent.ToolBash, Input: jsontext.Value(`{"command":"x"}`), Detail: "read a.go"})
+		got := ToolUseDisplay(&agent.ToolUseMessage{Name: agent.ToolBash, Input: jsontext.Value(`{"command":"x"}`), Detail: "read a.go"}).Detail
 		if got != "read a.go" {
 			t.Errorf("detail = %q, want the parser's", got)
 		}
 	})
 	t.Run("background stop", func(t *testing.T) {
 		t.Parallel()
-		_, view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: "claude:shell:b1"}})
+		view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: "claude:shell:b1"}}).InputView
 		if view.Kind != v2.EventToolInputBackgroundTarget || view.BackgroundID != "claude:shell:b1" {
 			t.Errorf("view = %#v", view)
 		}

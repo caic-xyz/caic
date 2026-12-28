@@ -405,3 +405,19 @@ for (const width of [390, 1280]) {
     expect(await missing.json()).toMatchObject({ error: { code: "NOT_FOUND", message: "file not found" } });
   });
 }
+
+test("a file tool's path opens the file without expanding its row", async ({ page, api, uniquePrompt }) => {
+  // The fake agent reads a path relative to its working directory, /workspace.
+  const file = "/workspace/backend/cmd/caic/main.go";
+  await page.route("**/raw?*", (route) =>
+    new URL(route.request().url()).searchParams.get("path") === file
+      ? route.fulfill({ contentType: "text/plain", body: "package main\n" })
+      : route.continue(),
+  );
+  const id = await createTaskAPI(api, `FAKE_LIVE_TURN ${uniquePrompt("open a read file")}`);
+  await page.goto(`/task/@${id}`);
+  const row = page.locator(`[data-testid="tool-call"][data-tool-key$='"toolu_live_read"]']`);
+  await row.getByRole("link", { name: "backend/cmd/caic/main.go", exact: true }).click();
+  await expect(page.getByTestId("document-pane")).toContainText("package main");
+  await expect(row).not.toHaveAttribute("open");
+});

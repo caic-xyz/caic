@@ -1835,6 +1835,8 @@ export function validateEventToolUse(raw: ValidatorInput): EventToolUse {
     name: asString(obj["name"], "EventToolUse.name"),
     input: (obj["input"] === null ? null : obj["input"]),
     ...(Object.prototype.hasOwnProperty.call(obj, "detail") ? { detail: asString(obj["detail"], "EventToolUse.detail") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "path") ? { path: asString(obj["path"], "EventToolUse.path") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "line") ? { line: asNumber(obj["line"], "EventToolUse.line") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "inputView") ? { inputView: validateEventToolInputView(obj["inputView"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "inputTruncated") ? { inputTruncated: asBoolean(obj["inputTruncated"], "EventToolUse.inputTruncated") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "background") ? { background: asBoolean(obj["background"], "EventToolUse.background") } : {}),

@@ -7146,9 +7146,18 @@
             "$ref": "#/components/schemas/EventToolInputView",
             "description": "Backend-normalized structured input for tool-card rendering."
           },
+          "line": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1-based line of Path where a partial read starts; omitted when it starts at the top."
+          },
           "name": {
             "type": "string",
             "description": "An `EventToolName`, or the native name of a tool without one."
+          },
+          "path": {
+            "type": "string",
+            "description": "File or directory a path tool acts on, as the agent wrote it: a relative path is relative to the harness's working directory. Detail starts with it."
           },
           "toolUseID": {
             "type": "string"

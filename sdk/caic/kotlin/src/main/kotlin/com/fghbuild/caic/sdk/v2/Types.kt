@@ -3564,6 +3564,10 @@ data class EventToolUse(
     val input: JsonElement?,
     /** Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val detail: String? = null,
+    /** File or directory a path tool acts on, as the agent wrote it: a relative path is relative to the harness's working directory. Detail starts with it. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val path: String? = null,
+    /** 1-based line of Path where a partial read starts; omitted when it starts at the top. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val line: Int? = null,
     /** Backend-normalized structured input for tool-card rendering. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val inputView: EventToolInputView? = null,
     /** True when Input was omitted due to size; fetch via GET /api/caic/v2/tasks/{id}/tool/{toolUseID}. */
