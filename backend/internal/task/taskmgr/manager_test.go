@@ -2538,7 +2538,9 @@ func TestManager(t *testing.T) {
 				_, _ = m.Checkouts.Checkout("repo")
 				return true
 			})
-			registerCheckout(t, m.Checkouts, "repo", &repo.Checkout{})
+			if err := m.Checkouts.RegisterCheckout(&repo.Checkout{RelPath: "repo"}); err != nil {
+				t.Error(err)
+			}
 			for range m.Checkouts.Checkouts() {
 				_, _ = m.GetEntry(tk.ID)
 			}

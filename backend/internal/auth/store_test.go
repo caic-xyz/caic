@@ -225,13 +225,15 @@ func TestStore(t *testing.T) {
 		}
 		refresh := func(work context.Context, _ *User) *User {
 			if err := store.SetDisabled(user.ID, true); err != nil {
-				t.Fatal(err)
+				t.Error(err)
+				return nil
 			}
 			if work.Err() == nil {
 				t.Error("provider refresh lifetime survived disablement")
 			}
 			if err := store.SetDisabled(user.ID, false); err != nil {
-				t.Fatal(err)
+				t.Error(err)
+				return nil
 			}
 			current, _ := store.FindByID(user.ID)
 			return &current

@@ -104,7 +104,7 @@ func TestMiddleware(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h = Middleware(s, nil, nil)(RequireUser(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("missing secret granted access") })))
+		h = Middleware(s, nil, nil)(RequireUser(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("missing secret granted access") })))
 		if status := request(unsigned); status != http.StatusUnauthorized {
 			t.Fatalf("missing secret status=%d", status)
 		}
