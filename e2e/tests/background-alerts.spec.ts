@@ -49,5 +49,8 @@ test("a hidden tab alerts only when no other caic tab is visible", async ({ page
   await setVisibility(page, "hidden");
   await finishTurn(unseen);
   // The second alert proves that the first turn's alert was withheld, not late.
-  await expect(background.locator("html")).toHaveAttribute("data-alerts", `caic-waiting-${unseen} `);
+  // Tasks of parallel tests may alert too.
+  const html = background.locator("html");
+  await expect(html).toHaveAttribute("data-alerts", new RegExp(`caic-waiting-${unseen} `));
+  await expect(html).not.toHaveAttribute("data-alerts", new RegExp(`caic-waiting-${seen} `));
 });

@@ -2,7 +2,7 @@
 import { afterEach, describe, it } from "node:test";
 import { Route, Router } from "@solidjs/router";
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
-import type { ComponentProps } from "solid-js";
+import { createSignal, type ComponentProps } from "solid-js";
 import { expect } from "@tests/expect";
 import type { HistoryActivity, HistoryAgentUsage, HistoryTurn } from "@sdk/types.gen";
 import { agentRuns, type AgentRun } from "../agentRuns";
@@ -87,6 +87,33 @@ const cells = () =>
   );
 
 describe("WorkTimeline", () => {
+  it("keeps its links while time passes and turns reload", () => {
+    const [now, setNow] = createSignal(at(30).getTime());
+    const [turns, setTurns] = createSignal([turn(1, 0, 10), turn(2, 20, 25)]);
+    show({
+      get turns() {
+        return turns();
+      },
+      get now() {
+        return now();
+      },
+      running: { number: 3, startedAt: at(28), sectionID: "1" },
+      runs: [run("a", "running", 5, null)],
+    });
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(5);
+    const length = links[2]?.style.getPropertyValue("--length");
+    screen.getByTestId("work-timeline-run").querySelector("a")?.focus();
+    const focused = document.activeElement;
+    setNow(at(35).getTime());
+    setTurns([turn(1, 0, 10), turn(2, 20, 25)]);
+    const after = screen.getAllByRole("link");
+    expect(after).toHaveLength(links.length);
+    expect(after.map((link, i) => link === links[i])).toEqual(links.map(() => true));
+    expect(document.activeElement === focused).toBe(true);
+    expect(after[2]?.style.getPropertyValue("--length") === length).toBe(false);
+  });
+
   it("leaves out a run's compactions outside the context", () => {
     const only = run("a", "completed", 0, 30);
     const usage: HistoryAgentUsage = {

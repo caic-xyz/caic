@@ -1,6 +1,6 @@
 // WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, marks compactions, and lists each run's time, tokens, cost, and compactions.
 
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show, type JSX } from "solid-js";
 import CompressIcon from "@material-symbols/svg-400/outlined/compress.svg?solid";
 
 import type { HistoryAgentUsage, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
@@ -35,11 +35,12 @@ interface Mark extends WorkSpan {
 }
 
 interface RunRow {
+  key: string;
   run: AgentRun;
   span: WorkSpan | null;
 }
 
-function runTime({ run, span }: RunRow, settled: boolean): string {
+function runTime(run: AgentRun, span: WorkSpan | null, settled: boolean): string {
   if (!span) return "—";
   if (run.activity.endedAt || (run.activity.status === "running" && !settled))
     return formatTotalDuration(span.end - span.start);
@@ -87,6 +88,23 @@ function pack(marks: readonly Mark[], axis: WorkAxis): Mark[][] {
   return rows.map((row) => row.marks);
 }
 
+// Keyed renders one element per key and updates it in place. The clock and each
+// history refresh rebuild the items, and For alone would then replace every
+// link, dropping its focus and a click in progress.
+function Keyed<T extends { key: string }>(props: { each: readonly T[]; children: (item: () => T) => JSX.Element }) {
+  const items = createMemo(() => new Map(props.each.map((item) => [item.key, item])));
+  return (
+    <For each={[...items().keys()]}>
+      {(key) => {
+        const first = items().get(key);
+        if (!first) return null;
+        // A removed item keeps its last value until its element is disposed.
+        return props.children(createMemo((last: T) => items().get(key) ?? last, first));
+      }}
+    </For>
+  );
+}
+
 export default function WorkTimeline(props: {
   turns: readonly HistoryTurn[];
   running: HistoryRunningTurn | null;
@@ -105,7 +123,7 @@ export default function WorkTimeline(props: {
 }) {
   const rows = createMemo((): RunRow[] =>
     props.runs
-      .map((run) => ({ run, span: runSpan(run, props.settled, props.now) }))
+      .map((run) => ({ key: run.key, run, span: runSpan(run, props.settled, props.now) }))
       .sort((a, b) => (a.span?.start ?? Infinity) - (b.span?.start ?? Infinity)),
   );
   const clip = (span: WorkSpan): WorkSpan =>
@@ -148,7 +166,7 @@ export default function WorkTimeline(props: {
     rows().flatMap(({ run, span }): Mark[] => {
       if (!span) return [];
       const name = run.activity.label || "Unnamed";
-      const time = runTime({ run, span }, props.settled);
+      const time = runTime(run, span, props.settled);
       const status = nativeActivityStatus(run.activity, props.settled);
       const outside = [
         props.bounds && span.start < props.bounds.start ? "started before this context" : "",
@@ -185,8 +203,10 @@ export default function WorkTimeline(props: {
     const named = runs.length <= maxNamedRows;
     const shared = named ? runs.map((mark) => [mark]) : pack(runs, on);
     return [
-      { kind: "turns", label: "Turns", marks: turnMarks() },
+      { key: "turns", row: 2, kind: "turns", label: "Turns", marks: turnMarks() },
       ...shared.map((marks, i) => ({
+        key: `runs ${named ? (marks[0]?.key ?? "") : i}`,
+        row: i + 3,
         kind: "runs",
         label: named ? (marks[0]?.text ?? "") : i === 0 ? countLabel(runs.length, "subagent") : "",
         marks,
@@ -238,46 +258,46 @@ export default function WorkTimeline(props: {
                   )}
                 </For>
               </div>
-              <For each={lanes(on())}>
-                {(lane, i) => (
+              <Keyed each={lanes(on())}>
+                {(lane) => (
                   <>
                     <span
                       class={styles.label}
-                      style={{ "--row": i() + 2 }}
-                      title={lane.kind === "runs" ? boundTooltipText(lane.label) : undefined}
+                      style={{ "--row": lane().row }}
+                      title={lane().kind === "runs" ? boundTooltipText(lane().label) : undefined}
                     >
-                      {lane.label}
+                      {lane().label}
                     </span>
                     <div
                       class={styles.track}
-                      style={{ "--row": i() + 2 }}
-                      data-lane={lane.kind}
+                      style={{ "--row": lane().row }}
+                      data-lane={lane().kind}
                       data-testid="work-timeline-lane"
                     >
-                      <For each={lane.marks}>
+                      <Keyed each={lane().marks}>
                         {(mark) => {
-                          const from = () => on().share(mark.start);
-                          const length = () => on().share(mark.end) - from();
+                          const from = () => on().share(mark().start);
+                          const length = () => on().share(mark().end) - from();
                           return (
                             <a
                               link
                               class={styles.mark}
-                              classList={{ [styles.failed]: mark.failed }}
+                              classList={{ [styles.failed]: mark().failed }}
                               style={{ "--start": from(), "--length": length() }}
-                              href={mark.href}
+                              href={mark().href}
                               tabIndex={-1}
-                              aria-label={mark.label}
-                              title={boundTooltipText(mark.label)}
+                              aria-label={mark().label}
+                              title={boundTooltipText(mark().label)}
                               data-testid="work-timeline-mark"
                             >
-                              {lane.kind === "turns" && length() > 0.08 ? mark.text : ""}
+                              {lane().kind === "turns" && length() > 0.08 ? mark().text : ""}
                             </a>
                           );
                         }}
-                      </For>
+                      </Keyed>
                       <For
                         each={
-                          lane.kind === "turns" ? props.compactions : lane.marks.flatMap((mark) => mark.compactions)
+                          lane().kind === "turns" ? props.compactions : lane().marks.flatMap((mark) => mark.compactions)
                         }
                       >
                         {(compaction) => (
@@ -290,7 +310,7 @@ export default function WorkTimeline(props: {
                     </div>
                   </>
                 )}
-              </For>
+              </Keyed>
             </div>
             <CompactionNote count={compactionCount()} />
             <Show when={on().pauses.length > 0}>
@@ -319,9 +339,9 @@ export default function WorkTimeline(props: {
           </tr>
         </thead>
         <tbody>
-          <For each={rows()}>
+          <Keyed each={rows()}>
             {(row) => {
-              const usage = () => props.usage.get(row.run.key);
+              const usage = () => props.usage.get(row().run.key);
               return (
                 <tr data-testid="work-timeline-run">
                   <td class={styles.name} data-align="text">
@@ -329,15 +349,15 @@ export default function WorkTimeline(props: {
                       <a
                         link
                         class={styles.runLink}
-                        href={props.runHref(row.run)}
-                        title={boundTooltipText(runTitle(row))}
+                        href={props.runHref(row().run)}
+                        title={boundTooltipText(runTitle(row()))}
                       >
-                        {row.run.activity.label || "Unnamed"}
+                        {row().run.activity.label || "Unnamed"}
                       </a>
-                      <NativeActivityStatus activity={row.run.activity} settled={props.settled} />
+                      <NativeActivityStatus activity={row().run.activity} settled={props.settled} />
                     </span>
                   </td>
-                  <td>{runTime(row, props.settled)}</td>
+                  <td>{runTime(row().run, row().span, props.settled)}</td>
                   <td
                     class="updating-value"
                     aria-busy={props.usageUpdating ? "true" : undefined}
@@ -356,7 +376,7 @@ export default function WorkTimeline(props: {
                 </tr>
               );
             }}
-          </For>
+          </Keyed>
         </tbody>
       </Table>
     </div>

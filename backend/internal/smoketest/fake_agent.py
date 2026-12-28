@@ -443,6 +443,8 @@ DEMO_SCENARIOS = [
 
 
 last_timestamp_ms = 0
+# clock_advanced records that a scenario simulated time, so timestamps lead real time on purpose.
+clock_advanced = False
 # While set, timestamps follow only the fixture clock, so a scenario's offsets
 # from its turn start never pick up real-time jitter.
 fixture_clock = False
@@ -463,9 +465,21 @@ def emit(obj: dict) -> None:
     sys.stdout.flush()
 
 
+def catch_up_clock() -> None:
+    """Wait until real time passes the last timestamp, which a burst can outrun.
+
+    The host stamps the next prompt with real time, so a turn that ended ahead
+    of it would overlap the turn that the prompt starts. Simulated time does not
+    wait.
+    """
+    if not clock_advanced:
+        time.sleep(max(0, last_timestamp_ms + 1 - time.time() * 1000) / 1000)
+
+
 def advance_clock(ms: int) -> None:
     """Move the timestamps of later messages forward without waiting."""
-    global last_timestamp_ms
+    global clock_advanced, last_timestamp_ms
+    clock_advanced = True
     base = last_timestamp_ms if fixture_clock else max(int(time.time() * 1000), last_timestamp_ms)
     last_timestamp_ms = base + ms
 
@@ -501,6 +515,7 @@ def emit_result(turns: int, result: str, cost: float = 0.01, duration: int = 500
             "Asking user": (0.008, 900),
             "Native activity finished": (0.024, 2600),
         }.get(result, (cost, duration))
+    catch_up_clock()
     emit(
         {
             "type": "result",
