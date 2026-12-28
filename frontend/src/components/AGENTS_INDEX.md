@@ -198,6 +198,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TaskWorkspace.module.css`: Persistent conversation and subview panes with responsive and viewport-filling presentation.
 - `TaskWorkspace.tsx`: Keeps the conversation live across task subviews, provides the matched task, returns focus and presentation on close, and marks unknown tasks.
 - `ThinkingCard.module.css`: Collapsible thinking block disclosure, excerpt preview, and prose body.
+- `ThinkingCard.test.tsx`: Tests the thinking card's sentence excerpt and the spacing of its joined blocks.
 - `ThinkingCard.tsx`: ThinkingCard renders a collapsible thinking block with its latest sentence excerpt.
 - `TimingIcon.module.css`: Timing value with optional details attached to task-detail elements.
 - `TimingIcon.test.tsx`: Tests that equal timing values keep the rendered duration node across upstream recomputes.
