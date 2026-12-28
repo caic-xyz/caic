@@ -37,6 +37,16 @@ type observedTaskState struct {
 // Bound inactive owners together with every correlated notification-feed map.
 const maxNotificationOwners = 256
 
+// TODO: Consider treating alerts as seen while the owner uses caic in a browser,
+// so that a phone neither shows nor keeps an alert for a task on screen
+// elsewhere. Go Mode suppresses and dismisses alerts only for its own screen.
+// The frontend would report when a page is visible and had input in the last two
+// minutes; reconcileLocked would then drop the owner's events and add none, while
+// still advancing states so that they do not alert later. Go Mode cancels a
+// posted alert that leaves this feed, so Android needs no change. Voice sessions
+// announce from this feed and must keep their alerts. The cost is no phone alert
+// for a task that finishes within the window after the user walks away. Decide
+// first whether that is acceptable.
 type notificationFeed struct {
 	mu sync.Mutex
 
