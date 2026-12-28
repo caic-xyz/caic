@@ -6,7 +6,7 @@ import { createMemo, Show } from "solid-js";
 import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
 import { basePlot, crosshairMarks, labelMargin, tickMargin } from "../chartPlot";
-import { formatBytes, formatPercent, formatTokens } from "../formatting";
+import { formatBytes, formatPercent, formatTokens, modelName } from "../formatting";
 import { deriveNetworkRates, type ToolTimingSummary } from "../taskStats";
 import type { HistoryTurn } from "@sdk/types.gen";
 import ChartDataTable from "./ChartDataTable";
@@ -531,7 +531,7 @@ export default function StatsCharts(props: {
         usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens + usage.outputTokens;
       return [
         `Turn ${index + 1}`,
-        turn.model || "Unknown",
+        modelName(turn.model).short || "Unknown",
         formatTokens(usage.inputTokens),
         formatTokens(usage.cacheCreationInputTokens),
         formatTokens(usage.cacheReadInputTokens),

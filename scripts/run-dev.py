@@ -19,6 +19,17 @@ import tempfile
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def run(cmd):
+    """Run cmd to its end and return its exit code; an exception, such as from a signal, stops it first."""
+    proc = subprocess.Popen(cmd, cwd=ROOT_DIR)
+    try:
+        return proc.wait()
+    except BaseException:
+        proc.terminate()
+        proc.wait()
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -35,7 +46,7 @@ def main():
         "--trace",
         help="view this recorded task log, parsed by its harness; implies --fake",
     )
-    parser.add_argument("--binary", help="run this prebuilt caic executable instead of go run")
+    parser.add_argument("--binary", help="run this prebuilt caic executable instead of building one")
     args = parser.parse_args()
     if args.trace:
         args.fake = True
@@ -49,26 +60,28 @@ def main():
         with open(config_path, "w") as f:
             f.write(f'[server]\nhttp = "{args.http}"\n')
 
-        if binary:
-            cmd = [binary, "-config-dir", tmp_dir]
-        else:
-            cmd = ["go", "run"]
-            if args.fake:
-                cmd.extend(["-tags", "e2e"])
-            cmd.extend(["./backend/cmd/caic", "-config-dir", tmp_dir])
-        if args.trace:
-            cmd.extend(["-trace", os.path.abspath(args.trace)])
-
-        proc = subprocess.Popen(cmd, cwd=ROOT_DIR)
-
+        # Exit through SystemExit, so that a signal stops the child and removes
+        # tmp_dir at any point.
         def handle_signal(signum, frame):
-            proc.terminate()
+            sys.exit(128 + signum)
 
         signal.signal(signal.SIGINT, handle_signal)
         signal.signal(signal.SIGTERM, handle_signal)
 
-        proc.wait()
-        return proc.returncode
+        if not binary:
+            # Not "go run": it dies of a SIGTERM without stopping the server.
+            binary = os.path.join(tmp_dir, "caic")
+            build = ["go", "build", "-o", binary]
+            if args.fake:
+                build.extend(["-tags", "e2e"])
+            build.append("./backend/cmd/caic")
+            code = run(build)
+            if code:
+                return code
+        cmd = [binary, "-config-dir", tmp_dir]
+        if args.trace:
+            cmd.extend(["-trace", os.path.abspath(args.trace)])
+        return run(cmd)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 

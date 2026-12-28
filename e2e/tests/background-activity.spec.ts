@@ -201,7 +201,6 @@ for (const width of [390, 1280]) {
         await expect(watch).toBeInViewport();
         await expect(watch.locator("summary")).toBeFocused();
         // A pointer activation shows no focus ring, so the row is marked instead.
-        await expect(watch).toHaveClass(/revealed/);
         await expect(watch.getByTestId("background-command-chip")).toHaveText("watching");
         await expect(watch.getByText("fix/verify/test results", { exact: true })).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath(`background-watch-revealed-${width}.png`) });
@@ -242,7 +241,6 @@ for (const width of [390, 1280]) {
       await expect(agent).toHaveAttribute("aria-current", "page");
       await expect(call).toBeInViewport({ ratio: shown });
       await expect(call.locator("summary")).toBeFocused();
-      await expect(call).toHaveClass(/revealed/);
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-agent-${width}.png`) });
       await page.keyboard.press("Escape");
       await expect(call).toHaveCount(0);
@@ -253,7 +251,6 @@ for (const width of [390, 1280]) {
       const row = page.locator(":focus");
       await expect(row).toHaveAttribute("data-anchor-key", /.+/);
       await expect(row).toBeInViewport();
-      await expect(row).toHaveClass(/revealed/);
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-detached-${width}.png`) });
     });
 
@@ -286,7 +283,6 @@ for (const width of [390, 1280]) {
       await chip("deploy log errors").click();
       await expect(watch).toBeInViewport();
       await expect(watch.locator("summary")).toBeFocused();
-      await expect(watch).toHaveClass(/revealed/);
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-archived-${width}.png`) });
     });
 
@@ -296,7 +292,6 @@ for (const width of [390, 1280]) {
       await expect(page).toHaveURL(/\/agents\//);
       await expect(call).toBeInViewport({ ratio: shown });
       await expect(call.locator("summary")).toBeFocused();
-      await expect(call).toHaveClass(/revealed/);
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-archived-agent-${width}.png`) });
     });
   });

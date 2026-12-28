@@ -185,7 +185,7 @@ func (*Backend) NewWire() agent.WireFormat {
 
 // NewMetadataParser creates a session/accounting parser with bounded native stream state.
 func (*Backend) NewMetadataParser() agent.MessageParser {
-	return &metadataParser{childModels: make(map[agent.ToolKey]string), childContexts: make(map[agent.ToolKey]int)}
+	return &metadataParser{childModels: make(map[agent.ToolKey]string), childContexts: make(map[agent.ToolKey]int), childSummaries: make(map[agent.ToolKey]struct{})}
 }
 
 var _ agent.Backend = (*Backend)(nil)
@@ -255,6 +255,7 @@ func newWireFormat() *wireFormat {
 		questionRequests:   make(map[string]recordedQuestion),
 		childModels:        make(map[agent.ToolKey]string),
 		childContexts:      make(map[agent.ToolKey]int),
+		childSummaries:     make(map[agent.ToolKey]struct{}),
 	}
 }
 
@@ -425,6 +426,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	if record.cancelRequestID != "" {
 		w.retireQuestion(record.cancelRequestID)
 	}
+	w.observeUser(&record.source, record.user)
 	msgs = w.apply(&record.source, record.reasoningEstimate, msgs, line)
 	queued, err := w.nativeSubagents.queuedInput(&record)
 	if err != nil {

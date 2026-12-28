@@ -10,11 +10,18 @@ import {
   EventToolNameWrite,
 } from "@sdk/types.gen";
 
-// modelName splits a model ID into the name compact labels show, without a
-// provider prefix such as "openai/", and whether the ID had such a prefix.
+// modelName splits a model ID into the name that labels show, without a
+// provider prefix such as "openai/" or the "claude-" family prefix, and whether
+// the ID had either. Only the task info pane shows whole IDs.
 export function modelName(model: string): { short: string; prefixed: boolean } {
-  const slash = model.lastIndexOf("/");
-  return { short: model.slice(slash + 1), prefixed: slash >= 0 };
+  const short = modelChoice(model.slice(model.lastIndexOf("/") + 1));
+  return { short, prefixed: short !== model };
+}
+
+// modelChoice names a model in a list to choose from, where the provider prefix
+// stays because it tells choices apart.
+export function modelChoice(model: string): string {
+  return model.replace(/^claude-(?=.)/, "");
 }
 
 // countLabel pairs a count with its noun, pluralized with "s".

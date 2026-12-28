@@ -179,12 +179,15 @@ func TestMetadataParser(t *testing.T) {
 			}
 		})
 	})
-	t.Run("inferred subagent compaction", func(t *testing.T) {
+	t.Run("subagent compaction", func(t *testing.T) {
 		t.Parallel()
 		call := func(id, parent string, input, cached int) string {
 			return fmt.Sprintf(`{"type":"assistant","session_id":"s","parent_tool_use_id":%s,"message":{"id":%q,"role":"assistant","model":"m","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":1}}}`, parent, id, input, cached)
 		}
-		const a, b, root = `"toolu_a"`, `"toolu_b"`, `null`
+		summary := func(parent string, synthetic bool) string {
+			return fmt.Sprintf(`{"type":"user","session_id":"s","isSynthetic":%t,"parent_tool_use_id":%s,"message":{"role":"user","content":[{"type":"text","text":"This session is being continued from a previous conversation that ran out of context."}]}}`, synthetic, parent)
+		}
+		const a, b, c, root = `"toolu_a"`, `"toolu_b"`, `"toolu_c"`, `null`
 		lines := []string{
 			call("1", root, 0, 300_000),
 			call("2", a, 1_000, 359_000),
@@ -199,7 +202,23 @@ func TestMetadataParser(t *testing.T) {
 			// The root's compactions are reported, not inferred.
 			call("7", root, 20_000, 0),
 			call("8", b, 30_000, 0),
+			// A summary marks a compaction that barely shrinks the context, once.
+			summary(b, true),
+			call("9", b, 29_000, 0),
+			call("10", b, 29_500, 0),
+			// It also marks one before the first reported call.
+			summary(c, true),
+			call("11", c, 40_000, 0),
+			// A prompt that quotes the summary is no compaction.
+			summary(c, false),
+			call("12", c, 41_000, 0),
 		}
+		type boundary struct {
+			line          int
+			parent        string
+			before, after int64
+		}
+		want := []boundary{{6, "toolu_a", 240_000, 50_000}, {10, "toolu_b", 30_000, 29_000}, {13, "toolu_c", 0, 40_000}}
 		for _, projection := range []string{"full", "metadata"} {
 			t.Run(projection, func(t *testing.T) {
 				t.Parallel()
@@ -207,7 +226,7 @@ func TestMetadataParser(t *testing.T) {
 				if projection == "metadata" {
 					parser = New().NewMetadataParser()
 				}
-				var got []int
+				var got []boundary
 				for i, line := range lines {
 					msgs, err := parser.ParseOutput([]byte(line))
 					if err != nil {
@@ -218,17 +237,17 @@ func TestMetadataParser(t *testing.T) {
 						if !ok {
 							continue
 						}
-						got = append(got, i)
+						got = append(got, boundary{i, m.Source.DelegationToolUseID, m.ContextTokensBefore, m.ContextTokensAfter})
 						if j != 0 {
 							t.Errorf("line %d: boundary at %d follows the output of the new context", i, j)
 						}
-						if m.Subtype != taskslogv4.SystemSubtypeCompactBoundary || m.Source.DelegationToolUseID != "toolu_a" || m.ContextTokensBefore != 240_000 || m.ContextTokensAfter != 50_000 {
+						if m.Subtype != taskslogv4.SystemSubtypeCompactBoundary {
 							t.Errorf("line %d: boundary = %+v", i, m)
 						}
 					}
 				}
-				if want := []int{6}; !slices.Equal(got, want) {
-					t.Errorf("boundaries at lines %v, want %v", got, want)
+				if !slices.Equal(got, want) {
+					t.Errorf("boundaries = %v, want %v", got, want)
 				}
 			})
 		}

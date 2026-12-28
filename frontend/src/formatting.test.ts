@@ -21,6 +21,9 @@ describe("modelName", () => {
   it("drops everything through the last slash and reports that a prefix existed", () => {
     expect(modelName("openrouter/openai/gpt-6.2-sol")).toEqual({ short: "gpt-6.2-sol", prefixed: true });
     expect(modelName("gpt-6.2-sol")).toEqual({ short: "gpt-6.2-sol", prefixed: false });
+    expect(modelName("claude-opus-5-5")).toEqual({ short: "opus-5-5", prefixed: true });
+    expect(modelName("openrouter/anthropic/claude-opus-5-5")).toEqual({ short: "opus-5-5", prefixed: true });
+    expect(modelName("claude-")).toEqual({ short: "claude-", prefixed: false });
   });
 });
 

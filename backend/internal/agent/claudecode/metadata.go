@@ -3,6 +3,7 @@
 package claudecode
 
 import (
+	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -165,6 +166,24 @@ func (p *metadataParser) ParseOutput(line []byte) ([]agent.Message, error) {
 		if err != nil {
 			return nil, err
 		}
+	case claudecode.OutputUser:
+		// User records can hold large tool results, so decode only a candidate.
+		if !bytes.Contains(line, []byte(compactionSummaryPrefix)) {
+			return nil, nil
+		}
+		var user claudecode.OutputUserMsg
+		if err := json.Unmarshal(line, &user); err != nil {
+			return nil, err
+		}
+		source, err := parseSource(line)
+		if err != nil {
+			return nil, err
+		}
+		if source.ThreadID == "" {
+			source.ThreadID = p.sessionID
+		}
+		p.observeUser(&source, &user)
+		return nil, nil
 	case claudecode.OutputResult:
 		msg, err := parseResult(line)
 		if err != nil {
@@ -473,6 +492,16 @@ type metadataState struct {
 	childModels   map[agent.ToolKey]string
 	// childContexts holds the context size of each delegation's latest call.
 	childContexts map[agent.ToolKey]int
+	// childSummaries holds each delegation whose latest record is the summary
+	// of a compaction, until its next call reports the new context.
+	childSummaries map[agent.ToolKey]struct{}
+}
+
+// observeUser remembers a subagent's compaction summary.
+func (s *metadataState) observeUser(source *taskslogv4.MessageSource, user *claudecode.OutputUserMsg) {
+	if subagentCompacted(user) {
+		s.childSummaries[agent.ToolKeyForSource(source, "")] = struct{}{}
+	}
 }
 
 // apply accounts for one record's messages and returns them, after the
@@ -496,7 +525,7 @@ func (s *metadataState) apply(source *taskslogv4.MessageSource, estimate int, me
 			case m.Source.IsChild():
 				key := agent.ToolKeyForSource(m.Provenance(), "")
 				if m.ReportedModel != "" {
-					boundary = s.inferredCompaction(&key, m)
+					boundary = s.subagentCompaction(&key, m)
 					s.childModels[key] = m.ReportedModel
 				} else if model := s.childModels[key]; model != "" {
 					m.ReportedModel, m.ModelDerived = model, true
@@ -519,21 +548,24 @@ func (s *metadataState) apply(source *taskslogv4.MessageSource, estimate int, me
 	return messages
 }
 
-// inferredCompaction returns a compaction boundary when a subagent's call reads
-// a context below two thirds of its previous call's, else nil.
+// subagentCompaction returns a compaction boundary when a subagent's call is the
+// first after a compaction summary or reads a context below two thirds of its
+// previous call's, else nil.
 //
 // Claude Code writes a subagent's compact_boundary to its own transcript and
-// omits it from the stream-json output; EVIDENCE.md records how the inferred
-// boundaries compare with those transcripts. A subagent that compacts before its
-// first reported call goes undetected.
-func (s *metadataState) inferredCompaction(key *agent.ToolKey, call *agent.UsageMessage) *agent.SystemMessage {
+// omits it from the stream-json output. It omits the summary too for some
+// compactions; EVIDENCE.md records how the two signals compare. The context size
+// before the boundary is 0 when no earlier call reported one.
+func (s *metadataState) subagentCompaction(key *agent.ToolKey, call *agent.UsageMessage) *agent.SystemMessage {
 	after := call.Usage.ContextTokens()
 	if after == 0 {
 		return nil
 	}
 	before := s.childContexts[*key]
 	s.childContexts[*key] = after
-	if 3*after >= 2*before {
+	_, summarized := s.childSummaries[*key]
+	delete(s.childSummaries, *key)
+	if !summarized && 3*after >= 2*before {
 		return nil
 	}
 	return &agent.SystemMessage{Source: call.Source, Subtype: taskslogv4.SystemSubtypeCompactBoundary, ContextTokensBefore: int64(before), ContextTokensAfter: int64(after)}

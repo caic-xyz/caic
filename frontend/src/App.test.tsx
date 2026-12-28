@@ -3901,7 +3901,7 @@ describe("App repo chips: No repository", () => {
     await user.click(screen.getByTestId("quota-recovery-detail-action"));
     await user.click(screen.getByRole("button", { name: "Fork Model" }));
     const explicitModel = within(screen.getByRole("listbox", { name: "Fork Model" })).getByRole("option", {
-      name: "claude-explicit",
+      name: "explicit",
     });
     // A clock tick between press and release must not replace the clicked option.
     await user.pointer({ target: explicitModel, keys: "[MouseLeft>]" });
@@ -3912,7 +3912,7 @@ describe("App repo chips: No repository", () => {
     expect(screen.getByRole("combobox", { name: "Fork Harness" })).toHaveValue("claude");
     vi.advanceTimersByTime(1000);
     expect(screen.getByRole("combobox", { name: "Fork Harness" })).toHaveValue("claude");
-    expect(screen.getByRole("button", { name: "Fork Model" })).toHaveTextContent("claude-explicit");
+    expect(screen.getByRole("button", { name: "Fork Model" })).toHaveTextContent("explicit");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     dispatchUsage(codexUsage("stale"));

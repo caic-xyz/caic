@@ -13,6 +13,7 @@ import { turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
 import ChartDataTable from "./ChartDataTable";
 import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
+import ModelName from "./ModelName";
 import Table from "./Table";
 import TurnStrip, { createRunningElapsed, type TurnStripLane } from "./TurnStrip";
 import styles from "./ContextDetail.module.css";
@@ -202,7 +203,7 @@ export default function ContextDetail(props: {
     const peak = values.reduce((max, turn) => Math.max(max, turn.contextTokens ?? 0), 0);
     return `Context ${formatTokens(first.contextTokens ?? 0)} after turn ${first.number} → ${formatTokens(last.contextTokens ?? 0)} after turn ${last.number} · peak ${formatTokens(peak)}`;
   };
-  const row = (label: string, value: string, updating: boolean) => (
+  const row = (label: string, value: JSX.Element, updating: boolean) => (
     <tr>
       <th scope="row">{label}</th>
       <td class={`${styles.value} updating-value`} aria-busy={updating ? "true" : undefined}>
@@ -306,7 +307,18 @@ export default function ContextDetail(props: {
           <tbody>
             {row("Started", started(), false)}
             <Show when={props.section.endBoundary}>{row("Ended", ended(), false)}</Show>
-            {row(models().length === 1 ? "Model" : "Models", models().join(", ") || "Unknown", false)}
+            {row(
+              models().length === 1 ? "Model" : "Models",
+              <For each={models()} fallback="Unknown">
+                {(model, i) => (
+                  <>
+                    {i() > 0 ? ", " : ""}
+                    <ModelName model={model} />
+                  </>
+                )}
+              </For>,
+              false,
+            )}
             {row("Turn time", formatExactSeconds(totals().durationMs), false)}
             {row("API time", formatExactSeconds(totals().apiMs), false)}
             {row("Time awaiting user", formatExactSeconds(totals().waitMs), false)}

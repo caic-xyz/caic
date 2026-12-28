@@ -13,10 +13,11 @@ import type {
   HistoryTurn,
   Prompt,
   TaskPlan,
+  EventInit,
 } from "@sdk/types.gen";
 
 import type { AnswerControls } from "../answerDraft";
-import { formatMoney, formatTokens } from "../formatting";
+import { formatMoney, formatTokens, modelName } from "../formatting";
 import { rateLimitPercentage, type EmbeddedThinking, type MessageGroup } from "../grouping";
 import { errorMessage } from "../errors";
 import { formatTotalDuration } from "../timing";
@@ -195,6 +196,13 @@ function compactTokenSummary(before: number | undefined, after: number | undefin
 
 // Renders the header for a session boundary (init, compaction, or clear).
 // These events are extracted from the message stream and shown as section separators.
+// sessionTitle holds what the session line shortens or leaves out.
+function sessionTitle(init: EventInit): string | undefined {
+  const { sessionID, reportedModel = "" } = init;
+  const lines = [sessionID ? `Session ${sessionID}` : "", modelName(reportedModel).prefixed ? reportedModel : ""];
+  return lines.filter(Boolean).join("\n") || undefined;
+}
+
 export function SessionBoundaryItem(props: { event: EventMessage; grouped: boolean }) {
   const ev = () => props.event;
   return (
@@ -202,10 +210,10 @@ export function SessionBoundaryItem(props: { event: EventMessage; grouped: boole
       <Switch>
         <Match when={ev().init} keyed>
           {(init) => (
-            <div class={styles.systemInit} title={init.sessionID ? `Session ${init.sessionID}` : undefined}>
+            <div class={styles.systemInit} title={sessionTitle(init)}>
               {[
                 "Session started",
-                init.reportedModel,
+                modelName(init.reportedModel ?? "").short,
                 init.reportedEffort ? `${init.reportedEffort} effort` : "",
                 init.agentVersion,
               ]

@@ -708,6 +708,23 @@ func skillPath(u *claudecode.OutputUserMsg) string {
 	return path.Join(dir, "SKILL.md")
 }
 
+// compactionSummaryPrefix opens the synthetic user record that starts the
+// context after a compaction.
+const compactionSummaryPrefix = "This session is being continued from a previous conversation"
+
+// subagentCompacted reports whether a user record is the summary that starts a
+// subagent's context after a compaction.
+func subagentCompacted(u *claudecode.OutputUserMsg) bool {
+	if u == nil || !u.IsSynthetic || u.ParentToolUseID == "" {
+		return false
+	}
+	text := u.Message.Content.Text
+	if blocks := u.Message.Content.Blocks; len(blocks) != 0 {
+		text = blocks[0].Text
+	}
+	return strings.HasPrefix(text, compactionSummaryPrefix)
+}
+
 func addEditInputView(use *agent.ToolUseMessage) {
 	if use == nil {
 		return

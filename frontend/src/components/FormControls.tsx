@@ -3,6 +3,7 @@
 import { createEffect, createMemo, For, Show, splitProps, type JSX } from "solid-js";
 
 import type { HarnessInfo } from "@sdk/types.gen";
+import { modelChoice } from "../formatting";
 
 import KeyboardArrowDown from "@material-symbols/svg-400/outlined/keyboard_arrow_down.svg?solid";
 
@@ -63,7 +64,7 @@ export function HarnessControls(props: {
   const modelOptions = createMemo(() =>
     (selectedHarness()?.models ?? []).map((model) => ({
       value: model.id,
-      label: model.id,
+      label: modelChoice(model.id),
       search: model.id,
     })),
   );

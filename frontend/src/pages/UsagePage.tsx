@@ -16,7 +16,7 @@ import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage } from "../errors";
-import { formatCostShort, formatPercent, formatTokens } from "../formatting";
+import { formatCostShort, formatPercent, formatTokens, modelName } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatTotalDuration } from "../timing";
 import {
@@ -77,7 +77,7 @@ export default function UsagePage() {
     const active = drilldown();
     if (!active) return "";
     const parts = [];
-    if (active.model) parts.push(`model ${active.model}`);
+    if (active.model) parts.push(`model ${modelName(active.model).short}`);
     if (active.harness) parts.push(`harness ${harnessLabel(active.harness)}`);
     return parts.join(" in ");
   };
@@ -201,7 +201,14 @@ function Leaderboard(props: {
   kind?: "model" | "harness";
   onSelect?: (name: string) => void;
 }) {
-  const entryLabel = (name: string) => (props.kind === "harness" ? harnessLabel(name) : name);
+  const shortNames = createMemo(() => props.entries.map((entry) => modelName(entry.name).short));
+  const entryLabel = (name: string) => {
+    if (props.kind === "harness") return harnessLabel(name);
+    if (props.kind !== "model") return name;
+    // Two providers can serve one model: whole IDs tell their rows apart.
+    const { short } = modelName(name);
+    return shortNames().filter((other) => other === short).length > 1 ? name : short;
+  };
   return (
     <Show when={props.entries.length > 0} fallback={<p class={styles.noRows}>No usage in this range.</p>}>
       <Table class={styles.tableWrap} label="Usage leaderboard">
@@ -232,7 +239,7 @@ function Leaderboard(props: {
                     <button
                       type="button"
                       class={styles.rowButton}
-                      title={`Show only ${props.kind} ${entryLabel(entry.name)}`}
+                      title={`Show only ${props.kind} ${props.kind === "model" ? entry.name : entryLabel(entry.name)}`}
                       onClick={() => props.onSelect?.(entry.name)}
                     >
                       {entryLabel(entry.name)}

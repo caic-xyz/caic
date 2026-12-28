@@ -108,6 +108,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ModalDialog.module.css`: Shared visual foundation for native modal dialogs.
 - `ModalDialog.test.tsx`: Tests for the shared native modal dialog's dismissal and Escape behavior.
 - `ModalDialog.tsx`: Shared native modal dialog behavior: dismissal, Escape isolation, and visual elevation.
+- `ModelName.tsx`: ModelName shows a model without its provider and family prefixes, and the whole ID on hover.
 - `NamedIcon.module.css`: Named symbol drawn larger than the surrounding text but laid out as 1em, so it never changes a row's height.
 - `NamedIcon.tsx`: Material Symbol named for assistive technology and on hover, sized to the surrounding transcript text.
 - `NativeSubagents.module.css`: Subagent rows, the run summary they share with its view, and state badges.

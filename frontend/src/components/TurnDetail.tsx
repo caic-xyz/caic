@@ -18,6 +18,7 @@ import ActionButton from "./ActionButton";
 import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
+import ModelName from "./ModelName";
 import Table from "./Table";
 import TurnCalls from "./TurnCalls";
 import TurnResources from "./TurnResources";
@@ -143,7 +144,7 @@ export default function TurnDetail(props: {
     const usage = turn.usage;
     return (
       <>
-        {row("Model", turn.model || "Unknown", false)}
+        {row("Model", turn.model ? <ModelName model={turn.model} /> : "Unknown", false)}
         {turn.effort ? row("Effort", turn.effort, false) : null}
         {row("Started", started(), false)}
         {row("Turn time", exactDuration(turnTimeMs(turn)), false)}

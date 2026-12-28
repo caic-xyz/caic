@@ -350,8 +350,8 @@ describe("TaskCard", () => {
   });
 
   it("keeps unqualified model names unchanged", () => {
-    renderCard(() => <TaskCard {...props({ model: "claude-sonnet-4" })} />);
-    expect(screen.getByText("claude-sonnet-4")).toBeInTheDocument();
+    renderCard(() => <TaskCard {...props({ model: "gpt-6.2-sol" })} />);
+    expect(screen.getByText("gpt-6.2-sol")).toBeInTheDocument();
   });
 
   for (const harness of ["claude", "codex", "antigravity", "pi", undefined]) {

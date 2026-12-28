@@ -245,6 +245,13 @@ other call read less than 95% of the context before it. In local task logs with
 59,922 subagent calls, a cut below two thirds found every compaction that a
 matching transcript records.
 
+The stream-json output usually carries the summary that starts the new context:
+a user record with `isSynthetic: true` and `parent_tool_use_id`, whose text
+starts with `This session is being continued from a previous conversation`. In
+1,205 local task logs with 109,073 subagent calls (Claude Code 2.1.319 to
+2.1.358), all 148 summaries precede a call that a cut below two thirds also
+finds. Five such cuts have no summary, in 2.1.325 to 2.1.332.
+
 A subagent's assistant and user records carry `parent_tool_use_id`, the
 delegating tool use. Its `Skill` calls and file reads load nothing into the
 main context. The injection after its successful `Skill` call carries the same
