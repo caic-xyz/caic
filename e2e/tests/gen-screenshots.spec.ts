@@ -504,7 +504,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const runningCard = page.locator(`[data-task-id="${id2}"]`);
   await runningCard.click();
   await expect(runningCard).toContainText("running");
-  await expect(page.getByText(/^Session started · gemini-3\.8-flash-high · [\da-f-]+$/)).toBeVisible();
+  await expect(page.getByText(/^Session started · gemini-3\.8-flash-high$/)).toBeVisible();
   await expect(
     page.getByText("Checking the API middleware, applying rate limits, and running the focused regression tests.", {
       exact: true,

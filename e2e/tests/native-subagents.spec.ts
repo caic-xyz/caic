@@ -160,7 +160,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("the header reaches subagents whose context collapsed", async ({ page, api, uniquePrompt }) => {
+test("the header reaches subagents whose context collapsed", async ({ page, api, uniquePrompt }, testInfo) => {
   const id = await createTaskAPI(api, uniquePrompt("FAKE_NATIVE_SUBAGENTS"));
   await waitForTaskState(api, id, "waiting");
   await api.sendInput(id, { prompt: { text: "FAKE_COMPACT" } });
@@ -169,7 +169,15 @@ test("the header reaches subagents whose context collapsed", async ({ page, api,
   await expect(conversation.getByTestId("history-section")).toHaveCount(1);
   await expect(conversation.getByTestId("native-subagent-card")).toHaveCount(0);
   await page.getByRole("link", { name: "Subagents: 4", exact: true }).click();
-  await page.getByTestId("agent-list").getByTestId("native-subagent-card").first().click();
+  const rows = page.getByTestId("agent-list").getByTestId("native-subagent-card");
+  await expect(rows.first().locator("time")).toBeVisible();
+  const failed = rows.nth(1).getByText("reviewer", { exact: true });
+  expect(await failed.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A long model name is cut instead of wrapping its row.
+  const heights = await rows.evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().height));
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+  await page.getByTestId("agent-list").screenshot({ path: testInfo.outputPath("agent-list.png") });
+  await rows.first().click();
   await expect(page.getByTestId("agent-detail").getByText("Read me before you judge me.")).toBeVisible();
 });
 

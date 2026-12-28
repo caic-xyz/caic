@@ -1,6 +1,6 @@
-// Subagent rows link from the transcript to each run's view and show scope and status icons, the reported model and effort, and the duration.
+// Subagent rows link to each run's view: scope and status icons, name, model and effort, duration, and start time in the list.
 
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
 import type { AgentRun } from "../agentRuns";
@@ -11,6 +11,7 @@ import OpenIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 import BatchIcon from "@material-symbols/svg-400/outlined/groups.svg?solid";
 import NamedIcon from "./NamedIcon";
 import { backgroundCommandStatus, nativeActivityStatus, nativeModelEffort } from "../nativeSubagents";
+import { formatTime } from "../formatting";
 import { formatTimingDuration } from "../timing";
 import { createLiveDuration } from "../liveDuration";
 import styles from "./NativeSubagents.module.css";
@@ -59,7 +60,7 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
   );
   return (
     <span class={styles.summaryContent}>
-      <span class={styles.label}>
+      <Clipped class={styles.label} title={activity().label || "Unnamed"}>
         <Show
           when={activity().scope === "batch"}
           fallback={<NamedIcon icon={AgentIcon} label="Subagent" class={styles.scopeIcon} />}
@@ -67,9 +68,15 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
           <NamedIcon icon={BatchIcon} label="Batch" class={styles.scopeIcon} />
         </Show>
         {activity().label || "Unnamed"}
-      </span>
+      </Clipped>
       <NativeActivityStatus activity={activity()} settled={props.settled} />
-      <Show when={nativeModelEffort(activity())}>{(value) => <ModelEffort value={value()} />}</Show>
+      <Show when={nativeModelEffort(activity())}>
+        {(value) => (
+          <Clipped class={styles.model} title={value().full} partial={value().prefixed}>
+            {value().text}
+          </Clipped>
+        )}
+      </Show>
       <Show when={activity().background}>
         <span class={styles.background}>background</span>
       </Show>
@@ -82,20 +89,19 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
   );
 }
 
-// ModelEffort shows the reported model and effort. Its hover title shows the
-// full value only when the text hides part of it: a provider prefix, or an
-// ellipsis, measured when the pointer enters because the row width changes. It
-// is a native title, not Tooltip: a focusable trigger would nest a control in
-// the row's link.
-function ModelEffort(props: { value: { text: string; full: string; prefixed: boolean } }) {
+// Clipped shows one line of text. Its hover title is the full value only when the
+// text hides part of it: partial text, or an ellipsis, measured when the pointer
+// enters because the row width changes. It is a native title, not Tooltip: a
+// focusable trigger would nest a control in the row's link.
+function Clipped(props: { class: string; title: string; partial?: boolean; children: JSX.Element }) {
   const [cut, setCut] = createSignal(false);
   return (
     <span
-      class={styles.model}
-      title={props.value.prefixed || cut() ? props.value.full : undefined}
+      class={props.class}
+      title={props.partial || cut() ? props.title : undefined}
       onPointerEnter={(event) => setCut(event.currentTarget.scrollWidth > event.currentTarget.clientWidth)}
     >
-      {props.value.text}
+      {props.children}
     </span>
   );
 }
@@ -108,9 +114,17 @@ export default function NativeAgents(props: {
   href: (run: AgentRun) => string;
   // openKey is the key of the run whose view is open beside the conversation.
   openKey: string | null;
+  // startTimes leads each row with the time its run started.
+  startTimes?: boolean;
 }) {
   const byKey = createMemo(() => new Map(props.runs.map((run) => [run.key, run])));
   const keys = createMemo(() => props.runs.map((run) => run.key));
+  // The rows share one format, so their times compare: with the date unless every run started today.
+  const startFormat = createMemo((): Intl.DateTimeFormatOptions => {
+    const today = new Date().toDateString();
+    const dated = props.runs.some(({ activity }) => activity.startedAt && activity.startedAt.toDateString() !== today);
+    return { hour: "numeric", minute: "2-digit", ...(dated ? { month: "short", day: "numeric" } : {}) };
+  });
   return (
     <Show when={props.runs.length > 0}>
       <div class={styles.anchored} data-testid="native-subagents">
@@ -131,6 +145,17 @@ export default function NativeAgents(props: {
                   data-started-at={run().activity.startedAt?.getTime()}
                   data-background={run().activity.background ? "true" : undefined}
                 >
+                  <Show when={props.startTimes && run().activity.startedAt}>
+                    {(start) => (
+                      <time
+                        class={styles.start}
+                        dateTime={start().toISOString()}
+                        title={`Started ${formatTime(start())}`}
+                      >
+                        {start().toLocaleString(navigator.language, startFormat())}
+                      </time>
+                    )}
+                  </Show>
                   <NativeAgentSummary run={run()} settled={props.settled} />
                   <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
                 </a>

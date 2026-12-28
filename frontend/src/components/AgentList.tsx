@@ -54,7 +54,7 @@ function Rows(props: AgentListProps) {
   });
   return (
     <div ref={list} class={styles.list}>
-      <NativeAgents runs={props.runs} settled={props.settled} href={props.href} openKey={null} />
+      <NativeAgents runs={props.runs} settled={props.settled} href={props.href} openKey={null} startTimes />
     </div>
   );
 }

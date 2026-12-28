@@ -114,7 +114,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `NamedIcon.tsx`: Material Symbol named for assistive technology and on hover, sized to the surrounding transcript text.
 - `NativeSubagents.module.css`: Subagent rows, the run summary they share with its view, and state badges.
 - `NativeSubagents.test.tsx`: Tests subagent rows: links to each run, the open run's mark, scope icons, reported model and effort, and status text.
-- `NativeSubagents.tsx`: Subagent rows link from the transcript to each run's view and show scope and status icons, the reported model and effort, and the duration.
+- `NativeSubagents.tsx`: Subagent rows link to each run's view: scope and status icons, name, model and effort, duration, and start time in the list.
 - `PageNotice.module.css`: Page or pane notice: title, detail, and actions in one readable column.
 - `PageNotice.tsx`: Fills a page or pane that cannot show its content: what happened, then what to do.
 - `PdfPreview.module.css`: Styles for responsive PDF page navigation, zoom, canvas, and selectable text.

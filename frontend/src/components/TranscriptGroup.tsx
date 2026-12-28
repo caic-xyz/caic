@@ -191,13 +191,12 @@ export function SessionBoundaryItem(props: { event: EventMessage; grouped: boole
       <Switch>
         <Match when={ev().init} keyed>
           {(init) => (
-            <div class={styles.systemInit}>
+            <div class={styles.systemInit} title={init.sessionID ? `Session ${init.sessionID}` : undefined}>
               {[
                 "Session started",
                 init.reportedModel,
                 init.reportedEffort ? `${init.reportedEffort} effort` : "",
                 init.agentVersion,
-                init.sessionID,
               ]
                 .filter(Boolean)
                 .join(" · ")}
