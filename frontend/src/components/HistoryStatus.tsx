@@ -1,6 +1,6 @@
 // Spinner for a task history that is loading, or reconnecting on its own after a failure.
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
-import type { ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import Tooltip from "./Tooltip";
 import styles from "./HistoryStatus.module.css";
 

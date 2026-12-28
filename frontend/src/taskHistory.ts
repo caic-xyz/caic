@@ -10,7 +10,9 @@ import type {
   HistorySection,
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
-import { CauseError, errorMessage, type ErrorMessage, fetchServer, responseError } from "./errors";
+import { CauseError, type ErrorMessage, responseError, validatedClient } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "./errors";
+import { fetchCaic } from "./newBuild";
 import { isChildEvent } from "./grouping";
 import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
@@ -91,12 +93,13 @@ export function createTaskHistory(id: string): TaskHistory {
   let retryDelay = 500;
 
   const current = (owner: HistoryAttempt) => attempt === owner && !owner.controller.signal.aborted;
-  const client = (signal: AbortSignal) => createApiClient((url, init) => fetchServer(url, { ...init, signal }));
+  const client = (signal: AbortSignal) =>
+    validatedClient(createApiClient, (url, init) => fetchCaic(url, { ...init, signal }));
   function fail(value: unknown) {
     setError(errorMessage(value, "load the task history"));
   }
   async function resource(url: string, signal: AbortSignal): Promise<HistoryEvent[]> {
-    const response = await fetchServer(url, { signal, headers: { Accept: "application/json" } });
+    const response = await fetchCaic(url, { signal, headers: { Accept: "application/json" } });
     signal.throwIfAborted();
     if (response.status === 409) {
       void discover();

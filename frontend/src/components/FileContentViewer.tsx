@@ -24,7 +24,8 @@ import ImagePreview from "./ImagePreview";
 import FileViewerHeader from "./FileViewerHeader";
 
 import styles from "./FileContentViewer.module.css";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Markdown, { MarkdownTaskContext } from "./Markdown";

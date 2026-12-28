@@ -113,7 +113,7 @@ describe("Markdown", () => {
     [
       "is rejected",
       { writeText: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")) },
-      "The browser denied the permission.",
+      "Your browser blocked it. Check the site permissions.",
     ],
     ["has no clipboard API, as over plain HTTP", undefined, "The browser offers no clipboard on this page."],
   ] as const) {

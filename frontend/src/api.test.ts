@@ -1,12 +1,15 @@
-// Tests session-bound CSRF requests and atomic multipart prompt submissions.
+// Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers.
 
 import { it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { makeTask } from "@tests/task";
 import { toWire } from "@tests/wire";
+import { installFetchRouter } from "@tests/fetch-router";
 
 import type { Prompt } from "@sdk/types.gen";
-import { api, type PromptOptions } from "./api";
+import { api } from "./api";
+import { errorMessage } from "./errors";
+import type { PromptOptions } from "./promptClient";
 
 it("keeps concurrent logout requests bound to their originating sessions with CSRF protection", async () => {
   const requests: Headers[] = [];
@@ -103,5 +106,18 @@ it("keeps text-only submissions as JSON", async () => {
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Content-Type")).toBe("application/json");
   } finally {
     vi.restoreAllMocks();
+  }
+});
+
+it("reads a successful answer that fails validation as an unexpected answer", async () => {
+  const router = installFetchRouter();
+  try {
+    router.apiGet("/api/caic/v2/tasks/t1", () => ({ id: 1 }));
+    const failure = await api.getTask("t1").catch((err: unknown) => err);
+    expect(errorMessage(failure, "load the task").text).toBe(
+      "Could not load the task. The server sent an unexpected answer.",
+    );
+  } finally {
+    router.restore();
   }
 });

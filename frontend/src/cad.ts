@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
-import { CauseError } from "./errors";
+import { CauseError } from "@gomodedev/gomode/web/Errors";
 import { ModelError, parseWith } from "./modelError";
 import { isStlPath, isStepPath } from "./runtimePath";
 import type { StepLoadTimings } from "./stepTimings";

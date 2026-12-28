@@ -8,7 +8,8 @@ import { useAppState } from "../AppState";
 import { api } from "../api";
 import Alert from "../components/Alert";
 import type { ResourceSample } from "../components/StatsCharts";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import styles from "./SystemPage.module.css";
 
 const ResourceCharts = lazy(() =>

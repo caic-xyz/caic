@@ -51,12 +51,7 @@ export function installFetchRouter(): FetchRouter {
     for (const route of router.routes) {
       if (route.method && (init?.method ?? "GET") !== route.method) continue;
       if (typeof route.match === "string" ? url === route.match : route.match.test(url)) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          headers: new Headers({ "content-type": "application/json" }),
-          json: () => Promise.resolve(toWire(route.respond(url, init))),
-        } as unknown as Response);
+        return Promise.resolve(Response.json(toWire(route.respond(url, init))));
       }
     }
     return Promise.resolve(Response.json({}));

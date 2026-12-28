@@ -19,7 +19,8 @@ import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
 import Alert from "./Alert";
 import { copyText } from "../clipboard";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
 import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";

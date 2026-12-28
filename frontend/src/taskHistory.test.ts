@@ -1145,7 +1145,7 @@ it("aborts sibling pages and surfaces the failing page error instead of AbortErr
     for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
     assert.equal(owner.loading(), false);
     assert.equal((firstSignal as AbortSignal | null)?.aborted, true);
-    assert.equal(owner.error()?.text, "Could not load the task history. The server is unavailable.");
+    assert.equal(owner.error()?.text, "Could not load the task history. The server failed. Try again later.");
   } finally {
     owner.dispose();
   }
@@ -1271,7 +1271,7 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
       defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
       for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
       assert.equal(owner.loading(), false);
-      assert.equal(owner.error()?.text, "Could not load the task history. The server is unavailable.");
+      assert.equal(owner.error()?.text, "Could not load the task history. The server failed. Try again later.");
       for (let i = failIndex + 1; i < 4; i++) assert.equal(signals[i]?.aborted, true);
       assert.deepEqual(
         values(owner),

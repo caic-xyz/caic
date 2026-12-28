@@ -7,7 +7,9 @@ import { Layout } from "../components/Layout";
 import Button from "../components/Button";
 import Alert from "../components/Alert";
 import RetryButton from "../components/RetryButton";
-import { errorMessage, type ErrorMessage, fetchServer } from "../errors";
+import { type ErrorMessage, validatedClient } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
+import { fetchCaic } from "../newBuild";
 import styles from "./SessionsPage.module.css";
 
 export default function SessionsPage() {
@@ -17,11 +19,11 @@ export default function SessionsPage() {
     disposed = true;
   });
   const sessionClient = (sid: string) =>
-    createApiClient((url, init) => {
+    validatedClient(createApiClient, (url, init) => {
       const headers = new Headers(init?.headers);
       headers.set("X-Caic-CSRF", "1");
       headers.set("X-Caic-Session", sid);
-      return fetchServer(url, { ...init, headers });
+      return fetchCaic(url, { ...init, headers });
     });
   const [sessions, { refetch }] = createResource(
     () => auth.user()?.sessionID,

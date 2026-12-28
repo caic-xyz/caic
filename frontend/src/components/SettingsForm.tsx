@@ -45,7 +45,8 @@ import RetryButton from "./RetryButton";
 import SettingsMappings, { containerSortPath } from "./SettingsMappings";
 
 import { formatDuration, parseDuration } from "../duration";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import { formatTime } from "../formatting";
 import {
   createTailscaleKey,

@@ -5,7 +5,8 @@ import type { JSX } from "solid-js";
 
 import styles from "./TaskTitleEditor.module.css";
 import { api } from "../api";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 
 export interface TaskTitleEditorOptions {
   taskId: () => string;

@@ -10,7 +10,8 @@ import ArrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.sv
 import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 
 import { focusTransitionPending } from "../deferFocus";
-import type { ErrorMessage, TaskActionError } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import type { TaskActionError } from "../errors";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
 import { groupTasksByRepo } from "../taskSections";
 

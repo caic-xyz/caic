@@ -23,8 +23,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `agentUsageLoad.ts`: Loads the token and cost totals of a task's subagent runs and refreshes them as the task changes.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
 - `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
-- `api.test.ts`: Tests session-bound CSRF requests and atomic multipart prompt submissions.
-- `api.ts`: Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
+- `api.test.ts`: Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers.
+- `api.ts`: Browser API clients attach CSRF protection, validate answers, bind logout to its session, and time stream silence.
 - `arrowStepping.ts`: Steps a task view between sibling items with the left and right arrow keys.
 - `backgroundActivity.test.ts`: Tests background-work counts, summary tooltip labels, and detail items derived from history.
 - `backgroundActivity.ts`: Formats background-work summaries and derives the running items shown in task details.
@@ -55,8 +55,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `duration.ts`: Parses and formats settings durations, which the API holds as seconds with millisecond precision.
 - `errorReport.test.ts`: Tests frontend diagnostic reports, original rejection details, and cyclic causes.
 - `errorReport.ts`: Frontend error diagnostics: formats copyable browser context and original causes for failure reports.
-- `errors.test.ts`: Tests errorMessage per error family: API codes, proxy answers, rate limits, lost connections, devices, and syncs.
-- `errors.ts`: Words every error the same way: the action that failed, then its cause: "Could not <action>. <Cause>."
+- `errors.test.ts`: Tests caic's own causes over Go Mode's error model: API codes and their details, 3D models, devices, and syncs.
+- `errors.ts`: Words caic's failures "Could not <action>. <Cause>." through Go Mode's error model, with caic's own causes.
 - `formatting.test.ts`: Tests for shared formatting utilities.
 - `formatting.ts`: Shared formatting utilities for caic web UI values.
 - `frontMatter.test.ts`: Tests front matter detection for YAML, TOML, and JSON, and the cases that stay body text.
@@ -88,10 +88,11 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `newBuild.test.ts`: Tests which responses report a new frontend build.
-- `newBuild.ts`: Tracks whether the server serves another frontend build than the one this page runs.
+- `newBuild.ts`: Sends the frontend's requests and tracks whether the server serves another frontend build than the one this page runs.
 - `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
+- `promptClient.ts`: Submits a prompt and its images as one request through the generated API client.
 - `quota.test.ts`: Tests for task quota countdown helpers.
 - `quota.ts`: Task quota countdown shared by task cards and details.
 - `quotaTargets.test.ts`: Tests quota-aware harness ordering and conservative availability labels.

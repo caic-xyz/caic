@@ -3083,11 +3083,11 @@ it("reports a failed history load while it reconnects on its own", async () => {
     // The icon is a focusable disclosure, so the cause is reachable without hover.
     fireEvent.click(
       within(status).getByRole("button", {
-        name: "Reconnecting. Could not load the task history. The server is unavailable.",
+        name: "Reconnecting. Could not load the task history. The server failed. Try again later.",
       }),
     );
     expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "Reconnecting. Could not load the task history. The server is unavailable.",
+      "Reconnecting. Could not load the task history. The server failed. Try again later.",
     );
     fail = false;
     await waitFor(() => expect(screen.queryByRole("status", { name: "Reconnecting" })).not.toBeInTheDocument(), {

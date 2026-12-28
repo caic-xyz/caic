@@ -3,7 +3,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from "solid-js";
 import type { Task, TaskState } from "@sdk/types.gen";
 import { useAppState } from "../AppState";
-import type { ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { canRevive, runtimeAvailable } from "../taskStates";
 import { useTaskRoute } from "../taskView";
 import Alert from "./Alert";

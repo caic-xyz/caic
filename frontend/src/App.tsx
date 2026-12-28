@@ -22,9 +22,10 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
 import { copyText } from "./clipboard";
-import { errorMessage, type ErrorMessage, fetchServer, NetworkError } from "./errors";
+import { type ErrorMessage, NetworkRequestError } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "./errors";
+import { fetchCaic, newBuildServed } from "./newBuild";
 import { CodeLoadError } from "./codeLoad";
-import { newBuildServed } from "./newBuild";
 import { AppStateProvider, useAppState } from "./AppState";
 import { accountKey, useAuth } from "./AuthContext";
 import LoginPage from "./pages/LoginPage";
@@ -54,7 +55,7 @@ function ErrorFallback(props: { error: unknown; reset: () => void; loadNewBuild:
   onCleanup(() => disposal.abort());
   onMount(() => {
     const signal = AbortSignal.any([disposal.signal, AbortSignal.timeout(5000)]);
-    void (newBuildServed() ? Promise.resolve() : fetchServer("/server-info/config", { signal }))
+    void (newBuildServed() ? Promise.resolve() : fetchCaic("/server-info/config", { signal }))
       // The error shows when the server cannot tell its build.
       .catch(() => undefined)
       .then(() => {
@@ -69,7 +70,9 @@ function ErrorFallback(props: { error: unknown; reset: () => void; loadNewBuild:
   const message = () =>
     props.error instanceof CodeLoadError
       ? errorMessage(
-          props.error.canRetry ? new NetworkError(props.error.cause) : props.error.cause,
+          props.error.canRetry
+            ? new NetworkRequestError(props.error.message, { cause: props.error.cause })
+            : props.error.cause,
           "load the page code",
         )
       : errorMessage(props.error, "show this page");

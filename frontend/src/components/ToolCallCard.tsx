@@ -59,7 +59,8 @@ import { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubag
 import StatusIcon from "./StatusIcon";
 import FailureBox from "./FailureBox";
 import Alert from "./Alert";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import ThinkingCard from "./ThinkingCard";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import styles from "./ToolCallCard.module.css";

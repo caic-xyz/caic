@@ -5,7 +5,8 @@ import { batch, createContext, createSignal, useContext, onCleanup, onMount, typ
 import type { Config, UserResp } from "@sdk/types.gen";
 import { APIError, createApiClient } from "@sdk/api.gen";
 import { api } from "./api";
-import { fetchServer, responseError } from "./errors";
+import { responseError, validatedClient } from "@gomodedev/gomode/web/Errors";
+import { fetchCaic } from "./newBuild";
 import { createFrontendPreparationClient, type FrontendPreparation } from "@gomodedev/gomode/web/FrontendVoiceTools";
 
 interface AuthState {
@@ -94,7 +95,7 @@ export const AuthProvider: ParentComponent = (props) => {
     let nativeAccess = false;
     let failure: unknown;
     try {
-      const res = await fetchServer("/server-info/config");
+      const res = await fetchCaic("/server-info/config", undefined);
       if (!res.ok) throw await responseError(res);
       const cfg = (await res.json()) as Config;
       const authProviders = cfg.authProviders ?? [];
@@ -172,7 +173,9 @@ export const AuthProvider: ParentComponent = (props) => {
     const shown = user();
     let fresh: UserResp | null;
     try {
-      fresh = await createApiClient((url, init) => fetchServer(url, { ...init, cache: "no-store" })).getMe();
+      fresh = await validatedClient(createApiClient, (url, init) =>
+        fetchCaic(url, { ...init, cache: "no-store" }),
+      ).getMe();
     } catch (error) {
       if (disposed || user() !== shown) return;
       if (!isConfirmedLoggedOut(error)) throw error;

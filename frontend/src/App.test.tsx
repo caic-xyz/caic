@@ -3204,7 +3204,7 @@ describe("App repo chips: No repository", () => {
     second.reject(storageFailure);
     await waitFor(() => expect(status).toHaveTextContent("Settings not saved"));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not save the settings. Something went wrong on the server.Technical detailsINTERNAL_ERROR: failed to save preferences",
+      "Could not save the settings. Something went wrong on the server.DetailsINTERNAL_ERROR: failed to save preferences",
     );
     await user.click(screen.getByRole("checkbox", { name: "Auto-fix CI failures" }));
     expect(status).toHaveTextContent("Saving settings…");
@@ -5406,7 +5406,7 @@ for (const outcome of ["download failure", "new draft", "navigation"] as const) 
     );
     if (outcome === "download failure") {
       download.resolve(new Response(null, { status: 503 }));
-      await screen.findByText("Could not edit the queued message. The server is unavailable.");
+      await screen.findByText("Could not edit the queued message. The service is unavailable. Try again later.");
       expect(cancel).not.toHaveBeenCalled();
       expect(within(form).getByRole("textbox")).toHaveTextContent("");
       expect(screen.getByRole("region", { name: "Pending prompt" })).toHaveTextContent(queued.prompt.text);

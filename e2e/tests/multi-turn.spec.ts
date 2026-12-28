@@ -39,5 +39,7 @@ test("raw copy reports clipboard failures", async ({ page, api, uniquePrompt }) 
   await markdown.hover();
   await markdown.getByTitle("Show raw").click();
   await markdown.getByTitle("Copy to clipboard").click();
-  await expect(markdown.getByRole("alert")).toHaveText("Could not copy the text. The browser denied the permission.");
+  await expect(markdown.getByRole("alert")).toHaveText(
+    "Could not copy the text. Your browser blocked it. Check the site permissions.",
+  );
 });

@@ -7,7 +7,8 @@ import TaskViewTitle from "./TaskViewTitle";
 
 import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
 
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Table from "./Table";

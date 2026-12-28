@@ -4,7 +4,7 @@ import { afterEach, it } from "node:test";
 import { fireEvent, render } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 import CameraCapture from "./CameraCapture";
-import { CauseError } from "../errors";
+import { CauseError } from "@gomodedev/gomode/web/Errors";
 
 let originalDevices: PropertyDescriptor | undefined;
 afterEach(() => {

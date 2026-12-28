@@ -13,7 +13,8 @@ import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.s
 import type { ProcessInfo } from "@sdk/types.gen";
 
 import { formatBytes, formatElapsed, formatTime } from "../formatting";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Table from "./Table";

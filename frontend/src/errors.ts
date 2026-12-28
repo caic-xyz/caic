@@ -1,23 +1,23 @@
-// Words every error the same way: the action that failed, then its cause: "Could not <action>. <Cause>."
+// Words caic's failures "Could not <action>. <Cause>." through Go Mode's error model, with caic's own causes.
 
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
+import {
+  type CodeCause,
+  describeError,
+  describeStatement,
+  type ErrorDescription,
+  type ErrorMessage,
+  errorMessage as wordError,
+} from "@gomodedev/gomode/web/Errors";
 import { APIError } from "@sdk/api.gen";
 import type { SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
 import { formatBytes } from "./formatting";
 import { ModelError, type ModelFailure } from "./modelError";
-import { noteServedBuild } from "./newBuild";
 
 /** PushRefusal is a push that the safety checks refused. */
 export interface PushRefusal {
   target: SyncTarget;
   issues: readonly SafetyIssue[];
-}
-
-/** ErrorMessage reports a failure: the line that names it and, behind a cause that does not say it all, diagnostics. */
-export interface ErrorMessage {
-  /** text is "Could not <action>. <Cause>." */
-  text: string;
-  /** details is diagnostic text that the Alert shows collapsed, such as the server's message and the request ID. */
-  details: string | null;
 }
 
 /** TaskActionError is the latest failed action of a task. */
@@ -28,68 +28,10 @@ export interface TaskActionError extends ErrorMessage {
   refusal: PushRefusal | null;
 }
 
-/**
- * CauseError is a failure that caic detects in the browser, whose message is its cause written for users: a sentence,
- * such as "The camera is not ready.".
- */
-export class CauseError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CauseError";
-  }
-}
-
-/** NetworkError is a request or a response body that the connection lost, which fetch reports as a bare TypeError. */
-export class NetworkError extends Error {
-  constructor(cause: unknown) {
-    super("The server is unreachable.", { cause });
-    this.name = "NetworkError";
-  }
-}
-
-function toNetworkError(err: unknown): unknown {
-  return err instanceof TypeError ? new NetworkError(err) : err;
-}
-
-/**
- * fetchServer is fetch that rejects with a NetworkError when the connection fails, so that errorMessage tells it
- * apart from a TypeError that code throws. The response's body also rejects with a NetworkError when the connection
- * drops while it streams, whichever of getReader, json, text, arrayBuffer, or blob reads it. Every fetch the frontend
- * sends goes through it, directly or through the API clients, so it also notices a new frontend build. Only a read
- * does: a reload during a write's response could restore the draft that the write just sent.
- */
-export async function fetchServer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(input, init);
-  } catch (err) {
-    throw toNetworkError(err);
-  }
-  if (init?.method === undefined || init.method === "GET") noteServedBuild(response.headers);
-  const source = response.body;
-  if (!source) return response;
-  const reader = source.getReader();
-  const body = new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        try {
-          const chunk = await reader.read();
-          if (chunk.done) controller.close();
-          else controller.enqueue(chunk.value);
-        } catch (err) {
-          controller.error(toNetworkError(err));
-        }
-      },
-      cancel: (reason) => reader.cancel(reason),
-    },
-    { highWaterMark: 0 },
-  );
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-}
-
-// The cause of each API error code. The server's message is English for logs and shows only in the details.
-// errors.test.ts checks that every code the SDK declares has one.
-const codeCauses: Readonly<Record<string, string>> = {
+// The cause of each API error code. The server's message is English for logs and shows only in the details. A code
+// that this build does not know reads by its HTTP status. errors.test.ts checks that every code the SDK declares has
+// one.
+const codeCauses: Readonly<Partial<Record<string, string>>> = {
   ACCOUNT_DISABLED: "The task owner's account is disabled.",
   AGENT_UNAVAILABLE: "The agent is not accepting input right now.",
   BAD_REQUEST: "The server rejected the request.",
@@ -138,41 +80,36 @@ const codeCauses: Readonly<Record<string, string>> = {
  * task" or "load the diff". err is anything a failed call throws, or a cause that a server status field reports as a
  * string, such as an image refresh's error.
  *
- * An APIError reads by its code, through codeCauses, and its details, such as the limit of PAYLOAD_TOO_LARGE or the
- * entry of INVALID_MOUNT; the
- * server's message, which is English for logs, and the request ID are the details. A response without the error
- * model, such as a proxy's HTML page, reads by its status, and a 429 states the wait that its Retry-After asks for.
- * A NetworkError, a timeout, a denied browser permission, and a failed device read by their class, and a CauseError
- * by its message. A ModelError reads by its failure, with the parser's text as the details. Any other Error, such
- * as a library's, is unexpected: its message is the details. A cause is a
- * sentence: a string that caic does not word itself starts with a capital and ends with a period.
+ * Go Mode's describeError classifies err and its English catalog words the generic causes. caic words its own: an
+ * API error code through codeCause, a ModelError by its failure with the parser's text as the details, a device
+ * that failed to start, and a status field's string, written as a sentence.
  */
 export function errorMessage(err: unknown, action: string): ErrorMessage {
-  const { cause, details } = errorCause(err);
-  return { text: `Could not ${action}. ${cause}`, details };
+  return wordError(`Could not ${action}.`, describeError(err, classify), defaultErrorMessages, codeCause);
 }
 
-interface Cause {
-  cause: string;
-  details: string | null;
+function classify(err: unknown): ErrorDescription | null {
+  if (typeof err === "string") return describeStatement(err ? sentence(err) : "No cause was reported.", null);
+  if (err instanceof ModelError) return describeStatement(modelCause(err), err.message);
+  // getUserMedia rejects with an AbortError when the device fails to start for a reason that no other name covers.
+  if (err instanceof DOMException && err.name === "AbortError")
+    return describeStatement("The device failed to start.", null);
+  return null;
 }
 
-function errorCause(err: unknown): Cause {
-  if (typeof err === "string") return { cause: err ? sentence(err) : "No cause was reported.", details: null };
-  if (err instanceof APIError) return { cause: apiCause(err), details: apiDetails(err) };
-  if (err instanceof CauseError) return { cause: err.message, details: null };
-  if (err instanceof ModelError) return { cause: modelCause(err), details: err.message };
-  if (err instanceof NetworkError) {
-    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    return { cause: offline ? "The browser is offline." : "The server is unreachable.", details: null };
+// Reads the limit of PAYLOAD_TOO_LARGE and the entry of INVALID_MOUNT from the details.
+const codeCause: CodeCause = (failure) => {
+  const maxBytes = failure.details?.["maxBytes"];
+  if (failure.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
+    return `The request is larger than the server's ${formatBytes(maxBytes)} limit.`;
   }
-  if (err instanceof DOMException) {
-    const cause = domCauses[err.name];
-    if (cause) return { cause, details: null };
+  const index = failure.details?.["index"];
+  if (failure.code === "INVALID_MOUNT" && typeof index === "number") {
+    const setting = failure.details?.["setting"] === "cacheMappings" ? "Custom cache" : "Custom mount";
+    return `${setting} ${index + 1} has an invalid path.`;
   }
-  const details = err instanceof Error && err.message ? `${err.name}: ${err.message}` : null;
-  return { cause: "An unexpected error occurred.", details };
-}
+  return codeCauses[failure.code] ?? null;
+};
 
 const modelCauses: Readonly<Record<ModelFailure, string>> = {
   corrupt: "The file is damaged or incomplete.",
@@ -188,93 +125,11 @@ function modelCause(err: ModelError): string {
   return modelCauses[err.failure];
 }
 
-const domCauses: Readonly<Record<string, string>> = {
-  // getUserMedia rejects with an AbortError when the device fails to start for a reason that no other name covers.
-  AbortError: "The device failed to start.",
-  NotAllowedError: "The browser denied the permission.",
-  NotFoundError: "No such device was found.",
-  NotReadableError: "The device is in use by another application.",
-  // The SDK aborts a call with a TimeoutError after its deadline.
-  TimeoutError: "The server did not answer in time.",
-};
-
-function apiCause(err: APIError): string {
-  if (err.status === 429 && err.code === "UNKNOWN") {
-    const seconds = retryAfterSeconds(err.retryAfter);
-    return seconds === null
-      ? "Too many requests. Try again later."
-      : `Too many requests. Try again in ${formatWait(seconds)}.`;
-  }
-  if (err.code === "UNKNOWN") {
-    return err.status >= 500 ? "The server is unavailable." : `The server answered HTTP ${err.status}.`;
-  }
-  const maxBytes = err.details?.["maxBytes"];
-  if (err.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
-    return `The request is larger than the server's ${formatBytes(maxBytes)} limit.`;
-  }
-  const { index, setting } = err.details ?? {};
-  if (err.code === "INVALID_MOUNT" && typeof index === "number") {
-    return `${setting === "cacheMappings" ? "Custom cache" : "Custom mount"} ${index + 1} has an invalid path.`;
-  }
-  return codeCauses[err.code] ?? `The server answered ${err.code}.`;
-}
-
-// Returns the code, the server's message, and the request ID under which the server logs the cause.
-function apiDetails(err: APIError): string {
-  const lines = [
-    err.code === "UNKNOWN" ? `HTTP ${err.status}` : err.message === err.code ? err.code : `${err.code}: ${err.message}`,
-  ];
-  if (err.requestId) lines.push(`Request ID: ${err.requestId}`);
-  return lines.join("\n");
-}
-
 // Writes a cause that a server status field reports, such as an image build's error, as a sentence: capitalized and
 // ending in a period.
 function sentence(text: string): string {
   const s = text.charAt(0).toUpperCase() + text.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;
-}
-
-// Returns the wait that a Retry-After header asks for, in delay seconds or as an HTTP date, at least one second.
-function retryAfterSeconds(header: string | null): number | null {
-  const value = header?.trim() ?? "";
-  if (/^\d+$/.test(value)) return Math.max(1, Number(value));
-  const date = value ? Date.parse(value) : NaN;
-  return Number.isNaN(date) ? null : Math.max(1, Math.ceil((date - Date.now()) / 1000));
-}
-
-// Formats a wait in the largest whole unit that does not shorten it: "30 seconds", "2 minutes", "1 hour".
-function formatWait(seconds: number): string {
-  const [value, unit] =
-    seconds < 60
-      ? [seconds, "second"]
-      : seconds < 3600
-        ? [Math.ceil(seconds / 60), "minute"]
-        : [Math.ceil(seconds / 3600), "hour"];
-  return new Intl.NumberFormat("en", { style: "unit", unit, unitDisplay: "long" }).format(value);
-}
-
-/**
- * Returns the APIError that an unsuccessful response from a route outside the SDK reports, so that errorMessage
- * reads it like an SDK call's.
- */
-export async function responseError(response: Response): Promise<APIError> {
-  const text = await response.text().catch(() => "");
-  const retryAfter = response.headers.get("Retry-After");
-  const requestId = response.headers.get("X-Request-ID");
-  let body: unknown = null;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // A body that is not the error model, such as a proxy's plain-text answer, keeps its status.
-  }
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
-  if (typeof error?.code !== "string")
-    return new APIError(response.status, "UNKNOWN", undefined, retryAfter, requestId);
-  const details = (body as { details?: Record<string, unknown> }).details;
-  const e = new APIError(response.status, error.code, details, retryAfter, requestId);
-  if (typeof error.message === "string") e.message = error.message;
-  return e;
 }
 
 /** syncFailed describes a failed sync, or returns null for one that the user cancelled. */

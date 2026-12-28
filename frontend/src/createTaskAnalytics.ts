@@ -9,7 +9,8 @@ import type {
 } from "@sdk/types.gen";
 import type { TaskHistory } from "./taskEventTimeline";
 import { historyPositionKey } from "./historyPosition";
-import { errorMessage, type ErrorMessage } from "./errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "./errors";
 
 function sameFacts<T extends object>(a: T | undefined, b: T | undefined): boolean {
   if (a === b) return true;

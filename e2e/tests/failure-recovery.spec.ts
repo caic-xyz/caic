@@ -75,7 +75,7 @@ test("a failed fork keeps the dialog and its prompt, and forks on retry", async 
   // The server's message stays out of the sentence and shows only under the collapsed technical details.
   const details = failure.getByText("INTERNAL_ERROR: disk full");
   await expect(details).toBeHidden();
-  await failure.getByText("Technical details").click();
+  await failure.getByText("Details").click();
   await expect(details).toBeVisible();
   await expect(prompt).toHaveText("Try the other approach");
   await dialog.getByTestId("fork-submit").click();

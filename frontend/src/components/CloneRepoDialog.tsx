@@ -5,7 +5,7 @@ import { createSignal, Show } from "solid-js";
 
 import Button from "./Button";
 import Alert from "./Alert";
-import type { ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import ModalDialog from "./ModalDialog";
 import styles from "./CloneRepoDialog.module.css";
 

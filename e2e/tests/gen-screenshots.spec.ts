@@ -3,7 +3,15 @@
 // Run with: make screenshots-update
 // Output: e2e/screenshots/frontend/{desktop,mobile}/ with -light and -dark WebP variants.
 import { ok } from "node:assert/strict";
-import { test, expect, waitForTaskState, waitForCISettle, convertPngsToWebp, resizeViewport } from "../helpers";
+import {
+  test,
+  expect,
+  waitForTaskState,
+  waitForCISettle,
+  convertPngsToWebp,
+  resizeViewport,
+  apiRoute,
+} from "../helpers";
 import {
   captureScreenshotPair,
   prepareVisualPage,
@@ -237,7 +245,7 @@ test("generate settings screenshots", async ({ page, api }) => {
   await resizeViewport(page, { width: 1600, height: 900 });
   await captureScreenshotPair(page, "desktop", "settings-server");
   const failure = { error: { code: "MODEL_REFRESH_FAILED", message: "pi: exit status 1" } } satisfies ErrorResponse;
-  // A fixed request ID keeps the Technical details identical across renders.
+  // A fixed request ID keeps the details identical across renders.
   await page.route(
     "**/server/harnesses/pi/refresh",
     (route) => route.fulfill({ status: 502, json: failure, headers: { "X-Request-ID": "r-visual" } }),
@@ -246,13 +254,51 @@ test("generate settings screenshots", async ({ page, api }) => {
   await reloadModels.getByRole("button", { name: "pi", exact: true }).click();
   await expect(reloadModels.getByRole("alert")).toContainText("The agent harness could not list its models.");
   await captureScreenshotPair(page, "desktop", "settings-server-error");
-  const technical = reloadModels.getByRole("alert").getByText("Technical details", { exact: true });
+  const technical = reloadModels.getByRole("alert").getByText("Details", { exact: true });
   await technical.click();
   await expect(reloadModels.getByRole("alert").getByText("MODEL_REFRESH_FAILED: pi: exit status 1")).toBeVisible();
   await captureScreenshotPair(page, "desktop", "settings-server-error-details");
   await technical.click();
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "settings-server-error-mobile");
+  await convertPngsToWebp(screenshotDir("desktop"));
+  await convertPngsToWebp(screenshotDir("mobile"));
+});
+
+test("generate navbar message screenshots", async ({ page }) => {
+  await prepareVisualPage(page);
+  await resizeViewport(page, { width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
+  // A task that fails to start after the user left the prompt reports in the navbar's message list.
+  let releaseCreate = () => {};
+  const createHeld = new Promise<void>((resolve) => {
+    releaseCreate = resolve;
+  });
+  const failure = {
+    error: { code: "INTERNAL_ERROR", message: "start the container: no space left on device" },
+  } satisfies ErrorResponse;
+  await page.route(apiRoute("/tasks"), async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await createHeld;
+    // A fixed request ID keeps the details identical across renders.
+    await route.fulfill({ status: 500, json: failure, headers: { "X-Request-ID": "r-visual" } });
+  });
+  await page.getByTestId("prompt-input").fill("Add a health check endpoint");
+  await page.getByTestId("submit-task").click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByTestId("account-menu").getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  releaseCreate();
+  await page.getByRole("button", { name: "1 message", exact: true }).click();
+  const messages = page.getByRole("region", { name: "Messages" });
+  await expect(messages).toContainText("Could not create the task. Something went wrong on the server.");
+  await messages.getByText("Details", { exact: true }).click();
+  await expect(messages.getByText("Request ID: r-visual")).toBeVisible();
+  await captureScreenshotPair(page, "desktop", "navbar-messages-details");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await expect(messages.getByText("Request ID: r-visual")).toBeVisible();
+  await captureScreenshotPair(page, "mobile", "navbar-messages-details");
   await convertPngsToWebp(screenshotDir("desktop"));
   await convertPngsToWebp(screenshotDir("mobile"));
 });

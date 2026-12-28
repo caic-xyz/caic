@@ -14,7 +14,8 @@ import ActionButton from "./ActionButton";
 import CameraCapture from "./CameraCapture";
 import Dropdown from "./Dropdown";
 import Alert from "./Alert";
-import { CauseError, errorMessage, type ErrorMessage } from "../errors";
+import { CauseError, type ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import styles from "./PromptInput.module.css";
 
 interface Props {

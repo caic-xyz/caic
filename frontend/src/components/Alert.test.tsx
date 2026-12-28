@@ -31,7 +31,7 @@ describe("Alert", () => {
 
   it("keeps technical details collapsed until opened", () => {
     render(() => <Alert error={{ text: "Could not show this page. Boom.", details: "Error: boom\n    at render" }} />);
-    const details = screen.getByText("Technical details").closest("details");
+    const details = screen.getByText("Details").closest("details");
     expect(details).not.toHaveAttribute("open");
     expect(details).toHaveTextContent("at render");
   });

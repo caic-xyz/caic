@@ -14,7 +14,7 @@ import type {
   HistoryTurnTimeline,
 } from "@sdk/types.gen";
 import { createTaskHistory } from "./taskHistory";
-import type { ErrorMessage } from "./errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 
 export interface TaskResourceHistory {
   samples: EventStats[];

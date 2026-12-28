@@ -29,7 +29,8 @@ import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 

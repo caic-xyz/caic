@@ -1,8 +1,9 @@
 // Reports an error in one style: an icon, the message, optional recovery actions, and optional technical details.
 import { Show, type JSX } from "solid-js";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import ErrorIcon from "@material-symbols/svg-400/outlined/error.svg?solid";
-import type { ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import ActionButton from "./ActionButton";
 import styles from "./Alert.module.css";
 
@@ -44,7 +45,7 @@ export default function Alert(props: {
       <Show when={props.error.details}>
         {(details) => (
           <details class={styles.details}>
-            <summary>Technical details</summary>
+            <summary>{defaultErrorMessages.errorDetails}</summary>
             <pre>{details()}</pre>
           </details>
         )}

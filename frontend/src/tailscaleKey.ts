@@ -4,7 +4,8 @@ import { createSignal, type Accessor } from "solid-js";
 import { APIError } from "@sdk/api.gen";
 import type { TailscaleKeyResp } from "@sdk/types.gen";
 import { api } from "./api";
-import { errorMessage, type ErrorMessage } from "./errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "./errors";
 
 /** Tailscale admin console page that creates API access tokens. */
 export const TAILSCALE_KEYS_URL = "https://console.tailscale.com/admin/settings/keys";

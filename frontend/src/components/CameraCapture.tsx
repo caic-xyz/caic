@@ -7,7 +7,8 @@ import SwitchCameraIcon from "@material-symbols/svg-400/outlined/cameraswitch.sv
 import { canvasToBlob } from "../images";
 
 import Alert from "./Alert";
-import { CauseError, errorMessage, type ErrorMessage } from "../errors";
+import { CauseError, type ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import ModalDialog from "./ModalDialog";
 import styles from "./CameraCapture.module.css";
 

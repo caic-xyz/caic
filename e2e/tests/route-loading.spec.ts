@@ -126,7 +126,7 @@ for (const resource of ["script", "stylesheet", "evaluation"] as const) {
       await expect(failure.getByRole("button", { name: "Copy diagnostic details", exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`code-load-${resource}.png`) });
-      await failure.getByText("Technical details", { exact: true }).click();
+      await failure.getByText("Details", { exact: true }).click();
       await expect(failure).toContainText("Caused by:");
       if (resource === "evaluation") await expect(failure).toContainText("Settings module evaluation failed");
       expect(await original!.evaluate((node) => node.isConnected)).toBe(true);

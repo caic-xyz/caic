@@ -28,6 +28,7 @@ IMAGE_SUFFIXES = frozenset({".avif", ".png", ".webp"})
 # Each scene must publish a matched light and dark image. The widget animation is a single recording.
 FRONTEND_SCENES = frozenset(
     {
+        "desktop/navbar-messages-details",
         "desktop/overview",
         "desktop/overview-voice",
         "desktop/prompt-detail-long",
@@ -54,6 +55,7 @@ FRONTEND_SCENES = frozenset(
         "desktop/task-vnc",
         "desktop/task-widget",
         "desktop/usage",
+        "mobile/navbar-messages-details",
         "mobile/overview",
         "mobile/overview-voice",
         "mobile/settings-general",

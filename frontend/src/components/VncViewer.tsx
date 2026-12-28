@@ -2,7 +2,8 @@
 
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import RFB from "@novnc/novnc";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import TaskViewHeader from "./TaskViewHeader";

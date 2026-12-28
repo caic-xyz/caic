@@ -1,7 +1,8 @@
 // Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerURL from "pdfjs-dist/build/pdf.worker.mjs?url";
-import { fetchServer, responseError } from "./errors";
+import { responseError } from "@gomodedev/gomode/web/Errors";
+import { fetchCaic } from "./newBuild";
 
 GlobalWorkerOptions.workerSrc = workerURL;
 
@@ -22,7 +23,7 @@ export function loadPdf(url: string, signal: AbortSignal) {
     async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
       const assetURL = assetURLs[`../../node_modules/pdfjs-dist/${directories[kind]}/${filename}`];
       if (!assetURL) throw new Error(`The build lacks the PDF asset ${filename}.`);
-      const response = await fetchServer(assetURL, { signal });
+      const response = await fetchCaic(assetURL, { signal });
       if (!response.ok) throw await responseError(response);
       return new Uint8Array(await response.arrayBuffer());
     }

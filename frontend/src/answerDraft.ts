@@ -1,5 +1,5 @@
 // A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
-import type { ErrorMessage } from "./errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 
 export type AnswerSubmission =
   { kind: "draft"; error: ErrorMessage | null } | { kind: "sending" } | { kind: "sent"; answer: string };

@@ -1,6 +1,6 @@
 // Owns Blob draft previews, picker validation, queued attachment restoration, and browser captures.
 
-import { CauseError } from "./errors";
+import { CauseError } from "@gomodedev/gomode/web/Errors";
 import type { ImageConstraints } from "@sdk/types.gen";
 
 export interface DraftImage {

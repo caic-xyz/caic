@@ -63,15 +63,9 @@ import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { isUnsentAnswer, type AnswerControls, type AnswerDraft, type AnswerSubmission } from "./answerDraft";
-import {
-  CauseError,
-  errorMessage,
-  fetchServer,
-  responseError,
-  type ErrorMessage,
-  type TaskActionError,
-} from "./errors";
-import { newBuildServed } from "./newBuild";
+import { CauseError, responseError, type ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage, type TaskActionError } from "./errors";
+import { fetchCaic, newBuildServed } from "./newBuild";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -1887,7 +1881,7 @@ function createAppStore() {
       const signal = AbortSignal.any([controller.signal, accountController.signal]);
       const blobs: Blob[] = [];
       for (const image of queued.prompt.images ?? []) {
-        const response = await fetchServer(image.url, { signal });
+        const response = await fetchCaic(image.url, { signal });
         if (!response.ok) throw await responseError(response);
         blobs.push(await response.blob());
       }

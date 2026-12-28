@@ -7,7 +7,8 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 import ActionButton from "./ActionButton";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import { loadPdf } from "../pdf";
 import { useTaskView } from "../taskView";
 import { taskRawURL } from "../runtimePath";

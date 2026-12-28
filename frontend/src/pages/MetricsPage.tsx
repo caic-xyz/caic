@@ -11,7 +11,8 @@ import MetricDistribution from "../components/MetricDistribution";
 import Alert from "../components/Alert";
 import Table from "../components/Table";
 import SectionControls from "../components/SectionControls";
-import { errorMessage, type ErrorMessage } from "../errors";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { errorMessage } from "../errors";
 import { formatBytes, formatDuration } from "../formatting";
 import styles from "./MetricsPage.module.css";
 

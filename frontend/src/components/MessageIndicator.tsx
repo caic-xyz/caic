@@ -2,6 +2,7 @@
 
 import { createSignal, For, Show } from "solid-js";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import WarningIcon from "@material-symbols/svg-400/outlined/warning.svg?solid";
 
 import { useAppState } from "../AppState";
@@ -55,7 +56,7 @@ export default function MessageIndicator(props: {
                   <Show when={w.technical}>
                     {(technical) => (
                       <details>
-                        <summary>Technical details</summary>
+                        <summary>{defaultErrorMessages.errorDetails}</summary>
                         <pre class={styles.technical}>{technical()}</pre>
                       </details>
                     )}

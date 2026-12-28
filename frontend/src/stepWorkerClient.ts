@@ -1,6 +1,6 @@
 // Runs one cancellable STEP worker per load and releases its WASM heap after completion or cancellation.
 
-import { CauseError } from "./errors";
+import { CauseError } from "@gomodedev/gomode/web/Errors";
 import { ModelError } from "./modelError";
 import type { StepLoadTimings } from "./stepTimings";
 import type { CadProgress, StepMesh, StepMessage, StepRequest } from "./stepProtocol";
