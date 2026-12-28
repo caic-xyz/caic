@@ -1151,8 +1151,6 @@ type recordingContainer struct {
 	prePushes   []prePushCall
 	prePushOuts []io.Writer
 	prePushErr  error
-	diffIDs     []runtime.ID
-	diffIdxs    []int
 }
 
 // newRecordingContainer supplies a one-file repository summary.
@@ -1174,12 +1172,6 @@ func (c *recordingContainer) RefreshRefs(_ context.Context, id runtime.ID) error
 func (c *recordingContainer) Fetch(ctx context.Context, id runtime.ID, opts runtime.FetchOpts) ([]runtime.FetchedBranch, error) {
 	c.fetchIDs = append(c.fetchIDs, id)
 	return c.FakeBackend.Fetch(ctx, id, opts)
-}
-
-func (c *recordingContainer) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
-	c.diffIDs = append(c.diffIDs, id)
-	c.diffIdxs = append(c.diffIdxs, repoIdx)
-	return c.FakeBackend.Diff(ctx, id, repoIdx, patch)
 }
 
 type prePushCall struct {

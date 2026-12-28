@@ -28,7 +28,6 @@ import { FakeEventSource } from "@tests/eventSource";
 let taskEventStreamMock = vi.spyOn(api, "historyEvents");
 const clearContextMock = vi.spyOn(api, "clearContext");
 const compactContextMock = vi.spyOn(api, "compactContext");
-const getTaskDiffMock = vi.spyOn(api, "getTaskDiff");
 const getTaskDiffIndexMock = vi.spyOn(api, "getTaskDiffIndex");
 const getTaskFileDiffMock = vi.spyOn(api, "getTaskFileDiff");
 
@@ -93,7 +92,6 @@ function emit(handlers: HistoryEventsHandlers, message: EventMessage) {
 
 clearContextMock.mockImplementation(() => Promise.resolve({ status: "cleared" }) as never);
 compactContextMock.mockImplementation(() => Promise.resolve({ status: "compacting" }) as never);
-getTaskDiffMock.mockImplementation(() => Promise.resolve({} as never));
 getTaskDiffIndexMock.mockImplementation(() => Promise.resolve({ repositories: [] }));
 getTaskFileDiffMock.mockImplementation(() => Promise.resolve({ diff: "" }));
 

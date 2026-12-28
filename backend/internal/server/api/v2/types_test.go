@@ -225,20 +225,6 @@ func TestRangeDiffReq(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	t.Parallel()
 
-	t.Run("getTaskDiffDeclaresPathQuery", func(t *testing.T) {
-		t.Parallel()
-		r := routeByName(t, "getTaskDiff")
-		if r.Method != http.MethodGet {
-			t.Fatalf("method = %q, want GET", r.Method)
-		}
-		if r.Path != "/api/caic/v2/tasks/{id}/diff" {
-			t.Fatalf("path = %q, want diff path", r.Path)
-		}
-		if len(r.QueryParams) != 1 || r.QueryParams[0] != "path" {
-			t.Fatalf("QueryParams = %v, want [path]", r.QueryParams)
-		}
-	})
-
 	t.Run("getTaskDiffIndexDeclaresIndexPath", func(t *testing.T) {
 		t.Parallel()
 		r := routeByName(t, "getTaskDiffIndex")
@@ -265,20 +251,6 @@ func TestRoutes(t *testing.T) {
 		want := []string{"repository", "submodule", "containerPath", "commit", "path", "originalPath"}
 		if !slices.Equal(r.QueryParams, want) {
 			t.Fatalf("QueryParams = %v, want %v", r.QueryParams, want)
-		}
-	})
-
-	t.Run("getTaskRepoStatusDeclaresStatusPath", func(t *testing.T) {
-		t.Parallel()
-		r := routeByName(t, "getTaskRepoStatus")
-		if r.Method != http.MethodGet {
-			t.Fatalf("method = %q, want GET", r.Method)
-		}
-		if r.Path != "/api/caic/v2/tasks/{id}/repo-status" {
-			t.Fatalf("path = %q, want repo-status path", r.Path)
-		}
-		if len(r.QueryParams) != 0 {
-			t.Fatalf("QueryParams = %v, want none", r.QueryParams)
 		}
 	})
 }

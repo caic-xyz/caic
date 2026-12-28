@@ -145,8 +145,8 @@ func (*RuntimeBackend) Connect(_ context.Context, id runtime.ID, _ *runtime.Star
 	return runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: string(id.InstanceID())}}, nil
 }
 
-// fixtureFiles is the fake change set. RepositoryStatus, Diff, and FileDiff all
-// read it so card statistics and the patch a task view renders cannot disagree.
+// fixtureFiles is the fake change set that RepositoryStatus reports. FileDiff
+// holds the matching patches.
 var fixtureFiles = [2][]runtime.GitFileStat{
 	{
 		{Path: "cmd/caic/main.go", LinesAdded: 8},
@@ -156,43 +156,6 @@ var fixtureFiles = [2][]runtime.GitFileStat{
 		{Path: "internal/service/api.go", LinesAdded: 6, LinesDeleted: 1},
 		{Path: "README.md", LinesAdded: 3, LinesDeleted: 4},
 	},
-}
-
-// Diff implements [runtime.Repository]. It renders the fixture change set as one
-// whole-branch patch, honoring the requested path filter and mapped prefix.
-func (*RuntimeBackend) Diff(_ context.Context, _ runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
-	if repoIdx < 0 || repoIdx >= len(fixtureFiles) {
-		return "", fmt.Errorf("repo index %d out of range for %d repos", repoIdx, len(fixtureFiles))
-	}
-	var out strings.Builder
-	for _, file := range fixtureFiles[repoIdx] {
-		if patch.Path != "" && patch.Path != file.Path {
-			continue
-		}
-		out.WriteString(fixturePatch(patch.Prefix, file))
-	}
-	return out.String(), nil
-}
-
-// fixturePatch renders one hunk for a fixture file, mapped under prefix.
-func fixturePatch(prefix string, file runtime.GitFileStat) string {
-	name := file.Path
-	if prefix != "" {
-		name = prefix + "/" + name
-	}
-	start := 0
-	if file.LinesDeleted > 0 {
-		start = 1
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -%d,%d +%d,%d @@\n", name, name, name, name, start, file.LinesDeleted, start, file.LinesAdded)
-	for range file.LinesDeleted {
-		b.WriteString("-removed fixture line\n")
-	}
-	for range file.LinesAdded {
-		b.WriteString("+added fixture line\n")
-	}
-	return b.String()
 }
 
 // FileDiff implements [runtime.Repository].

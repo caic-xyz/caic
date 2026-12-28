@@ -2695,85 +2695,6 @@
         }
       }
     },
-    "/api/caic/v2/tasks/{id}/diff": {
-      "get": {
-        "operationId": "getTaskDiff",
-        "tags": [
-          "Tasks"
-        ],
-        "description": "Returns repository status and the unified diff for a task's branch.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiffResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "406": {
-            "description": "No offered success media type is acceptable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "413": {
-            "$ref": "#/components/responses/error413"
-          },
-          "429": {
-            "$ref": "#/components/responses/error429"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          },
-          "502": {
-            "$ref": "#/components/responses/error502"
-          },
-          "503": {
-            "$ref": "#/components/responses/error503"
-          }
-        }
-      }
-    },
     "/api/caic/v2/tasks/{id}/diff/file": {
       "get": {
         "operationId": "getTaskFileDiff",
@@ -4489,77 +4410,6 @@
         }
       }
     },
-    "/api/caic/v2/tasks/{id}/repo-status": {
-      "get": {
-        "operationId": "getTaskRepoStatus",
-        "tags": [
-          "Tasks"
-        ],
-        "description": "Returns compact Git state for every repository mapped to a task.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskRepoStatusResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "406": {
-            "description": "No offered success media type is acceptable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "413": {
-            "$ref": "#/components/responses/error413"
-          },
-          "429": {
-            "$ref": "#/components/responses/error429"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          },
-          "502": {
-            "$ref": "#/components/responses/error502"
-          },
-          "503": {
-            "$ref": "#/components/responses/error503"
-          }
-        }
-      }
-    },
     "/api/caic/v2/tasks/{id}/restart": {
       "post": {
         "operationId": "restartTask",
@@ -5779,9 +5629,6 @@
         "type": "object",
         "description": "DiffFileStat describes changes to a single file. LinesAdded and LinesDeleted\ncount text lines. OldSize and NewSize report byte sizes for binary files and\nare -1 for text files, with 0 on the side where the path is added or removed.",
         "properties": {
-          "diff": {
-            "type": "string"
-          },
           "linesAdded": {
             "type": "integer",
             "format": "int64"
@@ -6002,25 +5849,6 @@
           "diffBaseKind",
           "commits",
           "uncommitted"
-        ]
-      },
-      "DiffResp": {
-        "type": "object",
-        "description": "DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff.",
-        "properties": {
-          "diff": {
-            "type": "string"
-          },
-          "repositories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GitRepositoryStatus"
-            }
-          }
-        },
-        "required": [
-          "diff",
-          "repositories"
         ]
       },
       "DiffStat": {
@@ -7401,84 +7229,6 @@
           "prompt"
         ]
       },
-      "GitCommit": {
-        "type": "object",
-        "description": "GitCommit describes one commit unique to either side of a repository's comparison branch.",
-        "properties": {
-          "authoredDate": {
-            "type": "string"
-          },
-          "behind": {
-            "type": "boolean",
-            "description": "Present on the comparison branch and missing from HEAD."
-          },
-          "decorations": {
-            "type": "string"
-          },
-          "sha": {
-            "type": "string"
-          },
-          "stat": {
-            "$ref": "#/components/schemas/DiffStat"
-          },
-          "subject": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "sha",
-          "subject",
-          "authoredDate",
-          "stat"
-        ]
-      },
-      "GitFileStatus": {
-        "type": "object",
-        "description": "GitFileStatus describes one uncommitted repository path.",
-        "properties": {
-          "diff": {
-            "type": "string"
-          },
-          "indexStatus": {
-            "type": "string"
-          },
-          "linesAdded": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "linesDeleted": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "newSize": {
-            "type": "integer",
-            "format": "int64",
-            "description": "NewSize is the binary post-image byte size, or -1 for text files."
-          },
-          "oldSize": {
-            "type": "integer",
-            "format": "int64",
-            "description": "OldSize is the binary pre-image byte size, or -1 for text files."
-          },
-          "originalPath": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "worktreeStatus": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "linesAdded",
-          "linesDeleted",
-          "oldSize",
-          "newSize",
-          "diff"
-        ]
-      },
       "GitOperation": {
         "type": "string",
         "enum": [
@@ -7568,60 +7318,6 @@
           "linesDeleted",
           "uncommittedFiles",
           "conflicts"
-        ]
-      },
-      "GitRepositoryStatus": {
-        "type": "object",
-        "description": "GitRepositoryStatus describes the checked-out state of one task repository.",
-        "properties": {
-          "ahead": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "behind": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "branch": {
-            "type": "string"
-          },
-          "commits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GitCommit"
-            }
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Repository indexes the task's mapped repositories, independently of response ordering."
-          },
-          "submodule": {
-            "type": "string",
-            "description": "Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root."
-          },
-          "uncommitted": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GitFileStatus"
-            }
-          },
-          "upstream": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "repository",
-          "submodule",
-          "name",
-          "branch",
-          "ahead",
-          "behind",
-          "commits",
-          "uncommitted"
         ]
       },
       "Harness": {
@@ -11046,21 +10742,6 @@
         "required": [
           "name",
           "branch"
-        ]
-      },
-      "TaskRepoStatusResp": {
-        "type": "object",
-        "description": "TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status.",
-        "properties": {
-          "repositories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GitRepositoryState"
-            }
-          }
-        },
-        "required": [
-          "repositories"
         ]
       },
       "TaskStartupFailure": {

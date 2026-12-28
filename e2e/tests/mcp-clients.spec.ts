@@ -7,8 +7,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import type { ErrorResponse, OAuthGrantsResp } from "../../sdk/caic/ts/v2/types.gen";
 import { expect, test, API_PREFIX, apiRoute } from "../helpers";
 
-const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
-if (!origin) throw new Error("Missing configured auth test origin");
+const origin = `http://${process.env.CAIC_E2E_AUTH_ADDR}`;
 
 // Serves an MCP client's loopback redirect URI. A page route cannot stand in for it: Playwright routes only the first
 // URL of a redirect chain, and the consent form reaches the callback through a redirect.

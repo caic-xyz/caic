@@ -4,7 +4,10 @@
 .PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-check screenshots-update test test-e2e test-frontend test-smoke upgrade verify
 
 QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout
-FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
+# The timeout fails a test that never settles instead of hanging the run; it does
+# not cover a file that hangs while it loads. The slowest test takes 8 s on a
+# heavily loaded host.
+FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-timeout=60000 --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "frontend/tests/**/*.test.ts"
 
 # fix and verify share these caches. ESLint keys an entry on the file's own content, so a type change in another file
@@ -154,9 +157,8 @@ test-e2e: frontend-deps generate-sdks playwright-browser
 	  uv run --locked python scripts/summarize_playwright_trace.py test-results --server-log test-results/e2e-server.log; \
 	  echo ""; echo "=== Fake server log (test-results/e2e-server.log), last 100 lines: ==="; \
 	  tail -n 100 test-results/e2e-server.log 2>/dev/null; \
-	  auth_port=$${CAIC_E2E_AUTH_PORT:-$$(( $${CAIC_E2E_PORT:-8090} + 1 ))}; \
-	  echo "=== Auth server log (test-results/e2e-auth-server-$$auth_port.log), last 100 lines: ==="; \
-	  tail -n 100 "test-results/e2e-auth-server-$$auth_port.log" 2>/dev/null; \
+	  echo "=== Auth server log (test-results/e2e-auth-server.log), last 100 lines: ==="; \
+	  tail -n 100 test-results/e2e-auth-server.log 2>/dev/null; \
 	fi; \
 	exit $$status
 

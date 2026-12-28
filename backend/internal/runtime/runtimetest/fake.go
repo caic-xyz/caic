@@ -69,8 +69,6 @@ type SignalDelivery struct {
 type FakeBackend struct {
 	// RuntimeName is returned by Name. Empty defaults to "test-runtime".
 	RuntimeName runtime.Name
-	// DiffOutput is returned verbatim by Diff.
-	DiffOutput string
 	// Files maps absolute instance paths to file contents.
 	Files map[string][]byte
 	// FileDiffOutput is returned verbatim by FileDiff.
@@ -131,11 +129,6 @@ func (f *FakeBackend) Launch(ctx context.Context, repos []runtime.Repo, opts *ru
 // Connect implements [runtime.Lifecycle].
 func (f *FakeBackend) Connect(ctx context.Context, id runtime.ID, opts *runtime.StartOptions) (runtime.ConnectionInfo, error) {
 	return runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: string(id.InstanceID())}}, nil
-}
-
-// Diff implements [runtime.Repository].
-func (f *FakeBackend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
-	return f.DiffOutput, nil
 }
 
 // TurnSnapshot returns configured branch and turn measurements and records its fetch.

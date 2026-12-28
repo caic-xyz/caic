@@ -5483,12 +5483,10 @@ func (b *attachCaptureBackend) AttachRelay(ctx context.Context, opts *agent.Opti
 	return agent.NewSession(ctx, cmd, agent.NewConn(ctx, opts.Logger, stdin, opts.Records, nil), stdout, opts.Logger), nil
 }
 
-// testContainer returns a fake runtime whose Diff and compact status probe
-// report a fixed one-file numstat, matching the diff the agent-runtime/session
-// tests parse.
+// testContainer returns a fake runtime whose status probes report a fixed
+// one-file change.
 func testContainer() *runtimetest.FakeBackend {
 	return &runtimetest.FakeBackend{
-		DiffOutput:        "5\t1\tmain.go\n",
 		TurnSnapshotValue: []runtime.TurnRepository{{RepoIndex: 0, Status: runtime.RepositoryStatus{DiffStat: []runtime.GitFileStat{{Path: "main.go", LinesAdded: 5, LinesDeleted: 1}}}}},
 		RepositoryStatusValue: runtime.RepositoryStatus{
 			DiffStat: []runtime.GitFileStat{{Path: "main.go", LinesAdded: 5, LinesDeleted: 1}},

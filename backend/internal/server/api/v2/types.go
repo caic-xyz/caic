@@ -968,8 +968,7 @@ type DiffFileStat struct {
 	// OldSize is the binary pre-image byte size, or -1 for text files.
 	OldSize int64 `json:"oldSize"`
 	// NewSize is the binary post-image byte size, or -1 for text files.
-	NewSize int64  `json:"newSize"`
-	Diff    string `json:"diff,omitempty"`
+	NewSize int64 `json:"newSize"`
 }
 
 // DiffStat summarises the changes in a branch relative to its base.
@@ -1251,31 +1250,6 @@ type UsageDashboardResp struct {
 	Days      []UsageDashboardDay `json:"days"`
 }
 
-// GitCommit describes one commit unique to either side of a repository's comparison branch.
-type GitCommit struct {
-	SHA          string   `json:"sha"`
-	Subject      string   `json:"subject"`
-	Decorations  string   `json:"decorations,omitempty"`
-	AuthoredDate string   `json:"authoredDate"`
-	Behind       bool     `json:"behind,omitzero"` // Present on the comparison branch and missing from HEAD.
-	Stat         DiffStat `json:"stat"`
-}
-
-// GitFileStatus describes one uncommitted repository path.
-type GitFileStatus struct {
-	Path           string `json:"path"`
-	OriginalPath   string `json:"originalPath,omitempty"`
-	IndexStatus    string `json:"indexStatus,omitempty"`
-	WorktreeStatus string `json:"worktreeStatus,omitempty"`
-	LinesAdded     int    `json:"linesAdded"`
-	LinesDeleted   int    `json:"linesDeleted"`
-	// OldSize is the binary pre-image byte size, or -1 for text files.
-	OldSize int64 `json:"oldSize"`
-	// NewSize is the binary post-image byte size, or -1 for text files.
-	NewSize int64  `json:"newSize"`
-	Diff    string `json:"diff"`
-}
-
 // GitOperation identifies an in-progress Git operation in a task repository.
 type GitOperation string
 
@@ -1331,33 +1305,6 @@ type SubmoduleDiffStat struct {
 	Added       int    `json:"added"`
 	Deleted     int    `json:"deleted"`
 	Unavailable bool   `json:"unavailable,omitzero"` // There was no checkout to inspect.
-}
-
-// TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status.
-type TaskRepoStatusResp struct {
-	Repositories []GitRepositoryState `json:"repositories"`
-}
-
-// GitRepositoryStatus describes the checked-out state of one task repository.
-type GitRepositoryStatus struct {
-	// Repository indexes the task's mapped repositories, independently of response ordering.
-	Repository int `json:"repository"`
-	// Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root.
-	Submodule string `json:"submodule"`
-	Name      string `json:"name"`
-	Branch    string `json:"branch"`
-	Upstream  string `json:"upstream,omitempty"`
-	Ahead     int    `json:"ahead"`
-	Behind    int    `json:"behind"`
-
-	Commits     []GitCommit     `json:"commits"`
-	Uncommitted []GitFileStatus `json:"uncommitted"`
-}
-
-// DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff.
-type DiffResp struct {
-	Diff         string                `json:"diff"`
-	Repositories []GitRepositoryStatus `json:"repositories"`
 }
 
 // DiffIndexFileStat describes a changed file without its patch body.

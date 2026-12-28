@@ -335,11 +335,11 @@ test("task cards keep single- and multi-repository states coherent", async ({ pa
   });
   await waitForTaskState(api, singleTask.id, "waiting");
   await waitForTaskState(api, multiTask.id, "waiting");
-  const singleRepoStatus = await api.getTaskRepoStatus(singleTask.id);
-  const multiRepoStatus = await api.getTaskRepoStatus(multiTask.id);
-  const singleStatus = singleRepoStatus.repositories?.[0];
-  const firstStatus = multiRepoStatus.repositories?.[0];
-  const secondStatus = multiRepoStatus.repositories?.[1];
+  const singleIndex = await api.getTaskDiffIndex(singleTask.id);
+  const multiIndex = await api.getTaskDiffIndex(multiTask.id);
+  const singleStatus = singleIndex.repositories?.[0];
+  const firstStatus = multiIndex.repositories?.[0];
+  const secondStatus = multiIndex.repositories?.[1];
   const firstTaskRepo = multiTask.repos?.[0];
   const secondTaskRepo = multiTask.repos?.[1];
   ok(singleStatus);

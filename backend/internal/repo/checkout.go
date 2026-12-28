@@ -439,41 +439,6 @@ func (w *Checkout) Push(ctx context.Context, log *slog.Logger, runtimes *runtime
 	return result, nil
 }
 
-// DiffContent returns the unified diff for the given repos, optionally filtered
-// to a single file path. When there are multiple repos, file paths are prefixed
-// with `<repoName>/` so the frontend can distinguish changes from different
-// repos. One failing repository is reported and skipped so a partial patch still
-// reaches the task view. Holds branchMu during diff.
-func (w *Checkout) DiffContent(ctx context.Context, log *slog.Logger, runtimes *runtime.Router, target GitTarget, path string) (string, error) {
-	log = log.With("repo", w.RelPath)
-	id, repos, err := w.queryRuntime(target)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.GitTimeout)
-	defer cancel()
-	w.branchMu.Lock()
-	defer w.branchMu.Unlock()
-	var buf strings.Builder
-	for i := range repos {
-		repo := &repos[i]
-		patch := runtime.DiffPatch{Path: path}
-		if len(repos) > 1 {
-			patch.Prefix = diffRepoPrefix(repo)
-		}
-		diff, err := runtimes.Diff(ctx, id, i, patch)
-		if err != nil {
-			log.Warn("diff failed", "repo", repo.ContainerPath, "br", repo.Branch, "err", err)
-			continue
-		}
-		if diff == "" {
-			continue
-		}
-		buf.WriteString(diff)
-	}
-	return buf.String(), nil
-}
-
 // FileDiff returns one committed or uncommitted file patch from a task repository.
 func (w *Checkout) FileDiff(ctx context.Context, runtimes *runtime.Router, target GitTarget, repoIdx int, submodule, commit, path, originalPath, base string) (string, error) {
 	id, repos, err := w.queryRuntime(target)

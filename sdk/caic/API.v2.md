@@ -78,11 +78,9 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v2/tasks/{id}/sync/cancel` | Cancels the task's running sync. Responds 409 when no sync is running. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/fork` | Forks a task by snapshotting its runtime instance and creating a new task on a derived branch. | `ForkTaskReq` | `Task` |
 | GET | `/api/caic/v2/tasks/{id}/handoff` | Builds an editable handoff prompt for continuing a task in a fresh agent session. |  | `TaskHandoffResp` |
-| GET | `/api/caic/v2/tasks/{id}/diff` | Returns repository status and the unified diff for a task's branch. |  | `DiffResp` |
 | GET | `/api/caic/v2/tasks/{id}/diff/index` | Returns repository and changed-file metadata without loading patch bodies. |  | `TaskDiffIndexResp` |
 | GET | `/api/caic/v2/tasks/{id}/diff/range` | Returns one lazy file patch from an immutable base to the current worktree, including untracked files. |  | `FileDiffResp` |
 | GET | `/api/caic/v2/tasks/{id}/diff/file` | Returns one committed or uncommitted file patch. |  | `FileDiffResp` |
-| GET | `/api/caic/v2/tasks/{id}/repo-status` | Returns compact Git state for every repository mapped to a task. |  | `TaskRepoStatusResp` |
 | GET | `/api/caic/v2/tasks/{id}/tool/{toolUseID}` | Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. |  | `TaskToolInputResp` |
 | GET | `/api/caic/v2/tasks/events` | Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v2/tasks/events/voice` | Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
@@ -1238,7 +1236,6 @@ are -1 for text files, with 0 on the side where the path is added or removed.
 | `linesDeleted` | `int` |  | yes |
 | `oldSize` | `int64` | OldSize is the binary pre-image byte size, or -1 for text files. | yes |
 | `newSize` | `int64` | NewSize is the binary post-image byte size, or -1 for text files. | yes |
-| `diff` | `string` |  |  |
 
 ### DiffStat
 
@@ -1713,60 +1710,6 @@ a fresh agent session.
 |-------|------|-------------|----------|
 | `prompt` | `string` |  | yes |
 
-### GitCommit
-
-GitCommit describes one commit unique to either side of a repository's comparison branch.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `sha` | `string` |  | yes |
-| `subject` | `string` |  | yes |
-| `decorations` | `string` |  |  |
-| `authoredDate` | `string` |  | yes |
-| `behind` | `boolean` | Present on the comparison branch and missing from HEAD. |  |
-| `stat` | `DiffStat` |  | yes |
-
-### GitFileStatus
-
-GitFileStatus describes one uncommitted repository path.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `path` | `string` |  | yes |
-| `originalPath` | `string` |  |  |
-| `indexStatus` | `string` |  |  |
-| `worktreeStatus` | `string` |  |  |
-| `linesAdded` | `int` |  | yes |
-| `linesDeleted` | `int` |  | yes |
-| `oldSize` | `int64` | OldSize is the binary pre-image byte size, or -1 for text files. | yes |
-| `newSize` | `int64` | NewSize is the binary post-image byte size, or -1 for text files. | yes |
-| `diff` | `string` |  | yes |
-
-### GitRepositoryStatus
-
-GitRepositoryStatus describes the checked-out state of one task repository.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `repository` | `int` | Repository indexes the task's mapped repositories, independently of response ordering. | yes |
-| `submodule` | `string` | Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. | yes |
-| `name` | `string` |  | yes |
-| `branch` | `string` |  | yes |
-| `upstream` | `string` |  |  |
-| `ahead` | `int` |  | yes |
-| `behind` | `int` |  | yes |
-| `commits` | `GitCommit[]` |  | yes |
-| `uncommitted` | `GitFileStatus[]` |  | yes |
-
-### DiffResp
-
-DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `diff` | `string` |  | yes |
-| `repositories` | `GitRepositoryStatus[]` |  | yes |
-
 ### DiffIndexFileStat
 
 DiffIndexFileStat describes a changed file without its patch body.
@@ -1844,14 +1787,6 @@ FileDiffResp contains one selected patch body for the file and range endpoints.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `diff` | `string` |  | yes |
-
-### TaskRepoStatusResp
-
-TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `repositories` | `GitRepositoryState[]` |  | yes |
 
 ### ProcessInfo
 

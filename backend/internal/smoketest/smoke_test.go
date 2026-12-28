@@ -635,11 +635,6 @@ func TestSmoke(t *testing.T) {
 		if !strings.Contains(patch.Diff, "+nested runtime content") {
 			t.Fatalf("nested patch: %s", patch.Diff)
 		}
-		var combined v2.DiffResp
-		getJSON(t, smoke.baseURL, "/api/caic/v2/tasks/"+id+"/diff", &combined)
-		if len(combined.Repositories) != 3 || !strings.Contains(combined.Repositories[2].Commits[0].Stat[0].Diff, "+nested runtime content") {
-			t.Fatalf("combined nested diff: %+v", combined)
-		}
 		var sync v2.SyncResp
 		postJSON(t, smoke.baseURL, "/api/caic/v2/tasks/"+id+"/sync", v2.SyncReq{Target: v2.SyncTargetDefault}, &sync)
 		if sync.Status != "synced" {
@@ -663,10 +658,10 @@ func TestSmoke(t *testing.T) {
 		if !strings.Contains(runGit(childRemote, "ls-tree", childTip, "--", "nested"), nestedTip) {
 			t.Fatal("published child does not reference published nested commit")
 		}
-		var states v2.TaskRepoStatusResp
-		getJSON(t, smoke.baseURL, "/api/caic/v2/tasks/"+id+"/repo-status", &states)
-		if len(states.Repositories) != 3 {
-			t.Fatalf("states: %+v", states)
+		var synced v2.TaskDiffIndexResp
+		getJSON(t, smoke.baseURL, "/api/caic/v2/tasks/"+id+"/diff/index", &synced)
+		if len(synced.Repositories) != 3 {
+			t.Fatalf("diff identities after sync: %+v", synced)
 		}
 		// Task-branch sync commits pending descendants deepest-first while preserving
 		// detached child checkouts and the host's original checkout on every side.

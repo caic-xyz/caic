@@ -10,7 +10,6 @@ import argparse
 import concurrent.futures
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -21,8 +20,6 @@ from pathlib import Path
 from screenshot_publish import publish_images, recover_images, validate_images
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-FRONTEND_VISUAL_PORTS = (41741, 41742)
-FRONTEND_VISUAL_HOST = "127.0.0.1"
 SCREENSHOT_DIR = ROOT_DIR / "e2e" / "screenshots" / "frontend"
 IMAGE_SUFFIXES = frozenset({".avif", ".png", ".webp"})
 # Each scene must publish a matched light and dark image. The widget animation is a single recording.
@@ -241,26 +238,6 @@ def keep_published_equivalents(rendered_dir: Path, published_dir: Path) -> None:
             shutil.copyfile(published[name], rendered[name])
 
 
-def require_available_loopback_ports(ports: tuple[int, ...]) -> None:
-    """Fail clearly if a reserved frontend visual-test port is unavailable."""
-    listeners: list[socket.socket] = []
-    try:
-        for port in ports:
-            listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                listener.bind((FRONTEND_VISUAL_HOST, port))
-            except OSError as exc:
-                listener.close()
-                raise RuntimeError(
-                    f"Frontend screenshot port {port} is unavailable. Stop the process using it and retry.",
-                ) from exc
-            listeners.append(listener)
-    finally:
-        for listener in listeners:
-            listener.close()
-
-
 def ensure_browser() -> None:
     """Download the Chromium headless shell that Playwright pins, unless it is present."""
     subprocess.run(
@@ -289,7 +266,7 @@ def run_frontend_spec(command: list[str], env: dict[str, str]) -> None:
     result.check_returncode()
 
 
-def render_frontend(output_dir: Path, port: int, binary: Path) -> None:
+def render_frontend(output_dir: Path, binary: Path) -> None:
     """Render the frontend visual tests into output_dir."""
     output_dir.mkdir(parents=True)
     env = os.environ.copy()
@@ -297,8 +274,6 @@ def render_frontend(output_dir: Path, port: int, binary: Path) -> None:
         {
             "CAIC_E2E_BINARY": str(binary),
             "CAIC_E2E_OUTPUT_DIR": str(FAILURE_DIR / "playwright" / output_dir.parent.name / output_dir.name),
-            "CAIC_E2E_HOST": FRONTEND_VISUAL_HOST,
-            "CAIC_E2E_PORT": str(port),
             "CAIC_E2E_SEED": VISUAL_SEED,
             "CAIC_E2E_VISUALS": "1",
             "CAIC_SCREENSHOT_DIR": str(output_dir),
@@ -316,12 +291,8 @@ def render_frontend(output_dir: Path, port: int, binary: Path) -> None:
 
 def render_frontend_passes(first: Path, second: Path, binary: Path) -> None:
     """Render both isolated frontend passes concurrently."""
-    require_available_loopback_ports(FRONTEND_VISUAL_PORTS)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [
-            executor.submit(render_frontend, output, port, binary)
-            for output, port in zip((first, second), FRONTEND_VISUAL_PORTS, strict=True)
-        ]
+        futures = [executor.submit(render_frontend, output, binary) for output in (first, second)]
         for future in concurrent.futures.as_completed(futures):
             future.result()
 
@@ -428,8 +399,7 @@ def check_screenshots(tmp_dir: Path, binary: Path) -> bool:
     frontend = tmp_dir / "frontend"
     print("Rendering screenshots to compare with the tracked ones...")
     render_glasses(glasses)
-    require_available_loopback_ports(FRONTEND_VISUAL_PORTS[:1])
-    render_frontend(frontend, FRONTEND_VISUAL_PORTS[0], binary)
+    render_frontend(frontend, binary)
     differences = [
         *compare_images(glasses, GLASSES_DIR, "glasses"),
         *compare_images(frontend, SCREENSHOT_DIR, "frontend"),

@@ -6563,7 +6563,6 @@ func TestManager(t *testing.T) {
 				"md-caic-caic-6\x00caic.harness": string(harness.Claude),
 			}}
 			runtimeBackend := &runtimetest.FakeBackend{
-				DiffOutput: "5\t1\tmain.go\n",
 				RepositoryStatusValue: runtime.RepositoryStatus{
 					Branch: "caic-6",
 					Ahead:  2,

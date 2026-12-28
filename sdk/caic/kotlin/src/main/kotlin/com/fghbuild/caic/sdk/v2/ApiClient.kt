@@ -198,16 +198,12 @@ class ApiClient(
     suspend fun forkTask(id: String, req: ForkTaskReq): Task = request("POST", "/api/caic/v2/tasks/$id/fork", json.encodeToString(req))
     /** Builds an editable handoff prompt for continuing a task in a fresh agent session. */
     suspend fun getTaskHandoff(id: String): TaskHandoffResp = request("GET", "/api/caic/v2/tasks/$id/handoff")
-    /** Returns repository status and the unified diff for a task's branch. */
-    suspend fun getTaskDiff(id: String, path: String): DiffResp = request("GET", "/api/caic/v2/tasks/$id/diff?path=${java.net.URLEncoder.encode(path, "UTF-8")}")
     /** Returns repository and changed-file metadata without loading patch bodies. */
     suspend fun getTaskDiffIndex(id: String): TaskDiffIndexResp = request("GET", "/api/caic/v2/tasks/$id/diff/index")
     /** Returns one lazy file patch from an immutable base to the current worktree, including untracked files. */
     suspend fun getTaskRangeDiff(id: String, repository: String, submodule: String, containerPath: String, base: String, path: String, originalPath: String): FileDiffResp = request("GET", "/api/caic/v2/tasks/$id/diff/range?repository=${java.net.URLEncoder.encode(repository, "UTF-8")}&submodule=${java.net.URLEncoder.encode(submodule, "UTF-8")}&containerPath=${java.net.URLEncoder.encode(containerPath, "UTF-8")}&base=${java.net.URLEncoder.encode(base, "UTF-8")}&path=${java.net.URLEncoder.encode(path, "UTF-8")}&originalPath=${java.net.URLEncoder.encode(originalPath, "UTF-8")}")
     /** Returns one committed or uncommitted file patch. */
     suspend fun getTaskFileDiff(id: String, repository: String, submodule: String, containerPath: String, commit: String, path: String, originalPath: String): FileDiffResp = request("GET", "/api/caic/v2/tasks/$id/diff/file?repository=${java.net.URLEncoder.encode(repository, "UTF-8")}&submodule=${java.net.URLEncoder.encode(submodule, "UTF-8")}&containerPath=${java.net.URLEncoder.encode(containerPath, "UTF-8")}&commit=${java.net.URLEncoder.encode(commit, "UTF-8")}&path=${java.net.URLEncoder.encode(path, "UTF-8")}&originalPath=${java.net.URLEncoder.encode(originalPath, "UTF-8")}")
-    /** Returns compact Git state for every repository mapped to a task. */
-    suspend fun getTaskRepoStatus(id: String): TaskRepoStatusResp = request("GET", "/api/caic/v2/tasks/$id/repo-status")
     /** Returns the list of running processes inside the task's runtime instance. */
     suspend fun getTaskProcesses(id: String): ProcessListResp = request("GET", "/api/caic/v2/processes/$id")
     /** Sends SIGTERM or SIGKILL to a process inside the task's runtime instance. */

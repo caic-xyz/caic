@@ -90,7 +90,6 @@ type mdContainer interface {
 	AgentMounts(paths ...md.AgentPaths) ([]md.Mount, error)
 	Launch(ctx context.Context, stdout, stderr io.Writer, opts *md.StartOpts) error
 	Connect(ctx context.Context, stdout, stderr io.Writer, opts *md.StartOpts) (*md.StartResult, error)
-	Diff(ctx context.Context, stdout, stderr io.Writer, repoIdx int, opts *md.DiffOpts) error
 	SyncDefaultBranch(ctx context.Context, repoIdx int) error
 	UnmappedRepos(ctx context.Context) ([]md.UnmappedRepo, error)
 	Stop(ctx context.Context) error
@@ -499,10 +498,6 @@ func (a mdContainerAdapter) Connect(ctx context.Context, stdout, stderr io.Write
 	return a.c.Connect(ctx, stdout, stderr, opts)
 }
 
-func (a mdContainerAdapter) Diff(ctx context.Context, stdout, stderr io.Writer, repoIdx int, opts *md.DiffOpts) error {
-	return a.c.Diff(ctx, stdout, stderr, md.RepoTarget{RepoIndex: repoIdx}, opts)
-}
-
 func (a mdContainerAdapter) DiscoverSubmodules(ctx context.Context, repoIdx int) (md.SubmoduleTree, error) {
 	return a.c.DiscoverSubmodules(ctx, repoIdx)
 }
@@ -685,94 +680,6 @@ func (b *Backend) Connect(ctx context.Context, id runtime.ID, opts *runtime.Star
 		AgentTarget:   runtime.ConnectionTarget{SSHHost: name, SSHControlPath: b.client.ControlPath()},
 		TailscaleFQDN: sr.TailscaleFQDN,
 	}, nil
-}
-
-// Diff implements [runtime.Repository].
-func (b *Backend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
-	defer trace.StartRegion(ctx, "instance.diff").End()
-	localID, err := b.localID(id)
-	if err != nil {
-		return "", err
-	}
-	ct, err := b.container(ctx, string(localID))
-	if err != nil {
-		return "", err
-	}
-	repos := ct.Repos()
-	if repoIdx < 0 || repoIdx >= len(repos) {
-		return "", fmt.Errorf("repo index %d out of range for %d repos", repoIdx, len(repos))
-	}
-	var stdout bytes.Buffer
-	if err := ct.Diff(ctx, &stdout, &SlogWriter{Context: ctx, Logger: b.log, Phase: "diff"}, repoIdx, &md.DiffOpts{Args: patchArgs(patch), Full: true}); err != nil {
-		return "", err
-	}
-	modules, err := ct.DiscoverSubmodules(ctx, repoIdx)
-	if err != nil {
-		return "", err
-	}
-	if !slices.ContainsFunc(modules, func(module *md.Submodule) bool {
-		_, ok := childPatch(patch, module.GitlinkPath)
-		return ok
-	}) {
-		return stdout.String(), nil
-	}
-	r := &repos[repoIdx]
-	root := gitProbe{repo: r.ContainerPath, comparison: gitComparisonRef(r.DefaultRemote, r.DefaultBranch)}
-	res, err := b.commandOutput(ctx, ct, root.selectBase()+` && printf '%s' "$diff_base"`)
-	if err != nil {
-		return "", commandOutputError("git diff base", ct, err, res.Stderr)
-	}
-	base, err := parseDiffBase(string(res.Stdout))
-	if err != nil {
-		return "", err
-	}
-	err = root.walkSubmodules("", base, modules, func(modulePath string, _ *md.Submodule, p *gitProbe) (string, error) {
-		child, ok := childPatch(patch, modulePath)
-		if !ok {
-			return "", nil
-		}
-		args := patchArgs(child)
-		for i := range args {
-			args[i] = shellQuote(args[i])
-		}
-		cmd := p.selectBase() + ` && printf '%s\0' "$diff_base" && ` + untrackedDiffSetup() +
-			` && untracked_diff ` + gitPatchCommand("diff") + ` "${diff_base:-HEAD}" ` + strings.Join(args, " ")
-		out, err := b.commandOutput(ctx, ct, cmd)
-		if err != nil {
-			return "", commandOutputError("git diff", ct, err, out.Stderr)
-		}
-		record, body, ok := bytes.Cut(out.Stdout, []byte{0})
-		if !ok {
-			return "", errors.New("git diff output is missing base")
-		}
-		base, err := parseDiffBase(string(record))
-		if err != nil {
-			return "", err
-		}
-		stdout.Write(body)
-		return base, nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return stdout.String(), nil
-}
-
-// childPatch narrows parent to the descendant at modulePath. It reports false
-// when parent selects a path outside that descendant.
-func childPatch(parent runtime.DiffPatch, modulePath string) (runtime.DiffPatch, bool) {
-	mapped := runtime.DiffPatch{Prefix: modulePath}
-	if parent.Prefix != "" {
-		mapped.Prefix = parent.Prefix + "/" + modulePath
-	}
-	switch {
-	case parent.Path == "", parent.Path == modulePath, strings.HasPrefix(modulePath, parent.Path+"/"):
-		return mapped, true
-	case strings.HasPrefix(parent.Path, modulePath+"/"):
-		mapped.Path = strings.TrimPrefix(parent.Path, modulePath+"/")
-		return mapped, true
-	}
-	return runtime.DiffPatch{}, false
 }
 
 // FileDiff implements [runtime.Repository].

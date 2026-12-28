@@ -7,8 +7,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v2/types.gen";
 import { expect, installDeviceLoginAuthBridge, resizeViewport, test, API_PREFIX, apiRoute } from "../helpers";
 
-const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
-if (!origin) throw new Error("Missing configured device-login test origin");
+const origin = `http://${process.env.CAIC_E2E_AUTH_ADDR}`;
 
 // Other device-session tests use the public APIs for approval setup. The
 // display still exchanges its code through the real browser polling cadence.

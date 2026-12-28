@@ -44,7 +44,6 @@ type fakeMDContainer struct {
 	vncPort int32
 	repo    []md.Repo
 	modules md.SubmoduleTree
-	diffIdx int
 	node    md.TailscaleNode
 
 	launchOpts    *md.StartOpts
@@ -65,7 +64,6 @@ type fakeMDContainer struct {
 
 	calls        []string
 	agentPaths   []md.AgentPaths
-	diffOpts     *md.DiffOpts
 	fetchOpts    *md.FetchOpts
 	fetchResults [][]md.FetchedBranch
 	forkOpts     *md.ForkOpts
@@ -111,13 +109,6 @@ func (f *fakeMDContainer) Connect(_ context.Context, _, stderr io.Writer, _ *md.
 		return f.connectRes, nil
 	}
 	return &md.StartResult{}, nil
-}
-
-func (f *fakeMDContainer) Diff(_ context.Context, _, _ io.Writer, repoIdx int, opts *md.DiffOpts) error {
-	f.calls = append(f.calls, "Diff")
-	f.diffIdx = repoIdx
-	f.diffOpts = opts
-	return nil
 }
 
 func (f *fakeMDContainer) FetchRecursive(_ context.Context, _, _ io.Writer, repoIdx int, opts *md.FetchOpts) (md.FetchedRepository, error) {
@@ -1077,39 +1068,6 @@ func TestBackend(t *testing.T) {
 		})
 	})
 
-	t.Run("Diff", func(t *testing.T) {
-		t.Parallel()
-		ctr := &fakeMDContainer{repo: []md.Repo{
-			{GitRoot: "/home/user/src/caic", Branches: []string{"caic-7"}, ContainerPath: "/home/user/src/caic"},
-			{GitRoot: "/home/user/src/genai", Branches: []string{"caic-0"}, ContainerPath: "/home/user/src/genai"},
-		}}
-		fc := &fakeMDClient{getResult: ctr}
-		b := newTestBackend(t, fc)
-		if _, err := b.Diff(t.Context(), "docker:ctr-1", 1, runtime.DiffPatch{Path: "file.txt", Prefix: "genai"}); err != nil {
-			t.Fatalf("Diff: %v", err)
-		}
-		if fc.getCalls != 1 || fc.getName != "ctr-1" {
-			t.Fatalf("Get calls = %d name = %q, want 1 ctr-1", fc.getCalls, fc.getName)
-		}
-		if fc.containerCalls != 0 {
-			t.Fatalf("Container() called %d times, want 0", fc.containerCalls)
-		}
-		if ctr.diffIdx != 1 {
-			t.Errorf("Diff repoIdx = %d, want 1", ctr.diffIdx)
-		}
-		if ctr.diffOpts == nil || !ctr.diffOpts.Full || !slices.Equal(ctr.diffOpts.Args, []string{"--src-prefix=a/genai/", "--dst-prefix=b/genai/", "--", "file.txt"}) {
-			t.Errorf("Diff opts = %+v, want a whole-branch patch with scoped paths", ctr.diffOpts)
-		}
-		t.Run("raw diff contains child file content", func(t *testing.T) {
-			t.Parallel()
-			f := newSubmoduleBackend(t)
-			diff, err := f.backend.Diff(t.Context(), "docker:ctr", 0, runtime.DiffPatch{})
-			if err != nil || !strings.Contains(diff, "lib with space/nested/tracked.txt") || !strings.Contains(diff, "+committed child content") {
-				t.Fatalf("diff: %q, %v", diff, err)
-			}
-		})
-	})
-
 	checkSubmoduleStatus := func(t *testing.T, status *runtime.RepositoryStatus) {
 		want := []string{"lib with space", "lib with space/nested"}
 		if len(status.Submodules) != len(want) {
@@ -1329,7 +1287,7 @@ func TestBackend(t *testing.T) {
 				if tc.behind == 0 && (len(turn[0].TurnDiff) != 3 || turn[0].TurnDiff[2].Path != childPath+"/nested/tracked.txt") {
 					t.Fatalf("turn lost its independent delta: %+v", turn[0].TurnDiff)
 				}
-				patch, err := b.Diff(t.Context(), id, 0, runtime.DiffPatch{})
+				patch, err := b.FileDiff(t.Context(), id, 0, childPath+"/nested", "", "tracked.txt", "", full.Submodules[1].Status.DiffBase)
 				if err != nil {
 					t.Fatal(err)
 				}

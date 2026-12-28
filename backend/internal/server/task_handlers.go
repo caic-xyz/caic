@@ -406,19 +406,6 @@ func (h *taskHandlers) handleTaskToolInput(w http.ResponseWriter, r *http.Reques
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
-func (h *taskHandlers) handleGetDiff(w http.ResponseWriter, r *http.Request) {
-	entry, err := h.getTask(r)
-	if err != nil {
-		writeError(r.Context(), w, err)
-		return
-	}
-	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
-		return
-	}
-	resp, err := h.taskSvc.taskDiff(r.Context(), entry, r.URL.Query().Get("path"))
-	writeJSONResponse(r.Context(), w, resp, err)
-}
-
 func (h *taskHandlers) handleGetDiffIndex(w http.ResponseWriter, r *http.Request) {
 	entry, err := h.getTask(r)
 	if err != nil {
@@ -479,19 +466,6 @@ func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request
 	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, &v2.RangeDiffReq{
 		Repository: req.Repository, Submodule: req.Submodule, ContainerPath: req.ContainerPath, Base: r.URL.Query().Get("base"), Path: req.Path, OriginalPath: req.OriginalPath,
 	})
-	writeJSONResponse(r.Context(), w, resp, err)
-}
-
-func (h *taskHandlers) handleTaskRepoStatus(w http.ResponseWriter, r *http.Request) {
-	entry, err := h.getTask(r)
-	if err != nil {
-		writeError(r.Context(), w, err)
-		return
-	}
-	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
-		return
-	}
-	resp, err := h.taskSvc.taskRepoStatus(r.Context(), entry)
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
@@ -624,13 +598,11 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("POST /tasks/{id}/revive", handleWithTask(h, h.taskSvc.reviveTask))
 	m.HandleFunc("POST /tasks/{id}/sync", handleWithTask(h, h.taskSvc.syncTask))
 	m.HandleFunc("POST /tasks/{id}/sync/cancel", handleWithTask(h, h.taskSvc.cancelTaskSync))
-	m.HandleFunc("GET /tasks/{id}/diff", h.handleGetDiff)
 	m.HandleFunc("GET /tasks/{id}/diff/index", h.handleGetDiffIndex)
 	m.HandleFunc("GET /tasks/{id}/diff/file", h.handleGetFileDiff)
 	m.HandleFunc("GET /tasks/{id}/diff/range", h.handleGetRangeDiff)
 	m.HandleFunc("GET /tasks/{id}/attachments/{record}/{message}/{image}", h.handleTaskAttachment)
 	m.HandleFunc("GET /tasks/{id}/raw", h.handleTaskRaw)
-	m.HandleFunc("GET /tasks/{id}/repo-status", h.handleTaskRepoStatus)
 	m.HandleFunc("GET /tasks/{id}/vnc/ws", h.handleVNCWebSocket)
 	m.HandleFunc("GET /tasks/{id}/tool/{toolUseID}", h.handleTaskToolInput)
 	return m

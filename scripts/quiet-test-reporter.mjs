@@ -1,4 +1,5 @@
 // Reports Node test failures and diagnostics, with compact progress only on CI.
+import { relative } from "node:path";
 import { inspect } from "node:util";
 
 const showProgress = process.env["CI"] !== undefined;
@@ -13,7 +14,8 @@ export default async function* quietTestReporter(source) {
       yield `\n${event.data.level}: ${event.data.message}\n`;
     }
     if (event.type === "test:fail") {
-      yield `X\n✖ ${event.data.name}\n${formatFailure(event.data.details.error)}\n`;
+      const file = event.data.file ? ` (${relative(process.cwd(), event.data.file)})` : "";
+      yield `X\n✖ ${event.data.name}${file}\n${formatFailure(event.data.details.error)}\n`;
     }
     if (event.type === "test:pass" && showProgress) {
       yield ".";

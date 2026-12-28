@@ -2426,7 +2426,6 @@ data class DiffFileStat(
     val oldSize: Long,
     /** NewSize is the binary post-image byte size, or -1 for text files. */
     val newSize: Long,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diff: String? = null,
 )
 
 /** SubmoduleDiffStat summarizes file changes under one changed direct submodule. */
@@ -2908,54 +2907,6 @@ data class ForkTaskReq(
 @Serializable
 data class TaskHandoffResp(val prompt: String)
 
-/** GitCommit describes one commit unique to either side of a repository's comparison branch. */
-@Serializable
-data class GitCommit(
-    val sha: String,
-    val subject: String,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val decorations: String? = null,
-    val authoredDate: String,
-    /** Present on the comparison branch and missing from HEAD. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val behind: Boolean? = null,
-    val stat: DiffStat,
-)
-
-/** GitFileStatus describes one uncommitted repository path. */
-@Serializable
-data class GitFileStatus(
-    val path: String,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val originalPath: String? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val indexStatus: String? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val worktreeStatus: String? = null,
-    val linesAdded: Int,
-    val linesDeleted: Int,
-    /** OldSize is the binary pre-image byte size, or -1 for text files. */
-    val oldSize: Long,
-    /** NewSize is the binary post-image byte size, or -1 for text files. */
-    val newSize: Long,
-    val diff: String,
-)
-
-/** GitRepositoryStatus describes the checked-out state of one task repository. */
-@Serializable
-data class GitRepositoryStatus(
-    /** Repository indexes the task's mapped repositories, independently of response ordering. */
-    val repository: Int,
-    /** Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. */
-    val submodule: String,
-    val name: String,
-    val branch: String,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upstream: String? = null,
-    val ahead: Int,
-    val behind: Int,
-    val commits: List<GitCommit>,
-    val uncommitted: List<GitFileStatus>,
-)
-
-/** DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff. */
-@Serializable
-data class DiffResp(val diff: String, val repositories: List<GitRepositoryStatus>)
-
 /** DiffIndexFileStat describes a changed file without its patch body. */
 @Serializable
 data class DiffIndexFileStat(
@@ -3033,10 +2984,6 @@ data class TaskDiffIndexResp(
 /** FileDiffResp contains one selected patch body for the file and range endpoints. */
 @Serializable
 data class FileDiffResp(val diff: String)
-
-/** TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status. */
-@Serializable
-data class TaskRepoStatusResp(val repositories: List<GitRepositoryState>)
 
 /** ProcessInfo describes a single process running inside the task runtime instance. */
 @Serializable

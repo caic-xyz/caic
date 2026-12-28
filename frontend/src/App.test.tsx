@@ -168,10 +168,8 @@ const apiSpyNames = [
   "clearContext",
   "compactContext",
   "syncTask",
-  "getTaskDiff",
   "getTaskDiffIndex",
   "getTaskFileDiff",
-  "getTaskRepoStatus",
   "getTaskProcesses",
   "signalProcess",
   "getTaskInfo",
@@ -311,7 +309,6 @@ beforeEach(() => {
   vi.mocked(api.getMetrics).mockResolvedValue({ series: [] } as never);
   vi.mocked(api.clearContext).mockResolvedValue({ status: "cleared" } as never);
   vi.mocked(api.compactContext).mockResolvedValue({ status: "compacting" } as never);
-  vi.mocked(api.getTaskRepoStatus).mockResolvedValue({ repositories: [] });
   vi.mocked(api.listRepos).mockResolvedValue([repoA, repoB]);
   vi.mocked(api.getPreferences).mockResolvedValue({
     repositories: [{ path: "repos/a" }],

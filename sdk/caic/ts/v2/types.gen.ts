@@ -1207,7 +1207,6 @@ export interface DiffFileStat {
   oldSize: number /* int64 */;
   /** NewSize is the binary post-image byte size, or -1 for text files. */
   newSize: number /* int64 */;
-  diff?: string;
 }
 
 /** SubmoduleDiffStat summarizes file changes under one changed direct submodule. */
@@ -1673,53 +1672,6 @@ export interface TaskHandoffResp {
   prompt: string;
 }
 
-/** GitCommit describes one commit unique to either side of a repository's comparison branch. */
-export interface GitCommit {
-  sha: string;
-  subject: string;
-  decorations?: string;
-  authoredDate: string;
-  /** Present on the comparison branch and missing from HEAD. */
-  behind?: boolean;
-  stat: DiffStat;
-}
-
-/** GitFileStatus describes one uncommitted repository path. */
-export interface GitFileStatus {
-  path: string;
-  originalPath?: string;
-  indexStatus?: string;
-  worktreeStatus?: string;
-  linesAdded: number /* int */;
-  linesDeleted: number /* int */;
-  /** OldSize is the binary pre-image byte size, or -1 for text files. */
-  oldSize: number /* int64 */;
-  /** NewSize is the binary post-image byte size, or -1 for text files. */
-  newSize: number /* int64 */;
-  diff: string;
-}
-
-/** GitRepositoryStatus describes the checked-out state of one task repository. */
-export interface GitRepositoryStatus {
-  /** Repository indexes the task's mapped repositories, independently of response ordering. */
-  repository: number /* int */;
-  /** Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. */
-  submodule: string;
-  name: string;
-  branch: string;
-  upstream?: string;
-  ahead: number /* int */;
-  behind: number /* int */;
-  commits: GitCommit[];
-  uncommitted: GitFileStatus[];
-}
-
-/** DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff. */
-export interface DiffResp {
-  diff: string;
-  repositories: GitRepositoryStatus[];
-}
-
 /** DiffIndexFileStat describes a changed file without its patch body. */
 export interface DiffIndexFileStat {
   originalPath?: string;
@@ -1792,11 +1744,6 @@ export interface TaskDiffIndexResp {
 /** FileDiffResp contains one selected patch body for the file and range endpoints. */
 export interface FileDiffResp {
   diff: string;
-}
-
-/** TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status. */
-export interface TaskRepoStatusResp {
-  repositories: GitRepositoryState[];
 }
 
 /** ProcessInfo describes a single process running inside the task runtime instance. */

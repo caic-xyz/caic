@@ -579,16 +579,6 @@ type TurnRepository struct {
 	StatusErr error
 }
 
-// DiffPatch selects the patch one repository reports.
-type DiffPatch struct {
-	// Path limits the patch to one file. A path inside an initialized descendant
-	// selects that descendant file instead of the parent Gitlink.
-	Path string
-	// Prefix maps patch paths under this repository. It is empty for the mapped
-	// root of a single-repository task.
-	Prefix string
-}
-
 // UnmappedRepo is a Git repository directly in the instance's source root
 // that no task repository maps, such as one an agent cloned itself. Its
 // container path identifies it; it has no repository index.
@@ -612,7 +602,6 @@ type UnmappedRepo struct {
 // Repository provides repository operations inside runtime instances.
 type Repository interface {
 	TurnSnapshot(ctx context.Context, id ID, previous []FetchedBranch) ([]TurnRepository, error)
-	Diff(ctx context.Context, id ID, repoIdx int, patch DiffPatch) (string, error)
 	Fetch(ctx context.Context, id ID, opts FetchOpts) ([]FetchedBranch, error)
 	// RefreshRefs copies cached upstream refs into the instance without moving
 	// working branches or committing pending edits.

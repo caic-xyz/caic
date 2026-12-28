@@ -5,14 +5,13 @@ Runs a fresh Go build or a caller-supplied binary with a temporary config.toml.
 Supports --fake for testing without real containers, and --trace to view a
 recorded task log in fake mode.
 
-If --http :0 is used, dynamically finds a free port and writes it to a file.
+With --http :0 the kernel picks the port; the "listening" log line reports it.
 """
 
 import argparse
 import os
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -20,28 +19,17 @@ import tempfile
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def find_free_port():
-    """Find a free port by binding to port 0."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("", 0))
-        return s.getsockname()[1]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--http",
         default=":2242",
-        help='HTTP listen address (default: ":2242", use ":0" for dynamic port)',
+        help='HTTP listen address (default: ":2242", use ":0" for a free port)',
     )
     parser.add_argument(
         "--fake",
         action="store_true",
         help="Run with fake backend (no real containers)",
-    )
-    parser.add_argument(
-        "--port-file",
-        help="Write the actual port to this file (for dynamic ports)",
     )
     parser.add_argument(
         "--trace",
@@ -55,20 +43,11 @@ def main():
     if binary and not os.access(binary, os.X_OK):
         parser.error(f"caic binary is not executable: {binary}")
 
-    # Handle dynamic port allocation
-    http_addr = args.http
-    if http_addr == ":0":
-        port = find_free_port()
-        http_addr = f":{port}"
-        if args.port_file:
-            with open(args.port_file, "w") as f:
-                f.write(str(port))
-
     tmp_dir = tempfile.mkdtemp(prefix="caic-dev-")
     try:
         config_path = os.path.join(tmp_dir, "config.toml")
         with open(config_path, "w") as f:
-            f.write(f'[server]\nhttp = "{http_addr}"\n')
+            f.write(f'[server]\nhttp = "{args.http}"\n')
 
         if binary:
             cmd = [binary, "-config-dir", tmp_dir]

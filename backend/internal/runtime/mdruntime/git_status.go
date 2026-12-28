@@ -232,19 +232,6 @@ func gitFileDiffCommand(repo, commit, p, originalPath, base string) (string, err
 	return strings.Join(commands, " && "), nil
 }
 
-// patchArgs scopes patch paths without exposing output-format flags to
-// callers. Statistics use typed repository probes instead of parsing patches.
-func patchArgs(patch runtime.DiffPatch) []string {
-	args := []string{"--src-prefix=", "--dst-prefix="}
-	if patch.Prefix != "" {
-		args = []string{"--src-prefix=a/" + patch.Prefix + "/", "--dst-prefix=b/" + patch.Prefix + "/"}
-	}
-	if patch.Path != "" {
-		args = append(args, "--", patch.Path)
-	}
-	return args
-}
-
 func gitPatchCommand(subcommand string) string {
 	return "git --literal-pathspecs -c core.quotePath=true -c diff.mnemonicPrefix=false -c diff.noprefix=false " + subcommand +
 		" --patch --diff-algorithm=myers --no-indent-heuristic --unified=3 --inter-hunk-context=0" +

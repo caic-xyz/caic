@@ -217,20 +217,6 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if len(backend.fileDiffCalls) != 1 || backend.fileDiffCalls[0].submodule != "lib with space/nested" {
 			t.Fatalf("selector: %+v", backend.fileDiffCalls)
 		}
-		var combined v2.DiffResp
-		if err := json.UnmarshalRead(request("/diff").Body, &combined); err != nil {
-			t.Fatal(err)
-		}
-		if len(combined.Repositories) != 2 || combined.Repositories[1].Submodule != "lib with space/nested" || combined.Repositories[1].Commits[0].Stat[0].Diff != "committed patch" {
-			t.Fatalf("combined: %+v", combined)
-		}
-		var compact v2.TaskRepoStatusResp
-		if err := json.UnmarshalRead(request("/repo-status").Body, &compact); err != nil {
-			t.Fatal(err)
-		}
-		if len(compact.Repositories) != 2 || compact.Repositories[1].UncommittedFiles != 1 || compact.Repositories[1].Repository != 0 {
-			t.Fatalf("compact: %+v", compact)
-		}
 	})
 
 	t.Run("unmapped repositories", func(t *testing.T) {
@@ -373,63 +359,6 @@ func TestTaskDiffHandlers(t *testing.T) {
 		}
 	})
 
-	t.Run("combined endpoint remains compatible", func(t *testing.T) {
-		t.Parallel()
-
-		s, backend, taskID := newTaskDiffTestRouter(t)
-		w := httptest.NewRecorder()
-		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff?path=", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
-
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
-		}
-		var resp v2.DiffResp
-		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
-			t.Fatal(err)
-		}
-		if len(resp.Repositories) != 1 || resp.Repositories[0].Commits[0].Stat[0].Diff != "committed patch" || resp.Repositories[0].Uncommitted[0].Diff != "uncommitted patch" {
-			t.Fatalf("combined diff response = %+v", resp)
-		}
-		commits := resp.Repositories[0].Commits
-		if len(commits) != 2 || commits[0].Behind || !commits[1].Behind || commits[1].Stat[0].Diff != "committed patch" {
-			t.Fatalf("combined commits = %+v, want ahead and missing upstream commits with patches", commits)
-		}
-		if len(backend.fileDiffCalls) != 3 {
-			t.Fatalf("FileDiff calls = %+v, want three", backend.fileDiffCalls)
-		}
-	})
-
-	t.Run("compact repository status omits patch reads", func(t *testing.T) {
-		t.Parallel()
-		s, backend, taskID := newTaskDiffTestRouter(t)
-		backend.RepositoryStatusValue.DiffStat = []runtime.GitFileStat{
-			{Path: "committed.go", LinesAdded: 4, LinesDeleted: 1},
-			{Path: "renamed.go", LinesAdded: 2},
-		}
-		backend.RepositoryStatusValue.Uncommitted[0].IndexStatus = "U"
-		w := httptest.NewRecorder()
-		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/repo-status", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
-		}
-		var got v2.TaskRepoStatusResp
-		if err := json.UnmarshalRead(w.Body, &got); err != nil {
-			t.Fatal(err)
-		}
-		want := v2.TaskRepoStatusResp{Repositories: []v2.GitRepositoryState{{
-			Name: "repo", Branch: "caic-1", Ahead: 1, Behind: 1,
-			ChangedFiles: 2, LinesAdded: 6, LinesDeleted: 1, UncommittedFiles: 1, Conflicts: 1,
-		}}}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("status = %+v, want %+v", got, want)
-		}
-		if len(backend.fileDiffCalls) != 0 {
-			t.Fatalf("FileDiff calls = %+v, want none", backend.fileDiffCalls)
-		}
-	})
-
 	t.Run("rejects invalid selectors", func(t *testing.T) {
 		t.Parallel()
 
@@ -529,60 +458,55 @@ func TestTaskHandlersHandoff(t *testing.T) {
 
 func TestGitReadsRefreshTaskSummary(t *testing.T) {
 	t.Parallel()
-	for _, endpoint := range []string{"diff/index", "diff", "repo-status"} {
-		t.Run(endpoint, func(t *testing.T) {
-			t.Parallel()
-			s, backend, taskID := newTaskDiffTestRouter(t)
-			mgr := testTaskHandlers(s).taskSvc.taskMgr
-			entry, _ := mgr.GetEntry(taskID)
-			tk := entry.Task()
-			tk.RestoreRepositorySummary(&repo.GitSnapshot{
-				Read:       repo.NewGitRead(tk.RuntimeInstanceID()),
-				DiffStat:   logv4.DiffStat{{Path: "stale.go", LinesAdded: 273, LinesDeleted: 108}},
-				RepoStates: []logv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 20}},
-			})
-			backend.RepositoryStatusValue = runtime.RepositoryStatus{
-				Branch: "caic-1", Behind: 2,
-				DiffStat: []runtime.GitFileStat{{Path: "fresh.go", LinesAdded: 4, LinesDeleted: 1}},
-			}
-			read := func() {
-				w := httptest.NewRecorder()
-				r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/"+endpoint, nil)
-				testTaskHandlers(s).routes().ServeHTTP(w, r)
-				if w.Code != http.StatusOK {
-					t.Fatalf("status = %d: %s", w.Code, w.Body.String())
-				}
-			}
-			changed := mgr.Changed()
-			read()
-			select {
-			case <-changed:
-			default:
-				t.Fatal("summary update did not notify task-list subscribers")
-			}
-			snap := tk.Snapshot()
-			if len(snap.DiffStat) != 1 || snap.DiffStat[0].Path != "fresh.go" || len(snap.RepoStates) != 1 || snap.RepoStates[0].Behind != 2 || snap.RepoStates[0].LinesAdded != 4 || snap.RepoStates[0].Ahead != 0 {
-				t.Fatalf("fresh snapshot = %+v, %+v", snap.DiffStat, snap.RepoStates)
-			}
-			changed = mgr.Changed()
-			read()
-			select {
-			case <-changed:
-				t.Fatal("unchanged snapshot notified subscribers again")
-			default:
-			}
-			backend.RepositoryStatusValue = runtime.RepositoryStatus{Branch: "caic-1"}
-			read()
-			select {
-			case <-changed:
-			default:
-				t.Fatal("empty snapshot did not notify subscribers")
-			}
-			snap = tk.Snapshot()
-			if len(snap.DiffStat) != 0 || !reflect.DeepEqual(snap.RepoStates, []logv4.RepoState{{Branch: "caic-1"}}) {
-				t.Fatalf("clean snapshot kept stale stats: %+v, %+v", snap.DiffStat, snap.RepoStates)
-			}
-		})
+	s, backend, taskID := newTaskDiffTestRouter(t)
+	mgr := testTaskHandlers(s).taskSvc.taskMgr
+	entry, _ := mgr.GetEntry(taskID)
+	tk := entry.Task()
+	tk.RestoreRepositorySummary(&repo.GitSnapshot{
+		Read:       repo.NewGitRead(tk.RuntimeInstanceID()),
+		DiffStat:   logv4.DiffStat{{Path: "stale.go", LinesAdded: 273, LinesDeleted: 108}},
+		RepoStates: []logv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 20}},
+	})
+	backend.RepositoryStatusValue = runtime.RepositoryStatus{
+		Branch: "caic-1", Behind: 2,
+		DiffStat: []runtime.GitFileStat{{Path: "fresh.go", LinesAdded: 4, LinesDeleted: 1}},
+	}
+	read := func() {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/index", nil)
+		testTaskHandlers(s).routes().ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+		}
+	}
+	changed := mgr.Changed()
+	read()
+	select {
+	case <-changed:
+	default:
+		t.Fatal("summary update did not notify task-list subscribers")
+	}
+	snap := tk.Snapshot()
+	if len(snap.DiffStat) != 1 || snap.DiffStat[0].Path != "fresh.go" || len(snap.RepoStates) != 1 || snap.RepoStates[0].Behind != 2 || snap.RepoStates[0].LinesAdded != 4 || snap.RepoStates[0].Ahead != 0 {
+		t.Fatalf("fresh snapshot = %+v, %+v", snap.DiffStat, snap.RepoStates)
+	}
+	changed = mgr.Changed()
+	read()
+	select {
+	case <-changed:
+		t.Fatal("unchanged snapshot notified subscribers again")
+	default:
+	}
+	backend.RepositoryStatusValue = runtime.RepositoryStatus{Branch: "caic-1"}
+	read()
+	select {
+	case <-changed:
+	default:
+		t.Fatal("empty snapshot did not notify subscribers")
+	}
+	snap = tk.Snapshot()
+	if len(snap.DiffStat) != 0 || !reflect.DeepEqual(snap.RepoStates, []logv4.RepoState{{Branch: "caic-1"}}) {
+		t.Fatalf("clean snapshot kept stale stats: %+v, %+v", snap.DiffStat, snap.RepoStates)
 	}
 }
 

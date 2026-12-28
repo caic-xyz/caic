@@ -31,7 +31,6 @@ const (
 	metricContainerMetadata     = "container.metadata"
 	metricContainerSudoPassword = "container.sudo_password"
 	metricRepoTurnSnapshot      = "repo.turn_snapshot"
-	metricRepoDiff              = "repo.diff"
 	metricRepoFileDiff          = "repo.file_diff"
 	metricRepoFetch             = "repo.fetch"
 	metricRepoRefreshRefs       = "repo.refresh_refs"
@@ -41,7 +40,6 @@ const (
 	metricRepoUnmapped          = "repo.unmapped"
 	metricRepoUnmappedStatus    = "repo.unmapped_status"
 	metricRepoUnmappedFileDiff  = "repo.unmapped_file_diff"
-	metricRepoDiffSize          = "repo.diff_size"
 	metricContainerDiskSize     = "container.disk_size"
 	metricContainerInstances    = "container.instances"
 )
@@ -132,23 +130,6 @@ func (r *Router) Connect(ctx context.Context, id ID, opts *StartOptions) (conn C
 	delegateOpts := *opts
 	delegateOpts.RuntimeName = rt.Name()
 	return rt.Connect(ctx, id, &delegateOpts)
-}
-
-// Diff returns a diff from the owning backend.
-func (r *Router) Diff(ctx context.Context, id ID, repoIdx int, patch DiffPatch) (out string, err error) {
-	start := time.Now()
-	defer func() {
-		attrs := r.runtimeAttrs(id.RuntimeName())
-		r.observe(ctx, metricRepoDiff, start, err, attrs...)
-		if err == nil {
-			r.metrics.Record(ctx, metricRepoDiffSize, metrics.OutcomeOK, metrics.Bytes(int64(len(out))), attrs...)
-		}
-	}()
-	rt, err := r.runtimeForInstance(id)
-	if err != nil {
-		return "", err
-	}
-	return rt.Diff(ctx, id, repoIdx, patch)
 }
 
 // TurnSnapshot fetches once and measures branch and turn changes on the owning backend.

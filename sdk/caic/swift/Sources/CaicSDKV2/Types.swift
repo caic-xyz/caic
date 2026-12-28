@@ -2171,15 +2171,13 @@ public struct DiffFileStat: Codable {
     public let oldSize: Int
     /// NewSize is the binary post-image byte size, or -1 for text files.
     public let newSize: Int
-    public let diff: String?
 
-    public init(path: String, linesAdded: Int, linesDeleted: Int, oldSize: Int, newSize: Int, diff: String? = nil) {
+    public init(path: String, linesAdded: Int, linesDeleted: Int, oldSize: Int, newSize: Int) {
         self.path = path
         self.linesAdded = linesAdded
         self.linesDeleted = linesDeleted
         self.oldSize = oldSize
         self.newSize = newSize
-        self.diff = diff
     }
 }
 
@@ -3343,91 +3341,6 @@ public struct TaskHandoffResp: Codable {
     }
 }
 
-/// GitCommit describes one commit unique to either side of a repository's comparison branch.
-public struct GitCommit: Codable {
-    public let sha: String
-    public let subject: String
-    public let decorations: String?
-    public let authoredDate: String
-    /// Present on the comparison branch and missing from HEAD.
-    public let behind: Bool?
-    public let stat: DiffStat
-
-    public init(sha: String, subject: String, decorations: String? = nil, authoredDate: String, behind: Bool? = nil, stat: DiffStat) {
-        self.sha = sha
-        self.subject = subject
-        self.decorations = decorations
-        self.authoredDate = authoredDate
-        self.behind = behind
-        self.stat = stat
-    }
-}
-
-/// GitFileStatus describes one uncommitted repository path.
-public struct GitFileStatus: Codable {
-    public let path: String
-    public let originalPath: String?
-    public let indexStatus: String?
-    public let worktreeStatus: String?
-    public let linesAdded: Int
-    public let linesDeleted: Int
-    /// OldSize is the binary pre-image byte size, or -1 for text files.
-    public let oldSize: Int
-    /// NewSize is the binary post-image byte size, or -1 for text files.
-    public let newSize: Int
-    public let diff: String
-
-    public init(path: String, originalPath: String? = nil, indexStatus: String? = nil, worktreeStatus: String? = nil, linesAdded: Int, linesDeleted: Int, oldSize: Int, newSize: Int, diff: String) {
-        self.path = path
-        self.originalPath = originalPath
-        self.indexStatus = indexStatus
-        self.worktreeStatus = worktreeStatus
-        self.linesAdded = linesAdded
-        self.linesDeleted = linesDeleted
-        self.oldSize = oldSize
-        self.newSize = newSize
-        self.diff = diff
-    }
-}
-
-/// GitRepositoryStatus describes the checked-out state of one task repository.
-public struct GitRepositoryStatus: Codable {
-    /// Repository indexes the task's mapped repositories, independently of response ordering.
-    public let repository: Int
-    /// Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root.
-    public let submodule: String
-    public let name: String
-    public let branch: String
-    public let upstream: String?
-    public let ahead: Int
-    public let behind: Int
-    public let commits: [GitCommit]
-    public let uncommitted: [GitFileStatus]
-
-    public init(repository: Int, submodule: String, name: String, branch: String, upstream: String? = nil, ahead: Int, behind: Int, commits: [GitCommit], uncommitted: [GitFileStatus]) {
-        self.repository = repository
-        self.submodule = submodule
-        self.name = name
-        self.branch = branch
-        self.upstream = upstream
-        self.ahead = ahead
-        self.behind = behind
-        self.commits = commits
-        self.uncommitted = uncommitted
-    }
-}
-
-/// DiffResp is the response for GET /api/caic/v2/tasks/{id}/diff.
-public struct DiffResp: Codable {
-    public let diff: String
-    public let repositories: [GitRepositoryStatus]
-
-    public init(diff: String, repositories: [GitRepositoryStatus]) {
-        self.diff = diff
-        self.repositories = repositories
-    }
-}
-
 /// DiffIndexFileStat describes a changed file without its patch body.
 public struct DiffIndexFileStat: Codable {
     public let originalPath: String?
@@ -3551,15 +3464,6 @@ public struct FileDiffResp: Codable {
 
     public init(diff: String) {
         self.diff = diff
-    }
-}
-
-/// TaskRepoStatusResp is the response for GET /api/caic/v2/tasks/{id}/repo-status.
-public struct TaskRepoStatusResp: Codable {
-    public let repositories: [GitRepositoryState]
-
-    public init(repositories: [GitRepositoryState]) {
-        self.repositories = repositories
     }
 }
 

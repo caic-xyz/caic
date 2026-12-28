@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AntigravitySettings, AskOption, AskQuestion, BranchAction, BranchInfo, CILogResp, CIStatus, CPUThrottlePeriod, CPUUsage, CacheMappingResp, CacheSize, CacheSizesResp, CheckConclusion, CheckStatus, ClaudeSettings, CodexSettings, Config, DiffBaseKind, DiffFileStat, DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository, DiffResp, DshSettings, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentSpawn, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, FileDiffResp, Forge, ForgeCheck, ForgePRState, GitCommit, GitFileStatus, GitOperation, GitRepositoryState, GitRepositoryStatus, Harness, HarnessInfo, HarnessSettings, HistoryActivity, HistoryActivityRun, HistoryAgentUsage, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, HistoryTurnCall, HistoryTurnCallOmission, HistoryTurnEstimate, HistoryTurnOmission, HistoryTurnRow, HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline, HistoryTurnTokens, HistoryTurnTool, ImageConstraints, ImageRefreshState, ImageRefreshStatus, InputImage, LocalUsage, LocalWindow, MetricResource, MetricSeries, MetricsResp, Model, MountMappingResp, OAuthGrantResp, OAuthGrantStatus, OAuthGrantsResp, OpenCodeSettings, PendingInput, PiSettings, Platform, PreferencesResp, ProcessInfo, ProcessListResp, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, RepoBranchesResp, RepoPrefsResp, ResourceLevel, Role, RuntimeInfo, RuntimeInstance, RuntimeSettings, SafetyIssue, ServerHealth, SessionResp, SessionsResp, StatusResp, StreamHeartbeat, SubmoduleDiffStat, SyncResp, SystemSample, SystemStatsResp, TailscaleKeyResp, TailscaleKeySource, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskDiffIndexResp, TaskHandoffResp, TaskHistoryStreamError, TaskInfo, TaskInfoCacheMount, TaskInfoCapability, TaskInfoMount, TaskInfoObservedRuntime, TaskInfoRecorded, TaskInfoRepo, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskRepoStatusResp, TaskStartupFailure, TaskState, TaskToolInputResp, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UpdateResp, UsageDashboardCacheWrite, UsageDashboardCost, UsageDashboardCount, UsageDashboardDay, UsageDashboardHarness, UsageDashboardModel, UsageDashboardRepo, UsageDashboardResp, UsageDashboardTokens, UsageDashboardToolDuration, UsageDashboardToolTiming, UsageResp, UserResp, UserSettings, VersionResp, Warning, WarningCategory, WarningDetail, WebFetchResp, WellKnownCache, WellKnownCachesResp } from "./types.gen";
+import type { AntigravitySettings, AskOption, AskQuestion, BranchAction, BranchInfo, CILogResp, CIStatus, CPUThrottlePeriod, CPUUsage, CacheMappingResp, CacheSize, CacheSizesResp, CheckConclusion, CheckStatus, ClaudeSettings, CodexSettings, Config, DiffBaseKind, DiffFileStat, DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository, DshSettings, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentSpawn, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, FileDiffResp, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HarnessInfo, HarnessSettings, HistoryActivity, HistoryActivityRun, HistoryAgentUsage, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, HistoryTurnCall, HistoryTurnCallOmission, HistoryTurnEstimate, HistoryTurnOmission, HistoryTurnRow, HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline, HistoryTurnTokens, HistoryTurnTool, ImageConstraints, ImageRefreshState, ImageRefreshStatus, InputImage, LocalUsage, LocalWindow, MetricResource, MetricSeries, MetricsResp, Model, MountMappingResp, OAuthGrantResp, OAuthGrantStatus, OAuthGrantsResp, OpenCodeSettings, PendingInput, PiSettings, Platform, PreferencesResp, ProcessInfo, ProcessListResp, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, RepoBranchesResp, RepoPrefsResp, ResourceLevel, Role, RuntimeInfo, RuntimeInstance, RuntimeSettings, SafetyIssue, ServerHealth, SessionResp, SessionsResp, StatusResp, StreamHeartbeat, SubmoduleDiffStat, SyncResp, SystemSample, SystemStatsResp, TailscaleKeyResp, TailscaleKeySource, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskDiffIndexResp, TaskHandoffResp, TaskHistoryStreamError, TaskInfo, TaskInfoCacheMount, TaskInfoCapability, TaskInfoMount, TaskInfoObservedRuntime, TaskInfoRecorded, TaskInfoRepo, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TaskToolInputResp, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UpdateResp, UsageDashboardCacheWrite, UsageDashboardCost, UsageDashboardCount, UsageDashboardDay, UsageDashboardHarness, UsageDashboardModel, UsageDashboardRepo, UsageDashboardResp, UsageDashboardTokens, UsageDashboardToolDuration, UsageDashboardToolTiming, UsageResp, UserResp, UserSettings, VersionResp, Warning, WarningCategory, WarningDetail, WebFetchResp, WellKnownCache, WellKnownCachesResp } from "./types.gen";
 
 // ---- helpers ----
 
@@ -659,7 +659,6 @@ export function validateDiffFileStat(raw: ValidatorInput): DiffFileStat {
     linesDeleted: asNumber(obj["linesDeleted"], "DiffFileStat.linesDeleted"),
     oldSize: asNumber(obj["oldSize"], "DiffFileStat.oldSize"),
     newSize: asNumber(obj["newSize"], "DiffFileStat.newSize"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "diff") ? { diff: asString(obj["diff"], "DiffFileStat.diff") } : {}),
   };
 }
 
@@ -1079,76 +1078,6 @@ export function validateTaskHandoffResp(raw: ValidatorInput): TaskHandoffResp {
   };
 }
 
-export function validateGitCommit(raw: ValidatorInput): GitCommit {
-  const obj = asObject(raw, "GitCommit");
-  if (!Object.prototype.hasOwnProperty.call(obj, "sha")) throw new TypeError("missing required field: GitCommit.sha");
-  if (!Object.prototype.hasOwnProperty.call(obj, "subject")) throw new TypeError("missing required field: GitCommit.subject");
-  if (!Object.prototype.hasOwnProperty.call(obj, "authoredDate")) throw new TypeError("missing required field: GitCommit.authoredDate");
-  if (!Object.prototype.hasOwnProperty.call(obj, "stat")) throw new TypeError("missing required field: GitCommit.stat");
-  return {
-    sha: asString(obj["sha"], "GitCommit.sha"),
-    subject: asString(obj["subject"], "GitCommit.subject"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "decorations") ? { decorations: asString(obj["decorations"], "GitCommit.decorations") } : {}),
-    authoredDate: asString(obj["authoredDate"], "GitCommit.authoredDate"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "behind") ? { behind: asBoolean(obj["behind"], "GitCommit.behind") } : {}),
-    stat: validateArray(obj["stat"], "GitCommit.stat", (v) => validateDiffFileStat(v)),
-  };
-}
-
-export function validateGitFileStatus(raw: ValidatorInput): GitFileStatus {
-  const obj = asObject(raw, "GitFileStatus");
-  if (!Object.prototype.hasOwnProperty.call(obj, "path")) throw new TypeError("missing required field: GitFileStatus.path");
-  if (!Object.prototype.hasOwnProperty.call(obj, "linesAdded")) throw new TypeError("missing required field: GitFileStatus.linesAdded");
-  if (!Object.prototype.hasOwnProperty.call(obj, "linesDeleted")) throw new TypeError("missing required field: GitFileStatus.linesDeleted");
-  if (!Object.prototype.hasOwnProperty.call(obj, "oldSize")) throw new TypeError("missing required field: GitFileStatus.oldSize");
-  if (!Object.prototype.hasOwnProperty.call(obj, "newSize")) throw new TypeError("missing required field: GitFileStatus.newSize");
-  if (!Object.prototype.hasOwnProperty.call(obj, "diff")) throw new TypeError("missing required field: GitFileStatus.diff");
-  return {
-    path: asString(obj["path"], "GitFileStatus.path"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "originalPath") ? { originalPath: asString(obj["originalPath"], "GitFileStatus.originalPath") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "indexStatus") ? { indexStatus: asString(obj["indexStatus"], "GitFileStatus.indexStatus") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "worktreeStatus") ? { worktreeStatus: asString(obj["worktreeStatus"], "GitFileStatus.worktreeStatus") } : {}),
-    linesAdded: asNumber(obj["linesAdded"], "GitFileStatus.linesAdded"),
-    linesDeleted: asNumber(obj["linesDeleted"], "GitFileStatus.linesDeleted"),
-    oldSize: asNumber(obj["oldSize"], "GitFileStatus.oldSize"),
-    newSize: asNumber(obj["newSize"], "GitFileStatus.newSize"),
-    diff: asString(obj["diff"], "GitFileStatus.diff"),
-  };
-}
-
-export function validateGitRepositoryStatus(raw: ValidatorInput): GitRepositoryStatus {
-  const obj = asObject(raw, "GitRepositoryStatus");
-  if (!Object.prototype.hasOwnProperty.call(obj, "repository")) throw new TypeError("missing required field: GitRepositoryStatus.repository");
-  if (!Object.prototype.hasOwnProperty.call(obj, "submodule")) throw new TypeError("missing required field: GitRepositoryStatus.submodule");
-  if (!Object.prototype.hasOwnProperty.call(obj, "name")) throw new TypeError("missing required field: GitRepositoryStatus.name");
-  if (!Object.prototype.hasOwnProperty.call(obj, "branch")) throw new TypeError("missing required field: GitRepositoryStatus.branch");
-  if (!Object.prototype.hasOwnProperty.call(obj, "ahead")) throw new TypeError("missing required field: GitRepositoryStatus.ahead");
-  if (!Object.prototype.hasOwnProperty.call(obj, "behind")) throw new TypeError("missing required field: GitRepositoryStatus.behind");
-  if (!Object.prototype.hasOwnProperty.call(obj, "commits")) throw new TypeError("missing required field: GitRepositoryStatus.commits");
-  if (!Object.prototype.hasOwnProperty.call(obj, "uncommitted")) throw new TypeError("missing required field: GitRepositoryStatus.uncommitted");
-  return {
-    repository: asNumber(obj["repository"], "GitRepositoryStatus.repository"),
-    submodule: asString(obj["submodule"], "GitRepositoryStatus.submodule"),
-    name: asString(obj["name"], "GitRepositoryStatus.name"),
-    branch: asString(obj["branch"], "GitRepositoryStatus.branch"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "upstream") ? { upstream: asString(obj["upstream"], "GitRepositoryStatus.upstream") } : {}),
-    ahead: asNumber(obj["ahead"], "GitRepositoryStatus.ahead"),
-    behind: asNumber(obj["behind"], "GitRepositoryStatus.behind"),
-    commits: validateArray(obj["commits"], "GitRepositoryStatus.commits", (v) => validateGitCommit(v)),
-    uncommitted: validateArray(obj["uncommitted"], "GitRepositoryStatus.uncommitted", (v) => validateGitFileStatus(v)),
-  };
-}
-
-export function validateDiffResp(raw: ValidatorInput): DiffResp {
-  const obj = asObject(raw, "DiffResp");
-  if (!Object.prototype.hasOwnProperty.call(obj, "diff")) throw new TypeError("missing required field: DiffResp.diff");
-  if (!Object.prototype.hasOwnProperty.call(obj, "repositories")) throw new TypeError("missing required field: DiffResp.repositories");
-  return {
-    diff: asString(obj["diff"], "DiffResp.diff"),
-    repositories: validateArray(obj["repositories"], "DiffResp.repositories", (v) => validateGitRepositoryStatus(v)),
-  };
-}
-
 export function validateDiffIndexFileStat(raw: ValidatorInput): DiffIndexFileStat {
   const obj = asObject(raw, "DiffIndexFileStat");
   if (!Object.prototype.hasOwnProperty.call(obj, "path")) throw new TypeError("missing required field: DiffIndexFileStat.path");
@@ -1245,14 +1174,6 @@ export function validateFileDiffResp(raw: ValidatorInput): FileDiffResp {
   if (!Object.prototype.hasOwnProperty.call(obj, "diff")) throw new TypeError("missing required field: FileDiffResp.diff");
   return {
     diff: asString(obj["diff"], "FileDiffResp.diff"),
-  };
-}
-
-export function validateTaskRepoStatusResp(raw: ValidatorInput): TaskRepoStatusResp {
-  const obj = asObject(raw, "TaskRepoStatusResp");
-  if (!Object.prototype.hasOwnProperty.call(obj, "repositories")) throw new TypeError("missing required field: TaskRepoStatusResp.repositories");
-  return {
-    repositories: validateArray(obj["repositories"], "TaskRepoStatusResp.repositories", (v) => validateGitRepositoryState(v)),
   };
 }
 

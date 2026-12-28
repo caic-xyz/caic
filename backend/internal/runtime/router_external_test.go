@@ -113,7 +113,7 @@ func TestRouter(t *testing.T) {
 		if podman.launches != 1 || docker.launches != 0 {
 			t.Fatalf("launches docker=%d podman=%d, want docker=0 podman=1", docker.launches, podman.launches)
 		}
-		if _, err := router.Diff(t.Context(), id, 0, runtime.DiffPatch{}); err != nil {
+		if _, err := router.FileDiff(t.Context(), id, 0, "", "", "file.go", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		if podman.lastID != "podman:podman-1" {
@@ -432,7 +432,7 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.Diff(t.Context(), id, 0, runtime.DiffPatch{}); err != nil {
+	if _, err := router.FileDiff(t.Context(), id, 0, "", "", "file.go", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := router.Stop(t.Context(), id); err != nil {
@@ -500,7 +500,7 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 		{"container.metadata", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"container.inspect", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"container.sudo_password", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
-		{"repo.diff", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
+		{"repo.file_diff", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"repo.status", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"repo.compact_status", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"repo.unmapped", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
@@ -509,7 +509,6 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 		{"container.disk_usage", metrics.KindHistogram, metrics.UnitSeconds, ""},
 		{"container.list", metrics.KindHistogram, metrics.UnitSeconds, ""},
 		// Sizes and counts share the pipeline with durations but not the unit.
-		{"repo.diff_size", metrics.KindHistogram, metrics.UnitBytes, "docker"},
 		{"container.disk_size", metrics.KindHistogram, metrics.UnitBytes, "docker"},
 		{"container.instances", metrics.KindGauge, metrics.UnitCount, ""},
 	}
@@ -533,12 +532,12 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 	// the named return value when the function returns, so any form that read
 	// the error earlier would report every failure as a success and still look
 	// healthy here.
-	if _, err := router.Diff(t.Context(), runtime.NewID("missing-runtime", "ctr-1"), 0, runtime.DiffPatch{}); err == nil {
-		t.Fatal("Diff on an unknown runtime succeeded")
+	if _, err := router.FileDiff(t.Context(), runtime.NewID("missing-runtime", "ctr-1"), 0, "", "", "file.go", "", ""); err == nil {
+		t.Fatal("FileDiff on an unknown runtime succeeded")
 	}
 	failures := int64(0)
 	for _, s := range store.Snapshot() {
-		if s.Name == "repo.diff" && s.Outcome == metrics.OutcomeError {
+		if s.Name == "repo.file_diff" && s.Outcome == metrics.OutcomeError {
 			failures = s.Count
 		}
 	}
@@ -614,9 +613,9 @@ func (f *routerFakeBackend) Launch(_ context.Context, _ []runtime.Repo, _ *runti
 	return runtime.NewID(runtime.Name(f.name), runtime.InstanceID(f.name+"-1")), nil
 }
 
-func (f *routerFakeBackend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
+func (f *routerFakeBackend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, submodule, commit, path, originalPath, base string) (string, error) {
 	f.lastID = id
-	return f.FakeBackend.Diff(ctx, id, repoIdx, patch)
+	return f.FakeBackend.FileDiff(ctx, id, repoIdx, submodule, commit, path, originalPath, base)
 }
 
 func (f *routerFakeBackend) Fork(context.Context, runtime.ID, *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {

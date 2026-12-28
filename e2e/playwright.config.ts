@@ -28,10 +28,11 @@
 // Each run empties test-results/. The results of the last 10 failed runs, with
 // their traces and server logs, move to e2e-failures/ when the next run starts.
 //
-// The webServer dynamically allocates a port for the fake backend and verifies
-// it before running instrumented tests.
+// Each fake server binds port 0 and logs the address the kernel assigned.
+// webServer.wait stores it in the environment, which only workers, started
+// later, can read: this config first loads before the servers exist.
 
-import { globSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
@@ -52,34 +53,17 @@ const visualSpecs = ["**/gen-screenshots.spec.ts", "**/prompt-input.spec.ts"];
 const runBenchmarks = !includeVisuals && process.env.CAIC_E2E_BENCHMARKS === "1";
 const benchmarkTag = /@benchmark\b/;
 const executablePath = chromeExecutable();
-const serverHost = process.env.CAIC_E2E_HOST ?? "127.0.0.1";
-if (serverHost !== "127.0.0.1") {
-  throw new Error(`CAIC_E2E_HOST must be 127.0.0.1, got ${serverHost}`);
-}
-const serverPort = process.env.CAIC_E2E_PORT ?? "8090";
-if (!/^\d+$/.test(serverPort)) {
-  throw new Error(`CAIC_E2E_PORT must be a decimal port, got ${serverPort}`);
-}
-const authServerPort = process.env.CAIC_E2E_AUTH_PORT ?? String(Number(serverPort) + 1);
-if (
-  !/^\d+$/.test(authServerPort) ||
-  Number(authServerPort) < 1 ||
-  Number(authServerPort) > 65535 ||
-  Number(authServerPort) === Number(serverPort)
-) {
-  throw new Error("CAIC_E2E_AUTH_PORT must be a separate valid port");
-}
-const authServerURL = `http://${serverHost}:${authServerPort}`;
-process.env.CAIC_E2E_AUTH_URL = authServerURL;
+// The trailing \s keeps output split inside the port from matching early.
+const mainListening = /listening cmp=server addr=(?<caic_e2e_addr>127\.0\.0\.1:\d+)\s/;
+const authListening = /listening cmp=server addr=(?<caic_e2e_auth_addr>127\.0\.0\.1:\d+)\s/;
 // The fake runtime scripts per-task behavior, such as pre-push hooks and
 // unmapped repositories, from files in this directory; the server and the
 // tests read the same path (see push-timeline.spec.ts and unmapped-repos.spec.ts).
 // The first evaluation creates it empty; later ones and workers inherit it.
 if (process.env.CAIC_E2E_FIXTURE_DIR === undefined) {
   // Outside test-results, which Playwright empties after loading this config.
-  const fixtureDir = path.join(os.tmpdir(), `caic-e2e-fixtures-${serverPort}`);
-  rmSync(fixtureDir, { recursive: true, force: true });
-  mkdirSync(fixtureDir, { recursive: true });
+  const fixtureDir = mkdtempSync(path.join(os.tmpdir(), "caic-e2e-fixtures-"));
+  process.on("exit", () => rmSync(fixtureDir, { recursive: true, force: true }));
   process.env.CAIC_E2E_FIXTURE_DIR = fixtureDir;
 }
 const prebuiltBinary = process.env.CAIC_E2E_BINARY;
@@ -87,8 +71,16 @@ if (prebuiltBinary && !/^\/[a-zA-Z0-9_./-]+$/.test(prebuiltBinary)) {
   throw new Error("CAIC_E2E_BINARY must be an absolute path without shell metacharacters");
 }
 const binaryOption = prebuiltBinary ? ` --binary ${prebuiltBinary}` : "";
-const serverLog = includeVisuals ? `e2e-server-${serverPort}.log` : "e2e-server.log";
-const serverURL = `http://${serverHost}:${serverPort}`;
+// Concurrent visual runs each have their own output directory.
+const logDir = process.env.CAIC_E2E_OUTPUT_DIR ?? path.resolve(import.meta.dirname, "../test-results");
+// Playwright reads the address from stdout but does not print it: the fake
+// server is chatty and the dot reporter keeps the run to one line. The test-e2e
+// make target prints the log tail when the suite fails.
+const fakeServer = (log: string, listening: RegExp) => ({
+  command: `mkdir -p "${logDir}" && uv run --locked python ../scripts/run-dev.py --http 127.0.0.1:0 --fake${binaryOption} 2>&1 | tee "${path.join(logDir, log)}"`,
+  wait: { stdout: listening },
+  timeout: 30_000,
+});
 process.env.CAIC_E2E_SEED = seed;
 if (process.env.TEST_WORKER_INDEX === undefined) {
   // Visual runs keep their own failures; see scripts/visual_screenshots.py.
@@ -140,28 +132,13 @@ export default defineConfig({
   // The dot reporter keeps progress to one line; failures still print in full at the end.
   reporter: "dot",
   webServer: [
-    {
-      // Both streams go to the log file instead of the terminal: the fake server is
-      // chatty and the dot reporter keeps the run to one line. The test-e2e make
-      // target prints the log tail when the suite fails.
-      command: `mkdir -p ../test-results && uv run --locked python ../scripts/run-dev.py --http ${serverHost}:${serverPort} --fake${binaryOption} > ../test-results/${serverLog} 2>&1`,
-      url: `${serverURL}/api/caic/v2/server/config`,
-      reuseExistingServer: false,
-      timeout: 30_000,
-    },
+    fakeServer("e2e-server.log", mainListening),
     ...(includeVisuals || runBenchmarks
       ? []
-      : [
-          {
-            command: `CAIC_E2E_AUTH=1 uv run --locked python ../scripts/run-dev.py --http ${serverHost}:${authServerPort} --fake${binaryOption} > ../test-results/e2e-auth-server-${authServerPort}.log 2>&1`,
-            url: `${authServerURL}/server-info/config`,
-            reuseExistingServer: false,
-            timeout: 30_000,
-          },
-        ]),
+      : [{ ...fakeServer("e2e-auth-server.log", authListening), env: { CAIC_E2E_AUTH: "1" } }]),
   ],
   use: {
-    baseURL: serverURL,
+    baseURL: `http://${process.env.CAIC_E2E_ADDR}`,
     colorScheme: "light",
     deviceScaleFactor: 1,
     launchOptions: includeVisuals

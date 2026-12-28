@@ -569,10 +569,6 @@ public final class ApiClient {
     public func getTaskHandoff(id: String) async throws -> TaskHandoffResp {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/handoff")
     }
-    /// Returns repository status and the unified diff for a task's branch.
-    public func getTaskDiff(id: String, path: String) async throws -> DiffResp {
-        try await request("GET", path: "/api/caic/v2/tasks/\(id)/diff?path=\(path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
-    }
     /// Returns repository and changed-file metadata without loading patch bodies.
     public func getTaskDiffIndex(id: String) async throws -> TaskDiffIndexResp {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/diff/index")
@@ -584,10 +580,6 @@ public final class ApiClient {
     /// Returns one committed or uncommitted file patch.
     public func getTaskFileDiff(id: String, repository: String, submodule: String, containerPath: String, commit: String, path: String, originalPath: String) async throws -> FileDiffResp {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/diff/file?repository=\(repository.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&submodule=\(submodule.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&containerPath=\(containerPath.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&commit=\(commit.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&path=\(path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&originalPath=\(originalPath.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
-    }
-    /// Returns compact Git state for every repository mapped to a task.
-    public func getTaskRepoStatus(id: String) async throws -> TaskRepoStatusResp {
-        try await request("GET", path: "/api/caic/v2/tasks/\(id)/repo-status")
     }
     /// Returns the list of running processes inside the task's runtime instance.
     public func getTaskProcesses(id: String) async throws -> ProcessListResp {
