@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -83,9 +84,10 @@ func (f *SkillFile) inferred(msgs []Message, sourceID string) []Message {
 //
 // The caller must pass a command, not a whole tool input. Only simple
 // file-reading commands are considered; shell listings, searches, and globs
-// are not evidence that the skill file was opened. Brace expansion can supply
-// multiple operands. Relative operands resolve against cwd and a literal cd
-// target; unresolved paths retain only the skill name.
+// are not evidence that the skill file was opened. Brace expansion, simple
+// variable assignments, and static `for ... in` loops can supply operands.
+// Relative operands resolve against cwd and a literal cd target; unresolved
+// paths retain only the skill name.
 //
 // A read counts when its statement certainly ran before the result: a `;` list,
 // a newline, an `&&` chain, every pipeline stage, and the left side of `||`
@@ -106,12 +108,24 @@ func SkillsFromCommand(cmd, cwd string) []SkillFile {
 	return s.files
 }
 
+// maxLoopIterations bounds total `for` iterations scanned in one command.
+const maxLoopIterations = 256
+
+// varValue holds a tracked shell variable's resolved text and expansion state.
+type varValue struct {
+	text    string
+	dynamic bool
+	tilde   bool
+}
+
 // commandScanner collects the listed skills of the statements that certainly
-// ran, tracking the cwd a literal cd establishes.
+// ran, tracking the cwd a literal cd establishes and simple shell variables.
 type commandScanner struct {
-	cwd      string
-	cwdKnown bool
-	files    []SkillFile
+	cwd       string
+	cwdKnown  bool
+	vars      map[string]varValue
+	loopSteps int
+	files     []SkillFile
 }
 
 // statements visits statements that certainly run: semicolons and newlines.
@@ -139,17 +153,26 @@ func (s *commandScanner) statement(st *syntax.Stmt) {
 		case syntax.OrStmt:
 		}
 	case *syntax.Subshell:
+		cwd := s.cwd
+		cwdKnown := s.cwdKnown
+		vars := maps.Clone(s.vars)
 		s.statements(cmd.Stmts)
+		s.cwd = cwd
+		s.cwdKnown = cwdKnown
+		s.vars = vars
 	case *syntax.Block:
 		s.statements(cmd.Stmts)
+	case *syntax.ForClause:
+		s.forLoop(cmd)
 	}
 }
 
 func (s *commandScanner) call(call *syntax.CallExpr) {
 	if len(call.Args) == 0 {
+		s.assigns(call.Assigns)
 		return
 	}
-	verb, ok := literal(call.Args[0])
+	verb, ok := s.literal(call.Args[0])
 	if !ok {
 		return
 	}
@@ -167,16 +190,83 @@ func (s *commandScanner) call(call *syntax.CallExpr) {
 	}
 }
 
+// assigns updates tracked shell variables for a bare assignment statement.
+func (s *commandScanner) assigns(assigns []*syntax.Assign) {
+	for _, a := range assigns {
+		if a.Name == nil || a.Naked {
+			continue
+		}
+		name := a.Name.Value
+		if a.Index != nil || a.Array != nil {
+			delete(s.vars, name)
+			continue
+		}
+		var rhs varValue
+		if a.Value != nil {
+			rhs = s.wordValue(a.Value)
+		}
+		if a.Append {
+			prev, ok := s.vars[name]
+			if !ok {
+				delete(s.vars, name)
+				continue
+			}
+			rhs = varValue{
+				text:    prev.text + rhs.text,
+				dynamic: prev.dynamic || rhs.dynamic,
+				tilde:   prev.tilde,
+			}
+		}
+		s.setVar(name, rhs)
+	}
+}
+
+func (s *commandScanner) setVar(name string, v varValue) {
+	if s.vars == nil {
+		s.vars = make(map[string]varValue)
+	}
+	s.vars[name] = v
+}
+
+// forLoop walks a static `for name in ...; do ...; done` loop.
+func (s *commandScanner) forLoop(fc *syntax.ForClause) {
+	if fc.Select {
+		return
+	}
+	iter, ok := fc.Loop.(*syntax.WordIter)
+	if !ok || iter.Name == nil || len(iter.Items) == 0 {
+		return
+	}
+	items := expandBraces(iter.Items)
+	if len(items) == 0 {
+		return
+	}
+	// Evaluate loop items once before running the body, matching shell semantics.
+	vals := make([]varValue, len(items))
+	for i, item := range items {
+		vals[i] = s.wordValue(item)
+	}
+	name := iter.Name.Value
+	for _, v := range vals {
+		if s.loopSteps >= maxLoopIterations {
+			return
+		}
+		s.loopSteps++
+		s.setVar(name, v)
+		s.statements(fc.Do)
+	}
+}
+
 // wrapper follows a bash -lc script argument to the reads it runs.
 func (s *commandScanner) wrapper(args []*syntax.Word) {
 	if len(args) != 2 {
 		return
 	}
-	flag, ok := literal(args[0])
+	flag, ok := s.literal(args[0])
 	if !ok || !strings.HasPrefix(flag, "-") || !strings.Contains(flag, "c") {
 		return
 	}
-	script, ok := literal(args[1])
+	script, ok := s.literal(args[1])
 	if !ok {
 		return
 	}
@@ -184,24 +274,32 @@ func (s *commandScanner) wrapper(args []*syntax.Word) {
 	if err != nil {
 		return
 	}
+	cwd := s.cwd
+	cwdKnown := s.cwdKnown
+	vars := s.vars
+	s.vars = nil
 	s.statements(file.Stmts)
+	s.cwd = cwd
+	s.cwdKnown = cwdKnown
+	s.vars = vars
 }
 
 // changeDir resolves a literal cd target. Every other form leaves the cwd
 // unknown, so a relative read after it keeps only its skill name.
 func (s *commandScanner) changeDir(verb string, args []*syntax.Word) {
+	prevKnown := s.cwdKnown
 	s.cwdKnown = false
 	if verb != "cd" || len(args) != 1 {
 		return
 	}
-	target, ok := literal(args[0])
+	target, ok := s.literal(args[0])
 	if !ok || strings.HasPrefix(target, "~") {
 		return
 	}
 	switch {
 	case path.IsAbs(target):
 		s.cwd = path.Clean(target)
-	case s.cwdKnown && path.IsAbs(s.cwd):
+	case prevKnown && path.IsAbs(s.cwd):
 		s.cwd = path.Join(s.cwd, target)
 	default:
 		return
@@ -212,17 +310,12 @@ func (s *commandScanner) changeDir(verb string, args []*syntax.Word) {
 // reads appends the skills named by a read command's operands. A redirection
 // target is never an operand here, so a write to a skill path stays uncounted.
 func (s *commandScanner) reads(verb string, args []*syntax.Word) {
-	for i, arg := range args {
-		if syntax.SplitBraces(arg) {
-			args = expandReadArgs(args, i)
-			break
-		}
-	}
+	args = expandBraces(args)
 	scriptSeen := verb != "sed"
 	for i := 0; i < len(args); i++ {
-		word, dynamic := wordText(args[i])
-		if strings.HasPrefix(word, "-") && !dynamic {
-			if verb == "sed" && (word == "-e" || word == "-f") {
+		v := s.wordValue(args[i])
+		if strings.HasPrefix(v.text, "-") && !v.dynamic {
+			if verb == "sed" && (v.text == "-e" || v.text == "-f") {
 				i++
 				scriptSeen = true
 			}
@@ -232,42 +325,63 @@ func (s *commandScanner) reads(verb string, args []*syntax.Word) {
 			scriptSeen = true // sed's first positional operand is its script
 			continue
 		}
-		if word == "" {
+		if v.text == "" {
 			continue
 		}
 		// Resolve before matching so a cd into a skills root reveals a relative
 		// name/SKILL.md operand. Only an unquoted leading ~ expands; `~/` keeps
 		// its home-relative path for the runtime to resolve. Any other
 		// unresolved or expanded operand names the skill without a path.
-		lead, _ := args[i].Parts[0].(*syntax.Lit)
-		tilde := lead != nil && strings.HasPrefix(lead.Value, "~")
-		operand := word
-		if s.cwdKnown && !dynamic && !tilde && !path.IsAbs(word) {
+		operand := v.text
+		if s.cwdKnown && !v.dynamic && !v.tilde && !path.IsAbs(v.text) {
 			if path.IsAbs(s.cwd) {
-				operand = path.Join(s.cwd, word)
+				operand = path.Join(s.cwd, v.text)
 			}
 		}
 		f := SkillFromPath(operand)
 		if f.Name == "" {
 			continue
 		}
-		if dynamic || (!path.IsAbs(f.Path) && (!tilde || !strings.HasPrefix(lead.Value, "~/"))) {
+		if v.dynamic || (!path.IsAbs(f.Path) && (!v.tilde || !strings.HasPrefix(f.Path, "~/"))) {
 			f.Path = ""
 		}
 		s.files = append(s.files, f)
 	}
 }
 
+// hasBraces ensures brace expressions in word are split and reports whether any
+// exist. syntax.SplitBraces mutates word in place, so a second pass over a loop
+// body sees existing BraceExp parts rather than unsplit literals.
+func hasBraces(word *syntax.Word) bool {
+	if syntax.SplitBraces(word) {
+		return true
+	}
+	return slices.ContainsFunc(word.Parts, func(part syntax.WordPart) bool {
+		_, ok := part.(*syntax.BraceExp)
+		return ok
+	})
+}
+
+// expandBraces resolves Bash braces in args when any word contains a brace
+// expression. Bound the work per list because the product of brace lists can be
+// much larger than the logged command. Returns nil if it exceeds the cap.
+func expandBraces(args []*syntax.Word) []*syntax.Word {
+	for i, arg := range args {
+		if hasBraces(arg) {
+			return expandReadArgs(args, i)
+		}
+	}
+	return args
+}
+
 // expandReadArgs resolves Bash braces starting at the first split argument.
-// Bound the work per read command because the product of brace lists can be
-// much larger than the logged command. Ignore that read if it exceeds the cap.
 func expandReadArgs(args []*syntax.Word, start int) []*syntax.Word {
 	const maxExpandedArgs = 256
 	expanded := make([]*syntax.Word, 0, len(args))
 	expanded = append(expanded, args[:start]...)
 	n := 0
 	for i, arg := range args[start:] {
-		if i != 0 && !syntax.SplitBraces(arg) {
+		if i != 0 && !hasBraces(arg) {
 			expanded = append(expanded, arg)
 			continue
 		}
@@ -288,29 +402,71 @@ func expandReadArgs(args []*syntax.Word, start int) []*syntax.Word {
 	return expanded
 }
 
-// wordText returns a word's literal text and whether any part of it expands at
-// run time. An expansion contributes no text, so a skill name after it stays
-// visible while its path stays unknown.
-func wordText(word *syntax.Word) (string, bool) {
+// wordValue returns a word's resolved text, whether any part of it expands
+// dynamically at run time, and whether it starts with an unquoted tilde. An
+// unknown expansion contributes no text, so a skill name after it stays visible
+// while its path stays unknown.
+func (s *commandScanner) wordValue(word *syntax.Word) varValue {
 	var b strings.Builder
 	dynamic := false
+	tilde := false
+	atStart := true
 	var walk func(parts []syntax.WordPart, quoted bool)
 	walk = func(parts []syntax.WordPart, quoted bool) {
 		for _, part := range parts {
 			switch part := part.(type) {
 			case *syntax.Lit:
-				b.WriteString(unescape(part.Value, quoted))
+				text := unescape(part.Value, quoted)
+				if atStart && !quoted && strings.HasPrefix(part.Value, "~") {
+					tilde = true
+				}
+				if text != "" {
+					atStart = false
+				}
+				b.WriteString(text)
 			case *syntax.SglQuoted:
+				atStart = false
 				b.WriteString(part.Value)
 			case *syntax.DblQuoted:
 				walk(part.Parts, true)
+			case *syntax.ParamExp:
+				if name := simpleParamName(part); name != "" {
+					if v, ok := s.vars[name]; ok {
+						if atStart && v.tilde {
+							tilde = true
+						}
+						if v.text != "" || v.dynamic {
+							atStart = false
+						}
+						b.WriteString(v.text)
+						if v.dynamic {
+							dynamic = true
+						}
+						continue
+					}
+				}
+				dynamic = true
+				atStart = false
 			default:
 				dynamic = true
+				atStart = false
 			}
 		}
 	}
 	walk(word.Parts, false)
-	return b.String(), dynamic
+	return varValue{text: b.String(), dynamic: dynamic, tilde: tilde}
+}
+
+// simpleParamName returns the variable name for a plain $var or ${var}
+// expansion, or "" for any operator or subscript form.
+func simpleParamName(pe *syntax.ParamExp) string {
+	if pe.Param == nil || pe.Excl || pe.Length || pe.Width || pe.IsSet ||
+		pe.NestedParam != nil || pe.Index != nil || len(pe.Subscripts) > 0 ||
+		len(pe.Modifiers) > 0 || pe.Slice != nil || pe.Repl != nil ||
+		pe.Names != 0 || pe.Exp != nil || pe.Flags != nil {
+		return ""
+	}
+	return pe.Param.Value
 }
 
 // unescape resolves a literal's backslash escapes. Inside double quotes the
@@ -338,10 +494,10 @@ func unescape(s string, quoted bool) string {
 	return b.String()
 }
 
-// literal returns a word's text when nothing in it expands.
-func literal(word *syntax.Word) (string, bool) {
-	text, dynamic := wordText(word)
-	return text, !dynamic
+// literal returns a word's text when nothing in it expands dynamically.
+func (s *commandScanner) literal(word *syntax.Word) (string, bool) {
+	v := s.wordValue(word)
+	return v.text, !v.dynamic
 }
 
 // InferredSkillReadFromPath returns the messages for a path a harness opened,

@@ -195,6 +195,65 @@ func TestSkillsFromCommand(t *testing.T) {
 		{name: "subshell cd", in: "(cd /other && cat .agents/skills/review/SKILL.md)", want: []agent.SkillFile{{Name: "review", Path: "/other/.agents/skills/review/SKILL.md"}}},
 		{name: "escaped wrapper", in: `bash -lc "cat \"/a b/.agents/skills/review/SKILL.md\""`, want: []agent.SkillFile{{Name: "review", Path: "/a b/.agents/skills/review/SKILL.md"}}},
 		{name: "split substitution", in: "cat $(dirname /repo/file)/.agents/skills/review/SKILL.md", want: []agent.SkillFile{{Name: "review"}}},
+		{
+			name: "recorded codex for loop with variable assignment",
+			in:   `/bin/bash -lc 'for skill in code-quality web-frontend-quality ux-ui-design; do file="/home/user/.agents/skills/$skill/SKILL.md"; wc -l "$file"; cat "$file"; done'`,
+			want: []agent.SkillFile{
+				{Name: "code-quality", Path: "/home/user/.agents/skills/code-quality/SKILL.md"},
+				{Name: "web-frontend-quality", Path: "/home/user/.agents/skills/web-frontend-quality/SKILL.md"},
+				{Name: "ux-ui-design", Path: "/home/user/.agents/skills/ux-ui-design/SKILL.md"},
+			},
+		},
+		{
+			name: "for loop over brace-expanded home-relative skill paths",
+			in:   `for f in ~/.agents/skills/{code-quality,review}/SKILL.md; do cat "$f"; done`,
+			want: []agent.SkillFile{codeQuality, review},
+		},
+		{
+			name: "for loop with non-read command ignores skills",
+			in:   `for f in ~/.agents/skills/{code-quality,review}/SKILL.md; do grep '^#' "$f" | head -14; done`,
+			want: nil,
+		},
+		{
+			name: "for loop over glob stays uncounted",
+			in:   `for f in ~/.agents/skills/*/SKILL.md; do cat "$f"; done`,
+			want: nil,
+		},
+		{
+			name: "for loop with braced variable reference and dynamic prefix",
+			in:   `for s in code-quality review; do cat "$ROOT/.agents/skills/${s}/SKILL.md"; done`,
+			want: []agent.SkillFile{{Name: "code-quality"}, {Name: "review"}},
+		},
+		{
+			name: "variable assignment with tilde and append",
+			in:   `dir=~/.agents/skills; p="$dir/review"; p+="/SKILL.md"; cat "$p"`,
+			want: []agent.SkillFile{review},
+		},
+		{
+			name: "variable overwritten by command substitution loses path",
+			in:   `file=/home/user/.agents/skills/review/SKILL.md; file=$(echo nope); cat "$file"`,
+			want: nil,
+		},
+		{
+			name: "subshell does not leak variable or cd",
+			in:   `(file=/home/user/.agents/skills/review/SKILL.md; cd /home/user/.agents/skills); cat "$file" review/SKILL.md`,
+			want: nil,
+		},
+		{
+			name: "for loop with brace expansion inside body",
+			in:   `for dir in ~/.agents/skills ~/.claude/skills; do cat "$dir"/{code-quality,review}/SKILL.md; done`,
+			want: []agent.SkillFile{
+				codeQuality,
+				review,
+				{Name: "code-quality", Path: "~/.claude/skills/code-quality/SKILL.md"},
+				{Name: "review", Path: "~/.claude/skills/review/SKILL.md"},
+			},
+		},
+		{
+			name: "nested for loops stop at iteration budget",
+			in:   `for a in {1..30}; do for b in {1..30}; do cat ~/.agents/skills/review/SKILL.md; done; done`,
+			want: slices.Repeat([]agent.SkillFile{review}, 247),
+		},
 		{name: "empty", in: "", want: nil},
 	}
 	for _, line := range data {
