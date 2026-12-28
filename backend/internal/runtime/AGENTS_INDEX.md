@@ -16,7 +16,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mdruntime/processes_linux_test.go`: Regression test for process start times under md's clobbered UTC zoneinfo.
 - `mdruntime/processes_test.go`: Tests and benchmarks for parsing process snapshots from md containers.
 - `router.go`: Runtime router multiplexes task runtime operations across backend instances.
-- `router_test.go`: Tests for runtime router backend selection and namespacing.
+- `router_external_test.go`: Tests for runtime router backend selection and namespacing.
 - `runtimetest/cpu_throttle.go`: In-memory quota control for tests of runtime CPU throttling.
 - `runtimetest/fake.go`: test doubles: FakeBackend instance lifecycle, signal delivery, RepositorySpy
 - `runtimetest/info.go`: In-memory runtime.Monitor, Inventory, and PrivilegeInfo test double.

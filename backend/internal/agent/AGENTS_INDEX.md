@@ -39,7 +39,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `log_record.go`: Converts validated frames to ordered events, adjacent delivery timing, and relay provenance.
 - `log_record_test.go`: Focused tests and benchmarks for strict canonical task-log record decoding.
 - `mcp_executor.go`: Manager-owned bounded MCP calls outlive canceled agent streams without losing capacity accounting.
-- `mcp_executor_test.go`: Tests bounded MCP ownership across canceled streams, reconnects, and shutdown.
+- `mcp_executor_external_test.go`: Tests bounded MCP ownership across canceled streams, reconnects, and shutdown.
 - `metadata.go`: Runtime session metadata and ordered root-event policies shared by task loading and execution.
 - `metadata_test.go`: Tests ordered root metadata updates and restoration precedence.
 - `models.go`: Model list and reasoning-effort ordering.
@@ -54,7 +54,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `relay/AGENTS_INDEX.md`: Container Process Relay
 - `responses.go`: Bounded automatic protocol replies keep stdout independent of blocked stdin.
 - `skillread.go`: Skill-read inference, confirmation, and presentation distinguish native machinery from loaded skills.
-- `skillread_test.go`: Tests and benchmarks skill inference, confirmation, and native tool presentation correlation.
+- `skillread_external_test.go`: Tests and benchmarks skill inference, confirmation, and native tool presentation correlation.
 - `ssh.go`: SSH commands and file writes into runtime targets, delegating SSH transport policy to runtime.
 - `ssh_test.go`: Tests SSH argv quoting through a real POSIX shell and the remote command shape.
 - `toolnames.go`: Canonical tool names every harness parser emits for the tools clients know by name.

@@ -24,7 +24,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `history/store.go`: Owns task inventory, semantic trailers, terminal settlement, and usage projections.
 - `history/store_test.go`: Tests for Store: queued prompts, log authority, result trailers, compression, startup scans, and native metadata parity.
 - `history/usage.go`: Usage rollup projections preserve native cost provenance from retained task logs.
-- `history/usage_test.go`: Tests and benchmarks usage rollup projections from retained logs through publication.
+- `history/usage_external_test.go`: Tests and benchmarks usage rollup projections from retained logs through publication.
 - `rollup.go`: Task usage rollup contract and discard implementation.
 - `task.go`: task values: State, OwnerPolicy, CreateRequest, Result
 - `task_test.go`: Tests for task State validation and decoding.

@@ -14,7 +14,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `metadata.go`: Projects fixture metadata without retaining fake-agent answer and transcript fields.
 - `native_subagent_smoke_test.go`: Native-subagent smoke helpers replay retained recordings through md containers and await full delivery.
 - `replay_agent.go`: Replays retained native-subagent recordings inside a real md container for the smoke test.
-- `replay_agent_test.go`: Retained native-subagent recordings the smoke test replays, with the turn count each delivery must reach.
+- `replay_agent_external_test.go`: Retained native-subagent recordings the smoke test replays, with the turn count each delivery must reach.
 - `runtime.go`: smoke and e2e fixtures: fake RuntimeBackend, fixture repos, harness cache seeding, canned processes
 - `runtime_smoke.go`: Real runtime fixtures for the caic smoke test.
 - `runtime_test.go`: Tests for fake agent, runtime, and repository fixtures used by smoke and e2e tests.
