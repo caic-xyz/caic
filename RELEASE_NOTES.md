@@ -52,6 +52,7 @@
 
 ## Fixes
 
+- A tooltip in the task list stays open, on its card, when another task appears or leaves above it. It used to close when the list was scrolled, and to stay behind when it was not.
 - Sending a prompt works with two task windows visible over plain HTTP. Each window held three permanent connections to the server, and a browser allows six for all windows, so the prompt waited until a window closed. A visible task window now holds two, and a hidden one holds none, or one when browser notifications are on.
 - A push that the safety checks refuse names each flagged file and the reason in the task history, instead of only their number. When you leave the task before the refusal, its card shows it, and **Force Push** is there when you come back. The refusal used to show only in the history. **Force Push** retries the push that was refused, also to the base branch, where it used to push the flagged files to the task's branch instead. The API v2 route `syncTask` and the MCP tool `task_push_branch_to_remote` accept `force` for the base branch too. A forced push there skips the safety checks but never overwrites commits: it fails when the base branch has commits that the task lacks.
 - When stopping, purging, or reviving a task fails, the cause shows beside the prompt of the open task, or on the task's card. The failure used to be silent. While one task's request is pending, the same action on another task works; it used to be ignored.

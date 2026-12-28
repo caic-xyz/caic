@@ -33,6 +33,12 @@ interface Props {
 
 let dismissActiveTooltip: (() => void) | undefined;
 
+// moved reports a visible change of position. The browser scrolls in whole
+// device pixels, so keeping an item in place can shift it by a fraction of one.
+function moved(from: DOMRect, to: DOMRect): boolean {
+  return Math.abs(from.top - to.top) >= 1 || Math.abs(from.left - to.left) >= 1;
+}
+
 export default function Tooltip(props: Props) {
   const [openedAt, setOpenedAt] = createSignal<number | null>(null);
   const disabled = () => props.disabled || !props.text;
@@ -45,6 +51,8 @@ export default function Tooltip(props: Props) {
   const popupId = createUniqueId();
   let triggerRef: HTMLElement | undefined;
   let popupRef: HTMLSpanElement | undefined;
+  // placedAt is the trigger's viewport box that the popup was last placed for.
+  let placedAt: DOMRect | null = null;
   let touch = false;
   let hovering = false;
   let focused = false;
@@ -128,11 +136,11 @@ export default function Tooltip(props: Props) {
       event.stopImmediatePropagation();
     };
 
-    // Only a scroll that can move the trigger detaches the popup from it; a
-    // streaming transcript elsewhere on the page must not close it.
-    const onScroll = (event: Event) => {
-      const target = event.target;
-      if (!(target instanceof Node) || !triggerRef || target.contains(triggerRef)) dismiss();
+    // Scrolling the trigger away closes the popup. A scroll event alone does
+    // not mean that: the browser also scrolls a list to keep its visible items
+    // in place when an item above them comes or goes.
+    const onScroll = () => {
+      if (!triggerRef || !placedAt || moved(placedAt, triggerRef.getBoundingClientRect())) dismiss();
     };
 
     document.addEventListener("click", onOutsideClick, true);
@@ -149,18 +157,31 @@ export default function Tooltip(props: Props) {
 
   createEffect(() => {
     if (!text() || !popupRef || !triggerRef) return;
-    const anchor = triggerRef.getBoundingClientRect();
-    const popup = popupRef.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(popupRef).getPropertyValue("--tooltip-gap")) || 0;
+    place(popupRef, triggerRef);
+    // No event reports that content above pushed the trigger, so check each
+    // frame while the popup is open. At most one is.
+    let frame = requestAnimationFrame(function follow() {
+      if (popupRef && triggerRef && placedAt && moved(placedAt, triggerRef.getBoundingClientRect()))
+        place(popupRef, triggerRef);
+      frame = requestAnimationFrame(follow);
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
+
+  function place(popupEl: HTMLElement, triggerEl: HTMLElement) {
+    const anchor = triggerEl.getBoundingClientRect();
+    placedAt = anchor;
+    const popup = popupEl.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(popupEl).getPropertyValue("--tooltip-gap")) || 0;
     const margin = 4;
     const above = anchor.top - gap - popup.height;
     const top = above >= margin ? above : anchor.bottom + gap;
     const clampedTop = Math.max(margin, Math.min(top, window.innerHeight - popup.height - margin));
     const left = anchor.left + (anchor.width - popup.width) / 2;
 
-    popupRef.style.top = `${clampedTop}px`;
-    popupRef.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - popup.width - margin))}px`;
-  });
+    popupEl.style.top = `${clampedTop}px`;
+    popupEl.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - popup.width - margin))}px`;
+  }
 
   onCleanup(dismiss);
 

@@ -1,7 +1,7 @@
-// Tests tooltip hover and Escape dismissal, scroll dismissal scope, and bounded agent-supplied text.
+// Tests tooltip hover, Escape, and scroll dismissal, following a moved trigger, and bounded agent-supplied text.
 
 import { it } from "node:test";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 
 import Tooltip from "./Tooltip";
@@ -37,30 +37,43 @@ it("consumes the Escape that dismisses it and no other", (t) => {
   expect(pageEscapes).toHaveBeenCalledTimes(1);
 });
 
-it("stays open while unrelated content scrolls and closes when its trigger scrolls", () => {
+it("closes when a scroll moves its trigger, not when the trigger stays in place", () => {
   render(() => (
-    <>
-      <div data-testid="list">
-        <Tooltip text="Exact value">
-          <span>value</span>
-        </Tooltip>
-      </div>
-      <div data-testid="transcript" />
-    </>
+    <div data-testid="list">
+      <Tooltip text="Exact value">
+        <span>value</span>
+      </Tooltip>
+    </div>
   ));
   const trigger = screen.getByRole("button", { name: "value" });
+  let top = 100;
+  trigger.getBoundingClientRect = () => new window.DOMRect(0, top, 50, 20);
   fireEvent.focus(trigger);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Exact value");
 
-  // A streaming transcript elsewhere on the page keeps scrolling to its tail.
-  fireEvent.scroll(screen.getByTestId("transcript"));
+  // The browser scrolls the list to keep its visible items in place.
+  fireEvent.scroll(screen.getByTestId("list"));
   expect(screen.getByRole("tooltip")).toBeInTheDocument();
 
+  top = 80;
   fireEvent.scroll(screen.getByTestId("list"));
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+});
+
+it("follows its trigger when content above pushes it", async () => {
+  render(() => (
+    <Tooltip text="Exact value">
+      <span>value</span>
+    </Tooltip>
+  ));
+  const trigger = screen.getByRole("button", { name: "value" });
+  let top = 100;
+  trigger.getBoundingClientRect = () => new window.DOMRect(0, top, 50, 20);
   fireEvent.focus(trigger);
-  fireEvent.scroll(document);
-  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  const popup = screen.getByRole("tooltip");
+  const placed = parseFloat(popup.style.top);
+  top = 150;
+  await waitFor(() => expect(parseFloat(popup.style.top) - placed).toBe(50));
 });
 
 it("bounds an agent-supplied multi-line label", () => {

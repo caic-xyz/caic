@@ -1,4 +1,4 @@
-// Browser coverage for the task-card background tooltip, task-detail chips, reveal fallbacks, and reload while work settles.
+// Browser coverage for the task-card background tooltip and its placement, task-detail chips, reveal fallbacks, and reload while work settles.
 import { ok } from "node:assert/strict";
 import type { Page } from "@playwright/test";
 import type { TaskBackground } from "../../sdk/caic/ts/v2/types.gen";
@@ -71,28 +71,23 @@ for (const width of [390, 1280]) {
                 const tooltip = page.getByRole("tooltip").filter({ hasText: "Review the API handlers" });
                 const tooltipText =
                   /^• Command: Run fix, verify, and test\s+• general-purpose: Review the API handlers \((?:\d+ms|\d+:\d{2}(?::\d{2})?)\)\s+• Watch: fix\/verify\/test results$/;
-                let tooltipBox: { x: number; y: number; width: number; height: number } | null = null;
-                if (mobile) {
-                  await row.tap();
-                  await expect(tooltip).toHaveText(tooltipText);
-                  await expect(page).toHaveURL(/\/$/);
-                  tooltipBox = await tooltip.boundingBox();
-                } else {
-                  // A parallel test's task entering or leaving the list can
-                  // move the row from under the pointer, which closes the
-                  // tooltip; hover the row where it is now until it stays open.
-                  await expect(async () => {
-                    await row.hover();
-                    await expect(tooltip).toHaveText(tooltipText, { timeout: 1_000 });
-                    tooltipBox = await tooltip.boundingBox();
-                    ok(tooltipBox);
-                  }).toPass({ timeout: 15_000 });
-                }
-                ok(tooltipBox);
-                expect(tooltipBox.x).toBeGreaterThanOrEqual(0);
-                expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(width);
-                expect(tooltipBox.y).toBeGreaterThanOrEqual(0);
-                expect(tooltipBox.y + tooltipBox.height).toBeLessThanOrEqual(844);
+                // A parallel test's task entering or leaving the list can move
+                // the row, which closes the tooltip; open it on the row where
+                // it is now until it stays open. The measurement needs its own
+                // limit: it would wait for a closed tooltip and never retry.
+                await expect(async () => {
+                  if (!mobile) await row.hover();
+                  // A tap on the row of an open tooltip would close it.
+                  else if (!(await tooltip.isVisible())) await row.tap();
+                  await expect(tooltip).toHaveText(tooltipText, { timeout: 1_000 });
+                  const tooltipBox = await tooltip.boundingBox({ timeout: 1_000 });
+                  ok(tooltipBox);
+                  expect(tooltipBox.x).toBeGreaterThanOrEqual(0);
+                  expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(width);
+                  expect(tooltipBox.y).toBeGreaterThanOrEqual(0);
+                  expect(tooltipBox.y + tooltipBox.height).toBeLessThanOrEqual(844);
+                }).toPass({ timeout: 15_000 });
+                if (mobile) await expect(page).toHaveURL(/\/$/);
                 if (!mobile && !reload) {
                   await row.click();
                   await expect(tooltip).toBeHidden();
@@ -304,3 +299,34 @@ for (const width of [390, 1280]) {
     });
   });
 }
+
+test.describe("card tooltip", () => {
+  test.use({ hasTouch: true });
+  test("stays on its card when a task appears above in a scrolled list", async ({ page, api, uniquePrompt }) => {
+    await resizeViewport(page, { width: 390, height: 844 });
+    const id = await createTaskAPI(api, uniquePrompt("FAKE_BACKGROUND_WORK"));
+    for (let i = 0; i < 8; i++) await createTaskAPI(api, uniquePrompt("filler"));
+    await page.goto("/");
+    const row = page.locator(`[data-task-id="${id}"]`).getByTestId("task-card-background");
+    const tooltip = page.getByRole("tooltip").filter({ hasText: "Review the API handlers" });
+    // Parallel tests' tasks leaving the list can shorten it enough to move the
+    // row, which closes the tooltip as it should; try again then.
+    await expect(async () => {
+      if (!(await tooltip.isVisible())) await row.tap();
+      await expect(tooltip).toBeVisible({ timeout: 1_000 });
+      const added = await createTaskAPI(api, uniquePrompt("filler"));
+      await expect(page.locator(`[data-task-id="${added}"]`)).toHaveCount(1);
+      // One snapshot, after the frames that deliver the browser's own scroll
+      // and place the popup, measures its distance to the row.
+      const gap = await row.evaluate(async (el) => {
+        for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        const popup = document.querySelector('[role="tooltip"]')?.getBoundingClientRect();
+        const anchor = el.getBoundingClientRect();
+        return popup ? Math.max(anchor.top - popup.bottom, popup.top - anchor.bottom) : null;
+      });
+      ok(gap !== null, "the tooltip closed");
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThan(16);
+    }).toPass({ timeout: 15_000 });
+  });
+});

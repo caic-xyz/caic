@@ -203,7 +203,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ToolCallCard.test.tsx`: Tests ToolMessageGroup diffs, live durations, background/native status, and interruption.
 - `ToolCallCard.tsx`: ToolCallCard and ToolMessageGroup render single and grouped tool calls, inputs, live durations, and plan actions.
 - `Tooltip.module.css`: Shared tooltip placement and surface; the popup is transparent to the pointer.
-- `Tooltip.test.tsx`: Tests tooltip hover and Escape dismissal, scroll dismissal scope, and bounded agent-supplied text.
+- `Tooltip.test.tsx`: Tests tooltip hover, Escape, and scroll dismissal, following a moved trigger, and bounded agent-supplied text.
 - `Tooltip.tsx`: Shared informational popup attached to an existing trigger or a standalone disclosure.
 - `TranscriptGroup.module.css`: Transcript message groups, session boundaries, system notices, rate limits, and result cards.
 - `TranscriptGroup.test.tsx`: Tests GroupContent, SessionBoundaryItem, SystemEventItem, RateLimitBanner, ResultCard, and SkillStrip.
