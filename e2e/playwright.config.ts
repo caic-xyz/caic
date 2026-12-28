@@ -25,10 +25,13 @@
 // Local behavioral tests detect installed Chrome on Linux, macOS, and Windows.
 // CI and screenshot generation always use bundled Chromium for consistent rendering.
 //
+// Each run empties test-results/. The results of the last 10 failed runs, with
+// their traces and server logs, move to e2e-failures/ when the next run starts.
+//
 // The webServer dynamically allocates a port for the fake backend and verifies
 // it before running instrumented tests.
 
-import { mkdirSync, rmSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
@@ -88,6 +91,21 @@ const serverLog = includeVisuals ? `e2e-server-${serverPort}.log` : "e2e-server.
 const serverURL = `http://${serverHost}:${serverPort}`;
 process.env.CAIC_E2E_SEED = seed;
 if (process.env.TEST_WORKER_INDEX === undefined) {
+  // Visual runs keep their own failures; see scripts/visual_screenshots.py.
+  if (process.env.CAIC_E2E_OUTPUT_DIR === undefined) {
+    const root = path.resolve(import.meta.dirname, "..");
+    const results = path.join(root, "test-results");
+    // Playwright retains a trace only for a failed test.
+    const trace = globSync("*/trace.zip", { cwd: results })[0];
+    if (trace !== undefined) {
+      const archive = path.join(root, "e2e-failures");
+      const failedAt = statSync(path.join(results, trace)).mtime.toISOString().replaceAll(":", "-");
+      mkdirSync(archive, { recursive: true });
+      renameSync(results, path.join(archive, failedAt));
+      for (const old of readdirSync(archive).sort().slice(0, -10)) rmSync(path.join(archive, old), { recursive: true });
+      console.log(`Kept the previous failed run in e2e-failures/${failedAt}`);
+    }
+  }
   console.log(`E2E seed: ${seed} (replay with CAIC_E2E_SEED=${seed})`);
   console.log(`E2E browser: ${executablePath ? `Chrome (${executablePath})` : "bundled Chromium"}`);
 }

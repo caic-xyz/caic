@@ -138,6 +138,7 @@ export default defineConfig(
       "frontend/public/**",
       "sdk/**",
       "test-results/**",
+      "e2e-failures/**",
       "visual-screenshots-failures/**",
     ],
   },

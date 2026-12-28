@@ -517,6 +517,26 @@ describe("groupMessages", () => {
     expect(groups[0].toolCalls[1].done).toBe(true); // Bash (implicit from non-last-group pass)
   });
 
+  it("keeps each complete text when the tool call between them joins an earlier group", () => {
+    // No usage separates the calls, so t2 joins t1 and the texts become neighbors.
+    const text = (value: string): EventMessage[] => [
+      textDeltaEvent(value.slice(0, 3)),
+      textDeltaEvent(value.slice(3)),
+      { kind: "text", ts: 0, text: { text: value } },
+    ];
+    const groups = groupMessages([
+      toolUseEvent("t1", "Read"),
+      ...text("before the call"),
+      toolUseEvent("t2", "Bash"),
+      ...text("after the call"),
+    ]);
+    expect(groups.map((group) => group.content?.text ?? group.toolCalls.length)).toEqual([
+      2,
+      "before the call",
+      "after the call",
+    ]);
+  });
+
   it("tool groups separated by text merge into one", () => {
     const groups = groupMessages([
       toolUseEvent("t1", "Read"),

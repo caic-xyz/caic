@@ -620,6 +620,13 @@ class RawGroupStream {
     this.previousWarningPercentages = new Map(priorWarningPercentages);
   }
 
+  // textSettled reports a complete text with visible content. The next text
+  // follows it: replacing it would hide what the agent said. The two become
+  // neighbors when the tool call between them joins an earlier group.
+  private textSettled(index: number): boolean {
+    return this.rawGroups[index]?.content?.complete === true && this.rawMeta[index]?.textNonBlank === true;
+  }
+
   private lastLegacyIndex(): number {
     const idx = this.rawGroups.length - 1;
     if (idx < 0) return -1;
@@ -751,7 +758,7 @@ class RawGroupStream {
         const lastIdx = this.lastLegacyIndex();
         const last = lastIdx >= 0 ? this.rawGroups[lastIdx] : undefined;
         const lastMeta = lastIdx >= 0 ? this.rawMeta[lastIdx] : undefined;
-        if (last && last.kind === "text" && lastMeta?.textSawDelta) {
+        if (last && last.kind === "text" && lastMeta?.textSawDelta && !this.textSettled(lastIdx)) {
           const prevBlank = !lastMeta.textNonBlank;
           const mutable = this.mutableAt(lastIdx, publishedCount, dirty);
           const content = mutable.content;
@@ -825,7 +832,7 @@ class RawGroupStream {
         const delta = ev.textDelta?.text ?? "";
         const lastIdx = this.lastLegacyIndex();
         const last = lastIdx >= 0 ? this.rawGroups[lastIdx] : undefined;
-        if (last && last.kind === "text") {
+        if (last && last.kind === "text" && !this.textSettled(lastIdx)) {
           const meta = this.metaAt(lastIdx);
           const prevBlank = !meta.textNonBlank;
           const mutable = this.mutableAt(lastIdx, publishedCount, dirty);
@@ -987,6 +994,7 @@ class RawGroupStream {
           askGroup.answerOpensTurn = crossedResult;
           askGroup.events.push(ev);
         } else {
+          this.usageSinceLastTool = true;
           this.appendRaw({ kind: "userInput", events: [ev], toolCalls: [] }, undefined);
         }
         return PUSH_STRUCTURAL;
@@ -1288,6 +1296,10 @@ class RawGroupStream {
         return PUSH_NOOP;
       case "init":
       case "result":
+        // The turn's last message ended, so its tool calls take no later one.
+        if (!isChildEvent(ev)) this.usageSinceLastTool = true;
+        this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);
+        return PUSH_STRUCTURAL;
       case "error":
       default:
         this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);

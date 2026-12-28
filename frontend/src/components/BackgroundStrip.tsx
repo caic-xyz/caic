@@ -2,6 +2,7 @@
 
 import { createMemo, For, Show, type JSX } from "solid-js";
 
+import { runKey } from "../agentRuns";
 import { backgroundItemTitle, genericKindNames, type BackgroundItem } from "../backgroundActivity";
 import { createLiveDuration } from "../liveDuration";
 import { formatTimingDuration } from "../timing";
@@ -12,6 +13,8 @@ import Tooltip from "./Tooltip";
 interface ChipActions {
   // agentHref is the URL of an agent item's view.
   agentHref: (item: BackgroundItem) => string;
+  // openKey is the key of the run whose view is open beside the conversation.
+  openKey: string | null;
   // onReveal shows the transcript element that started a command or a watch,
   // which have no view of their own.
   onReveal: (item: BackgroundItem) => void;
@@ -30,7 +33,9 @@ export default function BackgroundStrip(props: { items: BackgroundItem[] } & Chi
             <For each={keys()}>
               {(key) => (
                 <Show when={byID().get(key)}>
-                  {(item) => <Chip item={item()} agentHref={props.agentHref} onReveal={props.onReveal} />}
+                  {(item) => (
+                    <Chip item={item()} agentHref={props.agentHref} openKey={props.openKey} onReveal={props.onReveal} />
+                  )}
                 </Show>
               )}
             </For>
@@ -100,6 +105,9 @@ function Chip(props: { item: BackgroundItem } & ChipActions) {
                 link
                 class={styles.chip}
                 href={props.agentHref(props.item)}
+                aria-current={
+                  props.openKey === runKey(props.item.id, props.item.runID ?? undefined) ? "page" : undefined
+                }
                 data-testid="background-chip"
                 data-kind={props.item.kind}
                 onFocus={onFocus}

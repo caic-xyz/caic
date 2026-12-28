@@ -24,7 +24,7 @@ describe("BackgroundStrip", () => {
   it("names each chip, reveals its item on activation, and disappears when idle", async () => {
     const [items, setItems] = createSignal<BackgroundItem[]>([watch]);
     const onReveal = vi.fn();
-    render(() => <BackgroundStrip items={items()} agentHref={() => ""} onReveal={onReveal} />);
+    render(() => <BackgroundStrip items={items()} agentHref={() => ""} openKey={null} onReveal={onReveal} />);
     const chip = screen.getByRole("button", { name: "Watch results" });
     chip.focus();
     expect(chip).toHaveAccessibleDescription("Watch: results");
@@ -43,6 +43,7 @@ describe("BackgroundStrip", () => {
           { ...agent, id: "b", kindName: "worker", label: "worker" },
         ]}
         agentHref={(item) => `/agents/${item.id}`}
+        openKey="b"
         onReveal={vi.fn()}
       />
     ));
@@ -53,5 +54,7 @@ describe("BackgroundStrip", () => {
     const worker = screen.getByRole("link", { name: "worker" });
     worker.focus();
     expect(worker).toHaveAccessibleDescription("worker");
+    expect(worker).toHaveAttribute("aria-current", "page");
+    expect(named).not.toHaveAttribute("aria-current");
   });
 });

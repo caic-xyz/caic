@@ -15,6 +15,7 @@
 /codecov.exe.SHA256SUM.sig
 /custom-gcl
 /dist/
+/e2e-failures/
 /e2e/screenshots/.frontend-publish-*/
 /e2e/screenshots/.frontend.previous/
 /e2e/screenshots/.frontend.publish.lock

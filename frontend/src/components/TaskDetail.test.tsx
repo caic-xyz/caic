@@ -2686,8 +2686,8 @@ it("links a SendMessage call to the view of the agent it messages", async () => 
         toolUse: {
           toolUseID: "send-tool",
           name: "SendMessage",
-          detail: "a1",
-          input: { to: "a1" },
+          detail: "Check the tests too",
+          input: { to: "a1", message: "Check the tests too" },
           inputView: { kind: "backgroundTarget", backgroundID: "claude:task:a1" },
         },
       },
@@ -2697,6 +2697,9 @@ it("links a SendMessage call to the view of the agent it messages", async () => 
     return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "send-message-link" });
+  await waitFor(() =>
+    expect(toolRow("send-tool").querySelector("summary")).toHaveTextContent("Agent: Review · Check the tests too"),
+  );
   const agent = await openAgent(await within(toolRow("send-tool")).findByRole("link", { name: "Agent: Review" }));
   expect(await within(agent).findByText("Reviewing.")).toBeInTheDocument();
   expect((toolRow("send-tool") as HTMLDetailsElement).open).toBe(false);

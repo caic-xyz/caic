@@ -176,6 +176,7 @@ for (const width of [390, 1280]) {
         await expect(page).toHaveURL(/\/agents\//);
         await expect(page.getByTestId("agent-detail")).toBeVisible();
         await expect(agent).toHaveAttribute("aria-current", "page");
+        await expect(chips.nth(1)).toHaveAttribute("aria-current", "page");
         await page.screenshot({ path: testInfo.outputPath(`background-chip-agent-${width}.png`) });
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("agent-detail")).toHaveCount(0);
@@ -259,6 +260,7 @@ for (const width of [390, 1280]) {
     await test.step("a call that messages an agent opens the agent's view", async () => {
       const message = toolCall(page, "toolu_edge_message");
       await page.getByText("tools: Monitor, Agent, SendMessage").click();
+      await expect(message.locator("summary")).toContainText("Agent: Profile the build · Report the profile.");
       await message.getByRole("link", { name: "Agent: Profile the build" }).click();
       await expect(page).toHaveURL(/\/agents\//);
       await expect(page.getByTestId("agent-detail")).toBeVisible();

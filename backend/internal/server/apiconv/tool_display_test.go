@@ -40,6 +40,7 @@ func TestToolUseDisplay(t *testing.T) {
 		{agent.ToolSendMessage, `{"to":"ac14be70d49533dd9","summary":"Fix findings","message":"…"}`, agent.ToolInputView{}, "Fix findings"},
 		{agent.ToolSendMessage, `{"to":"9e7da504-22b2-4853-b77a-c2d3261fbdb4","message":"Fix it\nDetails"}`, agent.ToolInputView{}, "Fix it …"},
 		{agent.ToolSendMessage, `{"to":"reviewer","message":"Check this"}`, agent.ToolInputView{}, "→ reviewer · Check this"},
+		{agent.ToolSendMessage, `{"to":"reviewer","message":"Check that"}`, agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: "claude:task:reviewer"}, "Check that"},
 		// A tool without a canonical name, such as an MCP tool.
 		{"mcp__caic__task_get_detail", `{"task":"5B97HQBQC000"}`, agent.ToolInputView{}, "5B97HQBQC000"},
 		{"spawn_agent", `{"prompt":"Implement phase 1\nDetails"}`, agent.ToolInputView{}, "Implement phase 1 …"},

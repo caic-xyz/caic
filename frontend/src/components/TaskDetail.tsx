@@ -69,7 +69,7 @@ import { RootConversationProjection } from "../rootConversation";
 import { inputImageViewURL } from "../runtimePath";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
 import { idleTaskStates, liveTaskStates } from "../taskStates";
-import { agentToolPath, taskAgentPath } from "../taskPath";
+import { agentToolPath } from "../taskPath";
 import { useAgentHref, useAgentRunHref, useOpenAgentRun } from "../openAgent";
 import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { isTaskViewEscape, useTaskView } from "../taskView";
@@ -847,12 +847,10 @@ export default function TaskDetail(props: Props) {
   const reveal = (target: TranscriptTarget, focus: boolean) => {
     revealAbort?.abort();
     const taskPath = view.route()?.path;
-    if (target.ownerAgentID !== null && target.toolKey !== null && taskPath) {
+    if (target.ownerAgentID !== null && target.toolKey !== null) {
       const owner = metadata()?.activities?.find((activity) => activity.id === target.ownerAgentID);
       const run = owner && runAt(owner, target.at);
-      const path = taskAgentPath(taskPath, target.ownerAgentID, run?.activity.runID || null);
-      const href = agentToolPath(path, target.toolKey);
-      navigate(view.mode() === "fullscreen" ? `${href}&fullscreen=1` : href);
+      navigate(agentToolPath(agentHref(target.ownerAgentID, run?.activity.runID || null), target.toolKey));
       return;
     }
     const covered = !conversationVisible();
@@ -1373,6 +1371,7 @@ export default function TaskDetail(props: Props) {
               <BackgroundStrip
                 items={backgroundItems()}
                 agentHref={(item) => agentHref(item.id, item.runID)}
+                openKey={openRun()?.key ?? null}
                 onReveal={revealBackground}
               />
               <PromptInput

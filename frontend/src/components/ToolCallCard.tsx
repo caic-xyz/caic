@@ -17,6 +17,7 @@ import {
 import { A } from "@solidjs/router";
 import {
   EventToolInputBackgroundTarget,
+  EventToolNameSendMessage,
   type EventMessage,
   type EventSubagentSpawn,
   type EventToolInputView,
@@ -403,12 +404,15 @@ function ToolCallCard(props: {
     if (view?.kind !== EventToolInputBackgroundTarget || !view.backgroundID) return null;
     return backgroundItem(timeline.manifest()?.metadata, view.backgroundID);
   });
+  // What a message says follows its recipient's link. The label of any other
+  // call that acts on an item only repeats the item.
+  const message = () => (props.call.use.name === EventToolNameSendMessage ? detail() : "");
   // A label that replaces the command, such as its description, keeps the
   // command reachable on hover.
   const detailTitle = () => {
     if (pathTool()) return boundTooltipText(detail());
     const item = target();
-    if (item) return boundTooltipText(item.label);
+    if (item) return boundTooltipText([item.label, message()].filter(Boolean).join("\n"));
     const command = effectiveInput().command;
     return typeof command === "string" && command.trim() !== detail() ? boundTooltipText(command) : undefined;
   };
@@ -480,9 +484,12 @@ function ToolCallCard(props: {
                     fallback={
                       <Show when={target()} fallback={detail()}>
                         {(item) => (
-                          <Show when={item().kind === "agent"} fallback={<RevealLink item={item()} />}>
-                            <AgentLink item={item()} />
-                          </Show>
+                          <>
+                            <Show when={item().kind === "agent"} fallback={<RevealLink item={item()} />}>
+                              <AgentLink item={item()} />
+                            </Show>
+                            <Show when={message()}> · {message()}</Show>
+                          </>
                         )}
                       </Show>
                     }

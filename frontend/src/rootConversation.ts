@@ -58,8 +58,6 @@ export class RootConversationProjection {
   private completedTurns: Turn[] = [];
   private completedToolKeys = new Set<string>();
   private completedMsgKeys = new Set<string>();
-  private completedHasLegacyTool = false;
-  private completedUsageSinceLastTool = false;
   private completedHasOpenScopedTool = false;
   private completedTrailingAsk = false;
   private pending: EventMessage[] = [];
@@ -109,7 +107,7 @@ export class RootConversationProjection {
             addedTurns ??= [];
             for (const turn of nextTurns) addedTurns.push(turn);
           }
-          this.recordCompletedTurn(turnEvents, rawGroups, turnGroups);
+          this.recordCompletedTurn(rawGroups, turnGroups);
         } else {
           needsRebuild = true;
         }
@@ -146,7 +144,6 @@ export class RootConversationProjection {
   private crossesPreviousTurn(turnEvents: readonly EventMessage[]): boolean {
     const checkTools = this.completedToolKeys.size > 0;
     const checkMsgs = this.completedMsgKeys.size > 0;
-    let sawUsage = this.completedUsageSinceLastTool;
     let prevThread = "";
     let prevTurn = "";
     let prevItem = "";
@@ -155,14 +152,6 @@ export class RootConversationProjection {
       const kind = ev.kind;
       if (this.completedTrailingAsk && kind === "userInput") return true;
       if (this.completedHasOpenScopedTool && kind === "result" && ev.source !== undefined) return true;
-      if (kind === "usage") {
-        sawUsage = true;
-        continue;
-      }
-      if (kind === "toolUse" && !ev.source && ev.toolUse) {
-        if (!sawUsage && this.completedHasLegacyTool) return true;
-        sawUsage = false;
-      }
       if (checkTools) {
         const toolID = toolEventID(ev);
         if (toolID !== null && this.completedToolKeys.has(toolIdentity(ev.source, toolID))) return true;
@@ -207,19 +196,8 @@ export class RootConversationProjection {
     }
     return false;
   }
-  private recordCompletedTurn(
-    turnEvents: readonly EventMessage[],
-    rawGroups: readonly MessageGroup[],
-    turnGroups: readonly MessageGroup[],
-  ): void {
+  private recordCompletedTurn(rawGroups: readonly MessageGroup[], turnGroups: readonly MessageGroup[]): void {
     recordGroupKeys(rawGroups, this.completedToolKeys, this.completedMsgKeys);
-    for (const ev of turnEvents) {
-      if (ev.kind === "usage") this.completedUsageSinceLastTool = true;
-      else if (ev.kind === "toolUse" && !ev.source && ev.toolUse) {
-        this.completedHasLegacyTool = true;
-        this.completedUsageSinceLastTool = false;
-      }
-    }
     if (hasOpenScopedTool(turnGroups)) this.completedHasOpenScopedTool = true;
     this.completedTrailingAsk = hasTrailingUnansweredAsk(turnGroups);
   }
@@ -230,15 +208,6 @@ export class RootConversationProjection {
     this.completedToolKeys.clear();
     this.completedMsgKeys.clear();
     recordGroupKeys(rawGroups, this.completedToolKeys, this.completedMsgKeys);
-    this.completedHasLegacyTool = false;
-    this.completedUsageSinceLastTool = false;
-    for (const ev of this.completed) {
-      if (ev.kind === "usage") this.completedUsageSinceLastTool = true;
-      else if (ev.kind === "toolUse" && !ev.source && ev.toolUse) {
-        this.completedHasLegacyTool = true;
-        this.completedUsageSinceLastTool = false;
-      }
-    }
     this.completedHasOpenScopedTool = hasOpenScopedTool(groups);
     this.completedTrailingAsk = hasTrailingUnansweredAsk(groups);
   }
@@ -249,8 +218,6 @@ export class RootConversationProjection {
     this.completedTurns = [];
     this.completedToolKeys.clear();
     this.completedMsgKeys.clear();
-    this.completedHasLegacyTool = false;
-    this.completedUsageSinceLastTool = false;
     this.completedHasOpenScopedTool = false;
     this.completedTrailingAsk = false;
     this.pending = [];

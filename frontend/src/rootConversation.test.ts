@@ -199,7 +199,7 @@ describe("one current root context", () => {
     assert.equal(second.turns.length, 2);
     assert.equal(second.turns[0], first.turns[0]);
 
-    // Cross-turn ask answer, rate-limit deduplication, and legacy tool coalescing without usage must match one-shot.
+    // Cross-turn ask answer, rate-limit deduplication, and source-free tools without usage must match one-shot.
     const crossTurn: EventMessage[] = [
       {
         kind: "rateLimit",
@@ -234,6 +234,11 @@ describe("one current root context", () => {
     }
     assert.deepEqual(actual, expected);
     assert.equal(actual.turns[1]?.openingAnswer, "Yes");
+    // Each call stays in the turn that made it.
+    assert.deepEqual(
+      actual.turns.map((turn) => turn.groups.flatMap((group) => group.toolCalls.map((call) => call.use.toolUseID))),
+      [[], ["legacy-1"], ["legacy-2"]],
+    );
   });
 
   it("preserves exact parity across chunked non-Codex delta runs with usage and metadata", () => {

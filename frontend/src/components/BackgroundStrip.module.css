@@ -46,6 +46,13 @@
   background: var(--color-bg-input-hover);
 }
 
+/* The agent whose view is open, marked as its row in the conversation is. */
+.chip[aria-current="page"] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-primary),
+    inset 3px 0 0 var(--color-primary);
+}
+
 .kind {
   font-weight: 600;
 }

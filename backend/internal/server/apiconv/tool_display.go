@@ -74,7 +74,8 @@ func toolDetail(name string, in map[string]jsontext.Value, view *agent.ToolInput
 	case agent.ToolSendMessage:
 		to := field(in, "to")
 		what := cmp.Or(field(in, "summary"), firstLine(field(in, "message")))
-		if to != "" && !opaqueID.MatchString(to) {
+		// A client names a known recipient from the input view.
+		if to != "" && view.Kind != agent.ToolInputBackgroundTarget && !opaqueID.MatchString(to) {
 			return "→ " + to + " · " + what
 		}
 		return what

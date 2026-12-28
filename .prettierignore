@@ -17,6 +17,7 @@ AGENTS.md
 AGENTS_INDEX.md
 # Playwright and screenshot failure artifacts written by the e2e targets.
 test-results
+e2e-failures
 visual-screenshots-failures
 # uv-managed Python development environment.
 /.venv/
