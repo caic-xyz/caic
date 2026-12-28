@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/caic-xyz/caic/backend/internal/forge"
 )
 
 const (
@@ -71,7 +73,7 @@ func (t *ConditionalTransport) RoundTrip(req *http.Request) (*http.Response, err
 		return nil, err
 	}
 	if len(body) > maxConditionalBody {
-		resp.Body = &prefixedBody{Reader: io.MultiReader(bytes.NewReader(body), resp.Body), Closer: resp.Body}
+		resp.Body = &forge.PrefixedBody{Reader: io.MultiReader(bytes.NewReader(body), resp.Body), Closer: resp.Body}
 		return resp, nil
 	}
 	_ = resp.Body.Close()
@@ -117,10 +119,4 @@ type conditionalEntry struct {
 	body   []byte
 
 	usedAt time.Time // Guarded by ConditionalTransport.mu.
-}
-
-// prefixedBody restores the part of a body that was already read.
-type prefixedBody struct {
-	io.Reader
-	io.Closer
 }

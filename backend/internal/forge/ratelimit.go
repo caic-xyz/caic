@@ -3,6 +3,8 @@
 package forge
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"strconv"
 	"sync"
@@ -22,10 +24,17 @@ func (e *RateLimitError) Error() string {
 	return "rate limited until " + e.ResetAt.UTC().Format(time.RFC3339)
 }
 
+// unstatedWait is how long GitHub asks clients to wait after a rate limit that
+// states no wait:
+// https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+const unstatedWait = time.Minute
+
 // RateLimitReset returns when requests may resume after resp, or false when
-// resp does not state that the credential is rate limited. GitHub also answers
-// a permission error with 403, but then without a Retry-After header or an
-// exhausted window.
+// resp does not state that the credential is rate limited.
+//
+// GitHub answers both a permission error and a secondary rate limit with 403.
+// When no header states a wait, only the message tells them apart, so call
+// RateLimitReset before reading resp.Body. The body stays readable in full.
 func RateLimitReset(resp *http.Response) (time.Time, bool) {
 	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 		return time.Time{}, false
@@ -33,19 +42,35 @@ func RateLimitReset(resp *http.Response) (time.Time, bool) {
 	if d, ok := roundtrippers.ParseRetryAfter(resp.Header); ok {
 		return time.Now().Add(d), true
 	}
-	// GitHub meters some resources, such as search, in windows of their own;
-	// exhausting one does not affect the others.
-	if r := resp.Header.Get("X-Ratelimit-Resource"); r != "" && r != "core" {
-		return time.Time{}, false
+	if resp.Header.Get("X-Ratelimit-Remaining") == "0" {
+		// GitHub meters some resources, such as search, in windows of their own;
+		// exhausting one does not affect the others.
+		if r := resp.Header.Get("X-Ratelimit-Resource"); r != "" && r != "core" {
+			return time.Time{}, false
+		}
+		if reset, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64); err == nil {
+			return time.Unix(reset, 0), true
+		}
 	}
-	if resp.Header.Get("X-Ratelimit-Remaining") != "0" {
-		return time.Time{}, false
+	if resp.StatusCode == http.StatusTooManyRequests || statesSecondaryLimit(resp) {
+		return time.Now().Add(unstatedWait), true
 	}
-	reset, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return time.Unix(reset, 0), true
+	return time.Time{}, false
+}
+
+// statesSecondaryLimit reports whether the message in resp states a GitHub
+// secondary rate limit. It restores the part of the body that it reads.
+func statesSecondaryLimit(resp *http.Response) bool {
+	// The error is left for the caller, whose next read of the body returns it.
+	prefix, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	resp.Body = &PrefixedBody{Reader: io.MultiReader(bytes.NewReader(prefix), resp.Body), Closer: resp.Body}
+	return bytes.Contains(bytes.ToLower(prefix), []byte("secondary rate limit"))
+}
+
+// PrefixedBody restores the part of a response body that was already read.
+type PrefixedBody struct {
+	io.Reader
+	io.Closer
 }
 
 // RateLimitTransport fails requests with a [RateLimitError], without sending

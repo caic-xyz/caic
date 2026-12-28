@@ -12,6 +12,7 @@
 
 ## Fixes
 
+- When GitHub refuses requests for a secondary rate limit without stating a wait, caic sends no request with that credential for one minute, as GitHub asks. It used to take the refusal for a missing permission and keep sending requests, for which GitHub can ban an integration.
 - Only administrators see **Check for updates** and **Update now** in **Settings** → **Server**; everyone still sees the version. The server refuses `POST /api/caic/v2/server/update` from other accounts with `FORBIDDEN`; before, any signed-in account could update it.
 - **Settings** → **Server** says that the server needs a GitHub token to check for updates. Before, **Check for updates** did nothing without one.
 - A task whose stop fails shows the cause, stays listed with the active tasks, and offers **Stop** again. Before, it stayed in `stopping` under the stopped tasks without a message.

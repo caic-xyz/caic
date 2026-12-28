@@ -4,8 +4,10 @@ package forge
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,13 +23,16 @@ func TestRateLimitTransport(t *testing.T) {
 		name   string
 		status int
 		header map[string]string
+		body   string
 		gated  bool
 	}{
-		{"retry after", http.StatusTooManyRequests, map[string]string{"Retry-After": "60"}, true},
-		{"exhausted window", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60"}, true},
-		{"exhausted search window", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60", "X-Ratelimit-Resource": "search"}, false},
-		{"permission error", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "10", "X-Ratelimit-Reset": "60"}, false},
-		{"last request of the window", http.StatusOK, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60"}, false},
+		{"retry after", http.StatusTooManyRequests, map[string]string{"Retry-After": "60"}, "", true},
+		{"exhausted window", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60"}, "", true},
+		{"exhausted search window", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60", "X-Ratelimit-Resource": "search"}, "", false},
+		{"secondary limit without a wait", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "10", "X-Ratelimit-Reset": "60"}, `{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}`, true},
+		{"too many requests without a wait", http.StatusTooManyRequests, nil, "", true},
+		{"permission error", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "10", "X-Ratelimit-Reset": "60"}, `{"message":"` + strings.Repeat("Resource not accessible. ", 400) + `"}`, false},
+		{"last request of the window", http.StatusOK, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "60"}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -42,7 +47,7 @@ func TestRateLimitTransport(t *testing.T) {
 				sent := 0
 				tr := &RateLimitTransport{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
 					sent++
-					return &http.Response{StatusCode: tc.status, Header: header, Body: http.NoBody}, nil
+					return &http.Response{StatusCode: tc.status, Header: header, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
 				})}
 				do := func(token string, wantSent int, wantGated bool) {
 					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.github.com/", http.NoBody)
@@ -52,7 +57,11 @@ func TestRateLimitTransport(t *testing.T) {
 					req.Header.Set("Authorization", token)
 					resp, err := tr.RoundTrip(req)
 					if err == nil {
+						body, err := io.ReadAll(resp.Body)
 						_ = resp.Body.Close()
+						if err != nil || string(body) != tc.body {
+							t.Fatalf("body = %q, %v, want it unchanged", body, err)
+						}
 					}
 					if _, gated := errors.AsType[*RateLimitError](err); gated != wantGated || sent != wantSent {
 						t.Fatalf("err = %v after %d requests, want gated %t after %d", err, sent, wantGated, wantSent)
