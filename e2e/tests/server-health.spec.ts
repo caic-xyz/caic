@@ -61,7 +61,7 @@ for (const width of [320, 390, 1280]) {
       await expect(link).toHaveAccessibleName("CPU high, memory high — open System");
       const cpu = page.getByTestId("cpu-alarm");
       const memory = page.getByTestId("memory-alarm");
-      const avatar = page.getByRole("button", { name: "Menu" });
+      const avatar = page.getByRole("button", { name: "Menu", exact: true });
       const before = await avatar.boundingBox();
       const cpuBox = await cpu.boundingBox();
       const memBox = await memory.boundingBox();

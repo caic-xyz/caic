@@ -48,7 +48,7 @@ for (const width of [390, 1280]) {
       );
 
       await page.goto("/");
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
       const menu = page.getByTestId("account-menu");
       await expect(menu.getByRole("menuitem")).toHaveText(["Settings", "Monitoring", "Keyboard shortcuts"]);
       await menu.getByRole("menuitem", { name: "Monitoring" }).click();

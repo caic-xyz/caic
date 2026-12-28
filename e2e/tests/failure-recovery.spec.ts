@@ -444,7 +444,7 @@ test("a page whose code left the server loads the new build", async ({ page }) =
     return route.continue();
   });
   await serveNewBuild(page, "**/server-info/config");
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await Promise.all([
     page.waitForEvent("load", { timeout: 30_000 }),
     page.getByRole("menuitem", { name: "Settings" }).click(),

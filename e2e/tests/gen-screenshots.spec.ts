@@ -286,7 +286,7 @@ test("generate navbar message screenshots", async ({ page }) => {
   });
   await page.getByTestId("prompt-input").fill("Add a health check endpoint");
   await page.getByTestId("submit-task").click();
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByTestId("account-menu").getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings/);
   releaseCreate();

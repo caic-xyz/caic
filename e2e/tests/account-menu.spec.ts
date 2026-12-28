@@ -4,7 +4,7 @@ import { expect, resizeViewport, test } from "../helpers";
 
 test("account-menu highlights stay within the dropdown", async ({ page }) => {
   await page.goto("/");
-  const trigger = page.getByRole("button", { name: "Menu" });
+  const trigger = page.getByRole("button", { name: "Menu", exact: true });
   await trigger.focus();
   await trigger.press("ArrowDown");
 
@@ -41,7 +41,7 @@ test("top header keeps its controls within a narrow viewport", async ({ page }) 
   const header = page.locator("header");
   const controls = [
     page.getByRole("button", { name: "caic", exact: true }),
-    page.getByRole("button", { name: "Menu" }),
+    page.getByRole("button", { name: "Menu", exact: true }),
   ];
   await Promise.all(controls.map((control) => expect(control).toBeVisible()));
 
@@ -64,7 +64,7 @@ test("quota pills use the space beside the connection word", async ({ page }) =>
     await page.goto("/");
 
     const title = page.getByRole("button", { name: "caic", exact: true });
-    const avatar = page.getByRole("button", { name: "Menu" });
+    const avatar = page.getByRole("button", { name: "Menu", exact: true });
     const firstPill = page.getByTestId("provider-usage").first();
     await expect(firstPill).toBeVisible();
     await expect(title).toHaveAttribute("data-status", "connected");
@@ -103,7 +103,7 @@ test("desktop quota pills sit beside the header actions while the avatar stays a
 
   const header = page.locator("header");
   const lastPill = page.getByTestId("provider-usage").last();
-  const avatar = page.getByRole("button", { name: "Menu" });
+  const avatar = page.getByRole("button", { name: "Menu", exact: true });
   await expect(lastPill).toBeVisible();
 
   await expect
@@ -166,7 +166,7 @@ test("a dense desktop quota row keeps its last pill beside the header actions", 
   await resizeViewport(page, { width: 900, height: 720 });
   const [headerBox, wrappedAvatarBox] = await Promise.all([
     page.locator("header").boundingBox(),
-    page.getByRole("button", { name: "Menu" }).boundingBox(),
+    page.getByRole("button", { name: "Menu", exact: true }).boundingBox(),
   ]);
   expect(headerBox).not.toBeNull();
   expect(wrappedAvatarBox).not.toBeNull();
@@ -198,7 +198,7 @@ test("mobile quota lines use the space below the avatar", async ({ page }) => {
   });
 
   const boxes = await pills.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
-  const avatarBox = await page.getByRole("button", { name: "Menu" }).boundingBox();
+  const avatarBox = await page.getByRole("button", { name: "Menu", exact: true }).boundingBox();
   const headerBox = await page.locator("header").boundingBox();
   expect(avatarBox).not.toBeNull();
   expect(headerBox).not.toBeNull();
@@ -226,7 +226,7 @@ test("mobile quota pills keep their compact height", async ({ page }) => {
   await expect
     .poll(async () => {
       const pillBox = await firstPill.boundingBox();
-      const avatarBox = await page.getByRole("button", { name: "Menu" }).boundingBox();
+      const avatarBox = await page.getByRole("button", { name: "Menu", exact: true }).boundingBox();
       return pillBox !== null && avatarBox !== null && pillBox.height <= avatarBox.height;
     })
     .toBe(true);

@@ -147,7 +147,7 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         await expect.poll(() => page.evaluate(() => window.devicePixelRatio)).toBe(zoom);
         await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(Math.round(960 / zoom));
 
-        const avatar = page.getByRole("button", { name: "Menu" });
+        const avatar = page.getByRole("button", { name: "Menu", exact: true });
         await expect(avatar).toBeInViewport({ ratio: 1 });
         await assertRepoFits();
         const elements = [
