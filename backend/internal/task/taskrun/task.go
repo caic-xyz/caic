@@ -21,6 +21,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/caic-xyz/md"
+
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -229,6 +231,19 @@ func (t *Task) Primary() *repo.Mount {
 	}
 	p := t.Repos[0]
 	return &p
+}
+
+// WorkingDirectory returns the directory the harness starts in, inside a runtime
+// instance, which relative file paths in the conversation resolve against:
+// the primary repo's [repo.Mount.ContainerPath], or /home/user for a no-repo
+// task. Task creation and adoption set that path on every mount of a task that
+// has an instance; an empty one yields "", which [agent.PrepareRelay] rejects.
+func (t *Task) WorkingDirectory() string {
+	p := t.Primary()
+	if p == nil {
+		return "/home/user"
+	}
+	return md.ResolveContainerPath(p.ContainerPath)
 }
 
 // PrimaryBaseBranch returns the primary repo's base-branch override, or "".

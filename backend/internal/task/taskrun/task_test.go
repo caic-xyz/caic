@@ -409,6 +409,33 @@ func TestTask(t *testing.T) {
 			t.Fatalf("cleared plan = %q", got)
 		}
 	})
+	t.Run("WorkingDirectory", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name  string
+			repos []repo.Mount
+			want  string
+		}{
+			{name: "home-relative", repos: []repo.Mount{{ContainerPath: "~/src/caic-xyz/md"}}, want: "/home/user/src/caic-xyz/md"},
+			{name: "absolute", repos: []repo.Mount{{ContainerPath: "/home/user/src/md"}}, want: "/home/user/src/md"},
+			{name: "primary of several", repos: []repo.Mount{{ContainerPath: "~/src/caic"}, {ContainerPath: "~/src/md"}}, want: "/home/user/src/caic"},
+			{name: "no repo", want: "/home/user"},
+			// agent.PrepareRelay rejects an empty directory; a guess from the
+			// checkout would run the agent in the wrong one.
+			{name: "missing container path", repos: []repo.Mount{{Name: "org/repo"}}, want: ""},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+				tk.Repos = tc.repos
+				if got := tk.WorkingDirectory(); got != tc.want {
+					t.Errorf("WorkingDirectory() = %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+
 	t.Run("TitleRefreshDue", func(t *testing.T) {
 		t.Parallel()
 		want := []int{1, 2, 5, 10, 20, 50, 100, 150}

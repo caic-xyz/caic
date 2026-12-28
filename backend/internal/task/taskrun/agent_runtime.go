@@ -20,8 +20,6 @@ import (
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
-	"github.com/caic-xyz/md"
-
 	"github.com/gomodedev/gomode/mcp"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -266,7 +264,7 @@ func (r *AgentRuntime) Start(ctx context.Context, t *Task, resolvedGitHubToken s
 	opts := &agent.Options{
 		Logger:                r.Log,
 		Target:                target,
-		Dir:                   r.WorkingDirectory(t),
+		Dir:                   t.WorkingDirectory(),
 		Model:                 t.RequestedModel,
 		Effort:                t.RequestedEffort,
 		AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit,
@@ -851,18 +849,6 @@ func (r *AgentRuntime) FinishSession(ctx context.Context, t *Task, h *SessionHan
 	return true, errors.Join(joinErr, appendErr, closeErr)
 }
 
-// WorkingDirectory returns the working directory path inside a runtime instance:
-// the primary repo's [repo.Mount.ContainerPath], or /home/user for a no-repo
-// task. Task creation and adoption set that path on every mount of a task that
-// has an instance; an empty one yields "", which [agent.PrepareRelay] rejects.
-func (r *AgentRuntime) WorkingDirectory(t *Task) string {
-	p := t.Primary()
-	if p == nil {
-		return "/home/user"
-	}
-	return md.ResolveContainerPath(p.ContainerPath)
-}
-
 // checkUnmodifiedBranches probes a reachable instance after graceful agent
 // shutdown. It also records a previously unobserved diff while it is readable.
 func (r *AgentRuntime) checkUnmodifiedBranches(ctx context.Context, t *Task, log *slog.Logger) ([]repo.UnmodifiedBranch, error) {
@@ -927,7 +913,7 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	}
 	t.SetVNCPort(r.Runtimes.VNCPort(ctx, id))
 	t.Transition(task.StateStarting)
-	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.WorkingDirectory(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records, ProbeStartup: true}
+	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: t.WorkingDirectory(), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records, ProbeStartup: true}
 	if err := r.configureTaskMCP(t, opts); err != nil {
 		return nil, r.finishReviveFailure(ctx, t, err, run)
 	}
@@ -1205,7 +1191,7 @@ func (r *AgentRuntime) startSessionWithRun(t *Task, prompt agent.Prompt, run *Ru
 	if err := r.recordCommitBaseline(ctx, run.records, t.RuntimeInstanceID()); err != nil {
 		return nil, err
 	}
-	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.WorkingDirectory(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, InitialPrompt: prompt, Records: run.records}
+	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: t.WorkingDirectory(), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, InitialPrompt: prompt, Records: run.records}
 	if err := r.configureTaskMCP(t, opts); err != nil {
 		return nil, err
 	}

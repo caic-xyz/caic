@@ -2244,7 +2244,7 @@ func (m *Manager) refreshRuntimeQuota(ctx context.Context, e *Entry) {
 	if id == "" || target.SSHHost == "" {
 		return
 	}
-	q, err := reader.ReadRuntimeQuota(ctx, target, e.Lifecycle.agentRuntime.WorkingDirectory(t))
+	q, err := reader.ReadRuntimeQuota(ctx, target, t.WorkingDirectory())
 	if err != nil {
 		// A dedicated runtime may use an API key, an older harness, or a
 		// provider that cannot report account quota. Its scheduled reset remains.

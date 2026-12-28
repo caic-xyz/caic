@@ -1551,7 +1551,7 @@ func (s *taskService) taskDir(ctx context.Context, entry *taskmgr.Entry, name st
 	return resolved, entries, truncated, nil
 }
 
-// taskFilePath resolves relative links against the primary container checkout.
+// taskFilePath resolves relative links against the harness's working directory.
 // The runtime owns all reads; host files are never used as a fallback.
 func taskFilePath(entry *taskmgr.Entry, name string) (runtime.ID, string, error) {
 	if name == "" || strings.ContainsAny(name, "\x00\r\n") {
@@ -1564,11 +1564,7 @@ func taskFilePath(entry *taskmgr.Entry, name string) (runtime.ID, string, error)
 		return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	if !path.IsAbs(name) {
-		repos := t.ReposSnapshot()
-		if len(repos) == 0 {
-			return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeNoRepository, Message: "task has no checkout"}
-		}
-		name = path.Join(md.ResolveContainerPath(repos[0].ContainerPath), name)
+		name = path.Join(t.WorkingDirectory(), name)
 	}
 	return id, name, nil
 }

@@ -1001,6 +1001,7 @@ func TestTaskFile(t *testing.T) {
 		{"image", "/home/user/screenshot.png", "\x89PNG\r\n\x1a\nimage", 200, "inline", "image/png"},
 		{"home-relative text", "~/notes.md", "# Home notes\n", 200, "inline", "text/plain; charset=utf-8"},
 		{"relative text", "notes.md", "# Notes\n", 200, "inline", "text/plain; charset=utf-8"},
+		{"relative text without a repository", "home.md", "# Notes\n", 200, "inline", "text/plain; charset=utf-8"},
 		{"HTML is downloaded", "/home/user/report.html", "<!DOCTYPE html><script>alert(1)</script>", 200, "attachment", "text/html; charset=utf-8"},
 		{"missing", "/does-not-exist", "", 404, "", ""},
 		{"empty", "", "", 400, "", ""},
@@ -1018,6 +1019,11 @@ func TestTaskFile(t *testing.T) {
 				name = "/home/user/src/repo/notes.md"
 				entry, _ := s.taskMgr.GetEntry(id)
 				entry.Task().Repos[0].ContainerPath = "~/src/repo"
+			}
+			if name == "home.md" {
+				name = "/home/user/home.md"
+				entry, _ := s.taskMgr.GetEntry(id)
+				entry.Task().Repos = nil
 			}
 			files := map[string][]byte{}
 			if tc.content != "" {
