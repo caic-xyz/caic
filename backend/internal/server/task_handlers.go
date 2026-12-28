@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -679,60 +678,22 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 	h.writeInputImage(w, r, img, fmt.Sprintf("%s-%d", id, index))
 }
 
-// writeInputImage serves an immutable in-memory prompt image, downscaled when
-// the request has a max dimension. identity names the image in its ETag.
-// Like task raw files, this binary resource is outside the generated JSON SDK.
-// Decode incrementally: task summaries never carry the full image payload.
+// writeInputImage serves an immutable prompt image that the server holds in memory.
 func (h *taskHandlers) writeInputImage(w http.ResponseWriter, r *http.Request, img logv4.ImageData, identity string) {
-	// Persisted image metadata is a separate trust boundary from uploads.
-	if !slices.Contains(v2.ImageUploadConstraints().AllowedMediaTypes, img.MediaType) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusUnsupportedMediaType, Code: api.CodeBadRequest, Message: "unsupported input image type"})
-		return
-	}
-	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(img.Data))
-	dimension := r.URL.Query().Get("max")
-	size, sizeErr := strconv.Atoi(dimension)
-	if dimension != "" && (sizeErr != nil || (size != apiconv.QueuedImageMaxDimension && size != apiconv.ConversationImageMaxDimension)) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported input image max dimension"})
-		return
-	}
-	if dimension != "" && len(img.Data) <= base64.StdEncoding.EncodedLen(v2.ImageUploadConstraints().MaxImageBytes) {
-		data, decodeErr := base64.StdEncoding.DecodeString(img.Data)
-		if decodeErr != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid input image", Cause: decodeErr})
-			return
-		}
-		if thumbnail, resized := downscaleImage(data, img.MediaType, size); resized {
-			data = thumbnail
-		}
-		reader = bytes.NewReader(data)
-	}
-	var prefix [512]byte
-	n, err := io.ReadFull(reader, prefix[:])
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid input image", Cause: err})
-		return
-	}
-	w.Header().Set("Content-Type", img.MediaType)
-	etag := `"` + identity + "-" + dimension + `"`
-	w.Header().Set("Cache-Control", attachmentCacheControl)
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	if r.Method == http.MethodHead {
-		return
-	}
-	if _, err = w.Write(prefix[:n]); err == nil {
-		_, err = io.Copy(w, reader)
-	}
+	v, err := newPromptImageVariant(r, identity)
 	if err != nil {
-		h.log.WarnContext(r.Context(), "input image stream failed", "err", err)
-		panic(http.ErrAbortHandler)
+		writeError(r.Context(), w, err)
+		return
 	}
+	if v.writeNotModified(w, r) {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(img.Data)
+	if err != nil {
+		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid prompt image", Cause: err})
+		return
+	}
+	v.write(w, r, img.MediaType, data)
 }
 
 // handleTaskRaw is a raw browser resource endpoint, like the VNC WebSocket;
@@ -891,23 +852,13 @@ func (h *taskHandlers) handleTaskAttachment(w http.ResponseWriter, r *http.Reque
 		}
 		location[i] = n
 	}
-	raw := fmt.Sprintf("%d/%d/%d", location[0], location[1], location[2])
-
-	maxDimension := 0
-	if value := r.URL.Query().Get("max"); value != "" && value != "0" {
-		parsed, err := strconv.Atoi(value)
-		if err != nil || (parsed != apiconv.QueuedImageMaxDimension && parsed != apiconv.ConversationImageMaxDimension && parsed != apiconv.PaneImageMaxDimension) {
-			writeError(ctx, w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported image max dimension"})
-			return
-		}
-		maxDimension = parsed
+	v, err := newPromptImageVariant(r, fmt.Sprintf("%d/%d/%d", location[0], location[1], location[2]))
+	if err != nil {
+		writeError(ctx, w, err)
+		return
 	}
-
-	etag := `"` + raw + "-" + strconv.Itoa(maxDimension) + `"`
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
-		w.Header().Set("Cache-Control", attachmentCacheControl)
-		w.Header().Set("ETag", etag)
-		w.WriteHeader(http.StatusNotModified)
+	// Answer before the log lookup, which reads up to the image's record.
+	if v.writeNotModified(w, r) {
 		return
 	}
 
@@ -921,21 +872,7 @@ func (h *taskHandlers) handleTaskAttachment(w http.ResponseWriter, r *http.Reque
 		writeError(ctx, w, attachmentError(err))
 		return
 	}
-	if maxDimension > 0 {
-		if scaled, ok := downscaleImage(data, mediaType, maxDimension); ok {
-			data = scaled
-		}
-	}
-
-	w.Header().Set("Cache-Control", attachmentCacheControl)
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Content-Type", mediaType)
-	w.Header().Set("Content-Disposition", "inline; filename=\"attachment-"+strings.ReplaceAll(raw, "/", "-")+imageExtension(mediaType)+"\"")
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	v.write(w, r, mediaType, data)
 }
 
 func taskFileContentType(data []byte) string {

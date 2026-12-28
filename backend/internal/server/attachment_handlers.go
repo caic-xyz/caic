@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
@@ -17,6 +20,8 @@ import (
 	"golang.org/x/image/draw"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
+	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 )
 
 const (
@@ -27,6 +32,68 @@ const (
 	// unchanged instead of allocating a full-frame decode per request.
 	attachmentMaxPixels = 40 << 20
 )
+
+// promptImageVariant is one rendition of an immutable prompt image: the original
+// or one downscaled to a supported dimension. Every route that serves prompt
+// images answers through it, so they share sizes, caching, and security headers.
+// These binary resources are outside the generated JSON SDK.
+type promptImageVariant struct {
+	identity     string // Names the image within its task.
+	maxDimension int    // 0 selects the original.
+}
+
+// newPromptImageVariant reads the rendition that r asks for in its max parameter.
+func newPromptImageVariant(r *http.Request, identity string) (*promptImageVariant, error) {
+	v := &promptImageVariant{identity: identity}
+	if value := r.URL.Query().Get("max"); value != "" {
+		n, err := strconv.Atoi(value)
+		if err != nil || (n != apiconv.QueuedImageMaxDimension && n != apiconv.ConversationImageMaxDimension && n != apiconv.PaneImageMaxDimension) {
+			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported image max dimension"}
+		}
+		v.maxDimension = n
+	}
+	return v, nil
+}
+
+// writeNotModified answers a request whose client holds this rendition and
+// reports whether it did, so callers can skip loading the image.
+func (v *promptImageVariant) writeNotModified(w http.ResponseWriter, r *http.Request) bool {
+	if !etagMatches(r.Header.Get("If-None-Match"), v.etag()) {
+		return false
+	}
+	w.Header().Set("Cache-Control", attachmentCacheControl)
+	w.Header().Set("ETag", v.etag())
+	w.WriteHeader(http.StatusNotModified)
+	return true
+}
+
+// write serves the rendition of the original image data.
+func (v *promptImageVariant) write(w http.ResponseWriter, r *http.Request, mediaType string, data []byte) {
+	// Persisted image metadata is a separate trust boundary from uploads.
+	if !slices.Contains(v2.ImageUploadConstraints().AllowedMediaTypes, mediaType) {
+		writeError(r.Context(), w, &api.Error{Status: http.StatusUnsupportedMediaType, Code: api.CodeBadRequest, Message: "unsupported image type"})
+		return
+	}
+	if v.maxDimension > 0 {
+		if scaled, ok := downscaleImage(data, mediaType, v.maxDimension); ok {
+			data = scaled
+		}
+	}
+	w.Header().Set("Cache-Control", attachmentCacheControl)
+	w.Header().Set("ETag", v.etag())
+	w.Header().Set("Content-Type", mediaType)
+	w.Header().Set("Content-Disposition", `inline; filename="attachment-`+strings.ReplaceAll(v.identity, "/", "-")+imageExtension(mediaType)+`"`)
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+func (v *promptImageVariant) etag() string {
+	return fmt.Sprintf(`"%s-%d"`, v.identity, v.maxDimension)
+}
 
 // attachmentError maps a lookup failure to its client-facing status.
 func attachmentError(err error) error {

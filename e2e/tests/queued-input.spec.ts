@@ -86,7 +86,10 @@ for (const mobile of [false, true]) {
     await expect(page).toHaveURL(new RegExp(`/task/@${id}/view\\?image=`));
     const full = page.getByRole("img", { name: "attachment", exact: true });
     await expect(full).toBeVisible();
-    expect(await full.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(320);
+    await expect(full).toHaveJSProperty("naturalHeight", 1280);
+    await page.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();
+    await expect(full).toHaveJSProperty("naturalHeight", 1600);
+    await page.getByRole("button", { name: "Fit image to pane", exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath("queued-image.png") });
     await page.reload();
     await expect(page.getByRole("img", { name: "attachment", exact: true })).toBeVisible();

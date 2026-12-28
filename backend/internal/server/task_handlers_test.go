@@ -590,7 +590,7 @@ func TestTaskHandlers(t *testing.T) {
 	t.Parallel()
 	t.Run("InitialPromptImage", func(t *testing.T) {
 		t.Parallel()
-		data := testJPEG(t, 960, 480)
+		data := testJPEG(t, 1600, 800)
 		s := newTestRouter(t, nil)
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}, harness.Claude)
 		tk.OwnerID = "owner"
@@ -615,7 +615,7 @@ func TestTaskHandlers(t *testing.T) {
 			for _, tc := range []struct {
 				url   string
 				width int
-			}{{img.URL, 960}, {img.ThumbnailURL, 96}, {img.PreviewURL, 480}} {
+			}{{img.URL, 1600}, {img.ThumbnailURL, 96}, {img.PreviewURL, 480}, {img.URL + "?max=1280", 1280}} {
 				w := get(t, "owner", strings.TrimPrefix(tc.url, "/api/caic/v2"))
 				if w.Code != http.StatusOK {
 					t.Fatalf("%s: status = %d: %s", tc.url, w.Code, w.Body.String())

@@ -81,7 +81,7 @@ export default function FileViewerPage() {
                     scrollWithPage={scrollWithPage()}
                     taskPath={route.path()}
                     url={url}
-                    previewURL={url}
+                    previewURL={`${url}?max=${attachmentPaneMaxDimension}`}
                   />
                 </section>
               )}
