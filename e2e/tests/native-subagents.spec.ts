@@ -29,7 +29,7 @@ for (const width of [390, 1280]) {
       await expect(conversation).toBeVisible({ visible: width === 1280 });
       await expect(view.getByText("1 of 4", { exact: true })).toBeVisible();
       await expect(view.getByRole("button", { name: "Previous subagent" })).toBeDisabled();
-      // The name, model, and time share the top line with the pane controls; the stepper sits below.
+      // The stepper shares the top line with the pane controls; the one-line summary sits below in a narrow pane.
       const [name, time, fullscreen, next] = await Promise.all(
         [
           view.getByText("joker", { exact: true }).first(),
@@ -40,11 +40,13 @@ for (const width of [390, 1280]) {
       );
       ok(name && time && fullscreen && next);
       expect(time.y).toBeLessThan(name.y + name.height);
-      expect(fullscreen.y).toBeLessThan(name.y + name.height);
-      expect(next.y).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(Math.abs(fullscreen.y - next.y)).toBeLessThan(4);
+      if (width < 600) expect(name.y).toBeGreaterThanOrEqual(next.y + next.height);
       await page.screenshot({ path: testInfo.outputPath("subagent-view.png") });
       await view.getByRole("button", { name: "Next subagent" }).click();
       await expect(view.getByText("2 of 4", { exact: true })).toBeVisible();
+      // The next subagent has a much longer model name, and the button stays under the pointer.
+      expect(await view.getByRole("button", { name: "Next subagent" }).boundingBox()).toEqual(next);
       await expect(view.getByText("Read me before you judge me.")).toHaveCount(0);
       await expect(cards.nth(1)).toHaveAttribute("aria-current", "page");
       await page.keyboard.press("ArrowLeft");

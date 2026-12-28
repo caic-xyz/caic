@@ -10,18 +10,9 @@
 
 .heading {
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1;
   min-width: 0;
   font-size: 0.85rem;
-  overflow-wrap: anywhere;
-}
-
-.runBar {
-  display: flex;
-  flex: 0 1 auto;
-  gap: 0.75rem;
-  align-items: center;
-  min-width: 0;
 }
 
 .stepper {
@@ -49,10 +40,15 @@
   outline: 2px solid var(--color-focus-border);
 }
 
+/* Room for the longest position keeps the next button in place. */
 .position {
+  --digits: 2;
+
+  min-width: calc((2 * var(--digits) + 4) * 1ch);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -88,24 +84,19 @@
   overflow-clip-margin: 3px; /* Match the global keyboard focus ring. */
 }
 
-.identity {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.75rem;
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-}
-
 .notFound {
   margin: 0;
   font-size: 0.85rem;
   color: var(--color-text-secondary);
 }
 
-/* The stepper and identity move under the summary, which keeps its line and Close beside it. */
-@container (width <= 36rem) {
-  .runBar {
+/* The summary takes its own line under the stepper and the pane controls. */
+@container (width <= 40rem) {
+  .stepper {
+    margin-right: auto;
+  }
+
+  .stepper + .heading {
     flex-basis: 100%;
     order: 1;
   }

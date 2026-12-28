@@ -80,50 +80,37 @@ export default function AgentDetail(props: AgentDetailProps) {
     <MarkdownTaskContext.Provider value={markdownTaskId}>
       <TaskStartDirContext.Provider value={startDir}>
         <div class={styles.container} data-testid="agent-detail">
-          <TaskViewHeader
-            taskPath={props.taskPath}
-            label="Subagent controls"
-            actions={
-              <Show when={agent()}>
-                {(turns) => (
-                  <div class={styles.runBar}>
-                    <Show when={props.agents.length > 1}>
-                      <span class={styles.stepper}>
-                        <A
-                          class={styles.listLink}
-                          href={props.listHref}
-                          state={{ agentID: turns()[0].activity.id } satisfies AgentListNavigationState}
-                          aria-label="All subagents"
-                          title="All subagents"
-                        >
-                          <ListIcon width={20} height={20} aria-hidden="true" />
-                        </A>
-                        <ActionButton
-                          label="Previous subagent"
-                          disabled={previous() === null}
-                          onClick={() => go(previous())}
-                        >
-                          <PreviousIcon width={20} height={20} aria-hidden="true" />
-                        </ActionButton>
-                        <span class={styles.position}>
-                          {index() + 1} of {props.agents.length}
-                        </span>
-                        <ActionButton label="Next subagent" disabled={next() === null} onClick={() => go(next())}>
-                          <NextIcon width={20} height={20} aria-hidden="true" />
-                        </ActionButton>
-                      </span>
-                    </Show>
-                    <AgentIdentity activity={turns()[0].activity} />
-                  </div>
-                )}
-              </Show>
-            }
-          >
-            <div class={styles.heading}>
-              <Show when={agent()} fallback="Subagent">
-                {(turns) => <NativeAgentSummary runs={turns()} settled={props.settled} />}
-              </Show>
-            </div>
+          <TaskViewHeader taskPath={props.taskPath} label="Subagent controls">
+            {/* The stepper leads, so its buttons stay under the pointer whatever the summary's length. */}
+            <Show when={agent() && props.agents.length > 1}>
+              <span class={styles.stepper}>
+                <A
+                  class={styles.listLink}
+                  href={props.listHref}
+                  state={{ agentID: agent()?.[0].activity.id } satisfies AgentListNavigationState}
+                  aria-label="All subagents"
+                  title="All subagents"
+                >
+                  <ListIcon width={20} height={20} aria-hidden="true" />
+                </A>
+                <ActionButton label="Previous subagent" disabled={previous() === null} onClick={() => go(previous())}>
+                  <PreviousIcon width={20} height={20} aria-hidden="true" />
+                </ActionButton>
+                <span class={styles.position} style={{ "--digits": String(props.agents.length).length }}>
+                  {index() + 1} of {props.agents.length}
+                </span>
+                <ActionButton label="Next subagent" disabled={next() === null} onClick={() => go(next())}>
+                  <NextIcon width={20} height={20} aria-hidden="true" />
+                </ActionButton>
+              </span>
+            </Show>
+            <Show when={agent()} fallback={<div class={styles.heading}>Subagent</div>}>
+              {(turns) => (
+                <div class={styles.heading} title={identityTitle(turns()[0].activity)} data-testid="agent-heading">
+                  <NativeAgentSummary runs={turns()} settled={props.settled} />
+                </div>
+              )}
+            </Show>
           </TaskViewHeader>
           <Show
             when={agent()?.[0].activity.id}
@@ -156,18 +143,9 @@ export default function AgentDetail(props: AgentDetailProps) {
   );
 }
 
-// AgentIdentity shows the harness's opaque IDs on one line. The tooltip names them and shows them in full.
-function AgentIdentity(props: { activity: HistoryActivity }) {
-  const group = () => props.activity.groupID;
-  return (
-    <span
-      class={styles.identity}
-      title={`Identity: ${props.activity.id}${group() ? `\nGroup: ${group()}` : ""}`}
-      data-testid="agent-identity"
-    >
-      {[props.activity.id, group()].filter(Boolean).join(" · ")}
-    </span>
-  );
+// identityTitle names the harness's opaque IDs, which only a hover shows.
+function identityTitle({ id, groupID }: HistoryActivity): string {
+  return `Identity: ${id}${groupID ? `\nGroup: ${groupID}` : ""}`;
 }
 
 function AgentTranscript(props: {
@@ -238,49 +216,52 @@ function AgentTranscript(props: {
   );
 
   return (
-    <div
-      ref={setArea}
-      class={styles.transcript}
-      tabIndex={0}
-      role="region"
-      aria-label="Subagent transcript"
-      aria-busy={body.loading()}
-      onClick={(event) => scroll.openToolCall(event)}
-    >
-      <div ref={content} class={styles.content}>
-        <SkillStrip taskId={props.taskId} skills={skills()} label="Subagent skills" />
-        <Keyed each={props.turns} by={(run) => run.key}>
-          {(run) => (
-            <AgentTurn
-              taskId={props.taskId}
-              run={run()}
-              first={run().key === props.turns[0].key}
-              latest={run().key === latestRun(props.turns).key}
-              expanded={expanded().has(run().key)}
-              onToggle={(event) => toggle(event, run().key)}
-              messages={body.messages}
-              ready={ready()}
-              settled={props.settled}
-              now={props.now}
-              answer={props.answer}
-            />
-          )}
-        </Keyed>
-        <Show when={body.loading()}>
-          <span class={transcriptStyles.historyLoading} role="status" aria-label="Loading subagent history">
-            <LoadingIcon aria-hidden="true" />
-          </span>
-        </Show>
-        <Show when={body.error()}>
-          {(error) => (
-            <Alert
-              actions={<RetryButton label="Retry subagent history" onRetry={body.retry} />}
-              error={errorMessage(error().cause, "load the subagent history")}
-            />
-          )}
-        </Show>
+    <>
+      {/* The view opens at the latest output, so the skills stay outside the scrolling transcript. */}
+      <SkillStrip taskId={props.taskId} skills={skills()} label="Subagent skills" />
+      <div
+        ref={setArea}
+        class={styles.transcript}
+        tabIndex={0}
+        role="region"
+        aria-label="Subagent transcript"
+        aria-busy={body.loading()}
+        onClick={(event) => scroll.openToolCall(event)}
+      >
+        <div ref={content} class={styles.content}>
+          <Keyed each={props.turns} by={(run) => run.key}>
+            {(run) => (
+              <AgentTurn
+                taskId={props.taskId}
+                run={run()}
+                first={run().key === props.turns[0].key}
+                latest={run().key === latestRun(props.turns).key}
+                expanded={expanded().has(run().key)}
+                onToggle={(event) => toggle(event, run().key)}
+                messages={body.messages}
+                ready={ready()}
+                settled={props.settled}
+                now={props.now}
+                answer={props.answer}
+              />
+            )}
+          </Keyed>
+          <Show when={body.loading()}>
+            <span class={transcriptStyles.historyLoading} role="status" aria-label="Loading subagent history">
+              <LoadingIcon aria-hidden="true" />
+            </span>
+          </Show>
+          <Show when={body.error()}>
+            {(error) => (
+              <Alert
+                actions={<RetryButton label="Retry subagent history" onRetry={body.retry} />}
+                error={errorMessage(error().cause, "load the subagent history")}
+              />
+            )}
+          </Show>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

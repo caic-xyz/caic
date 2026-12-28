@@ -185,7 +185,7 @@ describe("subagent view", () => {
     expect(card).toHaveTextContent("Completion not reported");
     expect(screen.queryByTestId("native-subagent-duration")).not.toBeInTheDocument();
     await waitFor(() => expect(card).toHaveTextContent("Review the change"));
-    expect(screen.getByTestId("agent-identity")).toHaveAttribute("title", "Identity: child");
+    expect(screen.getByTestId("agent-heading")).toHaveAttribute("title", "Identity: child");
     expect(card).toHaveTextContent("No result reported by the harness.");
   });
 

@@ -46,11 +46,10 @@
   color: var(--color-text-tertiary);
 }
 
-/* The duration ends the line, like every other transcript row. */
+/* One line in rows and in the view header. The duration ends it, like every other transcript row. */
 .summaryContent {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: baseline;
   min-width: 0;
@@ -58,6 +57,9 @@
 
 .label {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turns {
@@ -76,33 +78,17 @@
   color: var(--color-text-tertiary);
 }
 
-/* In a view header, the model and effort wrap to their own line as one unit
-   rather than breaking inside a model ID. */
+/* The model takes only the space the name leaves: shrinking both, even at very
+   different rates, cuts the name by a fraction of a pixel. */
 .model {
-  max-width: 100%;
+  flex: 1 1 0;
+  min-width: 3rem;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 0.8rem;
   color: var(--color-text-tertiary);
   white-space: nowrap;
-}
-
-/* A row is one line. The model takes only the space the name leaves: shrinking
-   both, even at very different rates, cuts the name by a fraction of a pixel. */
-.card .summaryContent {
-  flex-wrap: nowrap;
-}
-
-.card .label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card .model {
-  flex: 1 1 0;
-  min-width: 3rem;
-  max-width: max-content;
 }
 
 .duration {

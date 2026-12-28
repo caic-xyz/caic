@@ -3,13 +3,11 @@ declare const classes: {
   readonly "container": string;
   readonly "content": string;
   readonly "heading": string;
-  readonly "identity": string;
   readonly "listLink": string;
   readonly "notFound": string;
   readonly "note": string;
   readonly "position": string;
   readonly "row": string;
-  readonly "runBar": string;
   readonly "stepper": string;
   readonly "transcript": string;
 };
