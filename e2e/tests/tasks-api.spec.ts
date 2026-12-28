@@ -19,7 +19,7 @@ test("SDK task lifecycle keeps concurrent tasks isolated", async ({ api, uniqueP
   expect(repo.branch).not.toBe(other.repos?.[0]?.branch);
 
   await test.step("list and sync preserve task and branch identity", async () => {
-    expect(await api.listTasks()).toContainEqual(expect.objectContaining({ id, initialPrompt: prompt }));
+    expect(await api.listTasks()).toContainEqual(expect.objectContaining({ id, initialPrompt: { text: prompt } }));
     // The fake agent commits nothing, so the default-branch sync republishes the
     // tip main already holds and reports empty. The task branch is new to the
     // remote, so that sync reports synced. Both carry the same task report.

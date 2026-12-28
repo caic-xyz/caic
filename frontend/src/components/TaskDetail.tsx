@@ -33,6 +33,7 @@ import {
   type HistoryEvent,
   type ImageConstraints,
   type PendingInput,
+  type Prompt,
   type SyncTarget,
   type TaskPlan,
   type TaskRateLimit,
@@ -92,7 +93,7 @@ import FailureBox from "./FailureBox";
 import type { AnswerControls } from "../answerDraft";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
-import Markdown, { MarkdownTaskContext } from "./Markdown";
+import { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
 import PromptInput from "./PromptInput";
@@ -104,7 +105,7 @@ import TaskActionsMenu from "./TaskActionsMenu";
 import TaskDetailHeader from "./TaskDetailHeader";
 import { useTaskFullscreenToggle } from "./TaskViewControls";
 import { TaskStartDirContext } from "./ToolCallCard";
-import { GroupContent, GroupTiming, hasGroupTiming, SessionBoundaryItem } from "./TranscriptGroup";
+import { GroupContent, GroupTiming, hasGroupTiming, SessionBoundaryItem, UserPrompt } from "./TranscriptGroup";
 import TurnRow, { turnCovers } from "./TurnRow";
 import styles from "./TaskDetail.module.css";
 import transcriptStyles from "./transcriptPrimitives.module.css";
@@ -126,7 +127,7 @@ interface Props {
   /** A user set the title; clearing it turns automatic titling back on. */
   titleManual?: boolean;
   error?: string;
-  initialPrompt?: string;
+  initialPrompt?: Prompt;
   inPlanMode?: boolean;
   currentPlan: TaskPlan | null;
   repo: string;
@@ -432,7 +433,11 @@ export default function TaskDetail(props: Props) {
     const event = turn.groups.flatMap((group) => group.events).find((item) => item.result === turn.result);
     return event ? turnForEvent(event) : undefined;
   };
-  const hasInitialPromptEvent = () => metadata()?.hasInitialPrompt ?? false;
+  // The initial prompt until the history records it, which happens once the harness accepts it.
+  const unrecordedPrompt = () => {
+    const prompt = props.initialPrompt;
+    return !metadata()?.hasInitialPrompt && prompt && (prompt.text || prompt.images?.length) ? prompt : null;
+  };
   const currentSessionCompletedTurns = createMemo(() => conversation().turns);
   const currentBoundary = createMemo<HistoryEvent | null>((previous) => {
     const next = currentSection()?.boundary ?? null;
@@ -1153,15 +1158,13 @@ export default function TaskDetail(props: Props) {
               onPointerOut={clearLinked}
               onFocusOut={clearLinked}
             >
-              <Show when={!hasInitialPromptEvent() && props.initialPrompt} keyed>
+              <Show when={unrecordedPrompt()}>
                 {(prompt) => (
                   <section class={styles.taskPrompt} aria-labelledby="task-prompt-title">
                     <h4 id="task-prompt-title" class={styles.taskPromptTitle}>
                       Prompt
                     </h4>
-                    <div class={transcriptStyles.userInputMsg}>
-                      <Markdown text={prompt} breaks />
-                    </div>
+                    <UserPrompt taskId={props.taskId} prompt={prompt()} />
                   </section>
                 )}
               </Show>

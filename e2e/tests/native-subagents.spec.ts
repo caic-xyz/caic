@@ -124,7 +124,7 @@ for (const width of [390, 1280]) {
     await page.getByTestId("submit-task").click();
     await expect(page).toHaveURL(/\/task\//);
     // A watch never keeps the task running, so it waits with the watch open.
-    const task = ((await api.listTasks()) ?? []).find((t) => t.initialPrompt === prompt);
+    const task = ((await api.listTasks()) ?? []).find((t) => t.initialPrompt.text === prompt);
     ok(task);
     const waiting = await waitForTaskState(api, task.id, "waiting");
     expect(waiting.background).toEqual({ commands: 0, watches: 1, agents: 0 });

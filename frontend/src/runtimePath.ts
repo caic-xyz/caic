@@ -148,5 +148,5 @@ export function inputImageViewURL(taskId: string, url: string): string {
 
 /** Accepts only caic input-image resources as document-viewer sources. */
 export function inputImageSource(url: string): string | null {
-  return /^\/api\/caic\/v2\/tasks\/[a-zA-Z0-9]+\/input\/[a-zA-Z0-9]+\/images\/\d+$/.test(url) ? url : null;
+  return /^\/api\/caic\/v2\/tasks\/[a-zA-Z0-9]+\/(?:input\/[a-zA-Z0-9]+|prompt)\/images\/\d+$/.test(url) ? url : null;
 }

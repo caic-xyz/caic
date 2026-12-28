@@ -6,7 +6,7 @@ export function makeTask(overrides: Partial<Task>): Task {
   return {
     pendingInput: null,
     id: "task1",
-    initialPrompt: "do something",
+    initialPrompt: { text: "do something" },
     title: "do something",
     state: "branching",
     stateUpdatedAt: new Date("2026-01-01T00:00:00Z"),

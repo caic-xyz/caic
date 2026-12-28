@@ -8,7 +8,7 @@ import { applyWirePatch } from "./taskPatch";
 const task = validateTask({
   pendingInput: null,
   id: "t1",
-  initialPrompt: "p",
+  initialPrompt: { text: "p" },
   title: "t",
   state: "running",
   stateUpdatedAt: 1767225600.123,

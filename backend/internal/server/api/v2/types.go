@@ -441,7 +441,7 @@ type PendingInput struct {
 type Task struct {
 	PendingInput                       *PendingInput        `json:"pendingInput"`
 	ID                                 ksid.ID              `json:"id"`
-	InitialPrompt                      string               `json:"initialPrompt"`
+	InitialPrompt                      Prompt               `json:"initialPrompt"` // Images are present only while the server that created the task runs.
 	Title                              string               `json:"title"`
 	TitleManual                        bool                 `json:"titleManual,omitzero"` // A user set the title; caic does not generate it.
 	Repos                              []TaskRepo           `json:"repos,omitempty"`

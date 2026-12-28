@@ -20,7 +20,7 @@ func mcpTask(task *v2.Task, loc *time.Location) mcpschema.Task {
 	out := mcpschema.Task{
 		ID:              task.ID.String(),
 		Title:           task.Title,
-		InitialPrompt:   task.InitialPrompt,
+		InitialPrompt:   task.InitialPrompt.Text,
 		State:           mcpschema.TaskState(task.State),
 		StateUpdatedAt:  mcpTimeInLocation(task.StateUpdatedAt.AsTime(), loc),
 		Harness:         mcpschema.Harness(task.Harness),

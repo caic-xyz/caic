@@ -11,6 +11,7 @@ import type {
   HistoryActivity,
   HistoryBackgroundCommand,
   HistoryTurn,
+  Prompt,
   TaskPlan,
 } from "@sdk/types.gen";
 
@@ -31,6 +32,30 @@ import FailureBox from "./FailureBox";
 import WidgetCard from "./WidgetCard";
 import styles from "./TranscriptGroup.module.css";
 import transcriptStyles from "./transcriptPrimitives.module.css";
+
+// UserPrompt is the bubble of a prompt the user sent, with its images.
+export function UserPrompt(props: { taskId: string; prompt: Prompt }) {
+  return (
+    <div class={transcriptStyles.userInputMsg}>
+      <Markdown text={props.prompt.text} breaks />
+      <Show when={props.prompt.images?.length}>
+        <div class={styles.userInputImages}>
+          <For each={props.prompt.images}>
+            {(img) => (
+              <A
+                class={styles.userInputImageLink}
+                href={inputImageViewURL(props.taskId, img.url)}
+                aria-label="Open attached image"
+              >
+                <img class={styles.userInputImage} src={img.previewURL} alt="attached" />
+              </A>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
 
 // Renders the content for a single message group.
 // group is a reactive accessor so group().kind etc track correctly in JSX.
@@ -66,23 +91,8 @@ export function GroupContent(props: {
       </Match>
       <Match when={group().kind === "userInput" && group().events[0]?.userInput} keyed>
         {(ui) => (
-          <div class={`${transcriptStyles.userInputMsg} ${styles.userInputItem}`}>
-            <Markdown text={ui.text} breaks />
-            <Show when={ui.images?.length}>
-              <div class={styles.userInputImages}>
-                <For each={ui.images}>
-                  {(img) => (
-                    <A
-                      class={styles.userInputImageLink}
-                      href={inputImageViewURL(props.taskId, img.url)}
-                      aria-label="Open attached image"
-                    >
-                      <img class={styles.userInputImage} src={img.previewURL} alt="attached" />
-                    </A>
-                  )}
-                </For>
-              </div>
-            </Show>
+          <div class={styles.userInputItem}>
+            <UserPrompt taskId={props.taskId} prompt={ui} />
           </div>
         )}
       </Match>

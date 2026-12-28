@@ -1398,7 +1398,7 @@ Task is the JSON representation sent to the frontend.
 |-------|------|-------------|----------|
 | `pendingInput` | `PendingInput \| null` |  | yes |
 | `id` | `string` |  | yes |
-| `initialPrompt` | `string` |  | yes |
+| `initialPrompt` | `Prompt` | Images are present only while the server that created the task runs. | yes |
 | `title` | `string` |  | yes |
 | `titleManual` | `boolean` | A user set the title; caic does not generate it. |  |
 | `repos` | `TaskRepo[]` |  |  |

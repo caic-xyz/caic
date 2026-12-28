@@ -180,7 +180,7 @@ async function openAgent(row: HTMLElement): Promise<HTMLElement> {
 }
 
 async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]> = {}) {
-  fixturePrompt = props.initialPrompt ?? "";
+  fixturePrompt = props.initialPrompt?.text ?? "";
   window.history.replaceState(null, "", "/task/@abc+test-task");
   const [actionError, setActionError] = createSignal<TaskActionError | null>(null);
   const view = render(() => (
@@ -1722,7 +1722,7 @@ describe("TaskDetail", () => {
       return new FakeEventSource("");
     });
 
-    const { getByRole, getAllByText, getByText } = await renderTaskDetail({ initialPrompt: "same\nprompt" });
+    const { getByRole, getAllByText, getByText } = await renderTaskDetail({ initialPrompt: { text: "same\nprompt" } });
 
     expect(getByRole("heading", { name: "Prompt" })).toBeInTheDocument();
     const prompts = getAllByText("sameprompt", { selector: "p" });
@@ -1731,6 +1731,19 @@ describe("TaskDetail", () => {
       expect(prompt.querySelectorAll("br")).toHaveLength(1);
     }
     expect(getByText("agent reply").querySelectorAll("br")).toHaveLength(0);
+  });
+
+  it("shows the images of a prompt without text before the harness accepts it", async () => {
+    const url = "/api/caic/v2/tasks/abc/prompt/images/0";
+    const { getByRole } = await renderTaskDetail({
+      taskState: "provisioning",
+      initialPrompt: { text: "", images: [{ url, previewURL: `${url}?max=480`, thumbnailURL: `${url}?max=96` }] },
+    });
+
+    const prompt = within(getByRole("region", { name: "Prompt" }));
+    expect(prompt.getByRole("img", { name: "attached" })).toHaveAttribute("src", `${url}?max=480`);
+    const href = prompt.getByRole("link", { name: "Open attached image" }).getAttribute("href") ?? "";
+    expect(new URL(href, "https://caic.test").searchParams.get("image")).toBe(url);
   });
 
   it("shows setup logs inside task details", async () => {
@@ -1750,7 +1763,7 @@ describe("TaskDetail", () => {
 
     const { getByRole, getByTestId, getByText } = await renderTaskDetail({
       taskState: "crashed",
-      initialPrompt: "fetch origin then rebase on origin/main",
+      initialPrompt: { text: "fetch origin then rebase on origin/main" },
     });
 
     expect(getByRole("heading", { name: "Prompt" })).toBeInTheDocument();
@@ -2408,7 +2421,7 @@ describe("streamed conversation", () => {
 
     const { getByText } = await renderTaskDetail({
       taskState: "failed",
-      initialPrompt: "Fix the login bug",
+      initialPrompt: { text: "Fix the login bug" },
     });
 
     expect(getByText("Fix the login bug")).toBeInTheDocument();

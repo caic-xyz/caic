@@ -39,6 +39,7 @@ import (
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // taskHandlers owns task HTTP protocol concerns.
@@ -610,6 +611,7 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("GET /tasks/{id}/history/turns/{n}", hh.handleHistoryTurn)
 	m.HandleFunc("GET /tasks/{id}/history/events", hh.handleHistoryEvents)
 	m.HandleFunc("GET /tasks/{id}/input/{inputID}/images/{index}", h.handleQueuedInputImage)
+	m.HandleFunc("GET /tasks/{id}/prompt/images/{index}", h.handleInitialPromptImage)
 	m.HandleFunc("POST /tasks/{id}/input/cancel", handleWithTask(h, h.taskSvc.cancelQueuedInput))
 	m.HandleFunc("POST /tasks/{id}/input", handleTaskPrompt(h, h.taskSvc.sendInput))
 	m.HandleFunc("POST /tasks/{id}/restart", handleTaskPrompt(h, h.taskSvc.restartTask))
@@ -635,9 +637,27 @@ func (h *taskHandlers) routes() http.Handler {
 	return m
 }
 
+// handleInitialPromptImage serves an image of the prompt that created the task.
+// The task view shows it until the harness accepts the prompt and the history
+// records it. Task logs store only the prompt's text, so a task restored after
+// a server restart has none.
+func (h *taskHandlers) handleInitialPromptImage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	entry, err := h.getTask(r)
+	if err != nil {
+		writeError(r.Context(), w, err)
+		return
+	}
+	t := entry.Task()
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if err != nil || index < 0 || index >= len(t.InitialPrompt.Images) {
+		writeError(r.Context(), w, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "prompt image not found"})
+		return
+	}
+	h.writeInputImage(w, r, t.InitialPrompt.Images[index], fmt.Sprintf("%s-%d", t.ID, index))
+}
+
 // handleQueuedInputImage serves a queued attachment for browser thumbnails.
-// Like task raw files, this binary resource is outside the generated JSON SDK.
-// Decode incrementally: queue summaries never carry the full image payload.
 func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	entry, err := h.getTask(r)
@@ -656,22 +676,30 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 		writeError(r.Context(), w, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "queued image not found"})
 		return
 	}
+	h.writeInputImage(w, r, img, fmt.Sprintf("%s-%d", id, index))
+}
+
+// writeInputImage serves an immutable in-memory prompt image, downscaled when
+// the request has a max dimension. identity names the image in its ETag.
+// Like task raw files, this binary resource is outside the generated JSON SDK.
+// Decode incrementally: task summaries never carry the full image payload.
+func (h *taskHandlers) writeInputImage(w http.ResponseWriter, r *http.Request, img logv4.ImageData, identity string) {
 	// Persisted image metadata is a separate trust boundary from uploads.
 	if !slices.Contains(v2.ImageUploadConstraints().AllowedMediaTypes, img.MediaType) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusUnsupportedMediaType, Code: api.CodeBadRequest, Message: "unsupported queued image type"})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusUnsupportedMediaType, Code: api.CodeBadRequest, Message: "unsupported input image type"})
 		return
 	}
 	reader := base64.NewDecoder(base64.StdEncoding, strings.NewReader(img.Data))
 	dimension := r.URL.Query().Get("max")
 	size, sizeErr := strconv.Atoi(dimension)
 	if dimension != "" && (sizeErr != nil || (size != apiconv.QueuedImageMaxDimension && size != apiconv.ConversationImageMaxDimension)) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported pending image max dimension"})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported input image max dimension"})
 		return
 	}
 	if dimension != "" && len(img.Data) <= base64.StdEncoding.EncodedLen(v2.ImageUploadConstraints().MaxImageBytes) {
 		data, decodeErr := base64.StdEncoding.DecodeString(img.Data)
 		if decodeErr != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image", Cause: decodeErr})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid input image", Cause: decodeErr})
 			return
 		}
 		if thumbnail, resized := downscaleImage(data, img.MediaType, size); resized {
@@ -682,11 +710,11 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 	var prefix [512]byte
 	n, err := io.ReadFull(reader, prefix[:])
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image", Cause: err})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid input image", Cause: err})
 		return
 	}
 	w.Header().Set("Content-Type", img.MediaType)
-	etag := `"` + id.String() + "-" + strconv.Itoa(index) + "-" + dimension + `"`
+	etag := `"` + identity + "-" + dimension + `"`
 	w.Header().Set("Cache-Control", attachmentCacheControl)
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
@@ -702,7 +730,7 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 		_, err = io.Copy(w, reader)
 	}
 	if err != nil {
-		h.log.WarnContext(r.Context(), "queued image stream failed", "err", err)
+		h.log.WarnContext(r.Context(), "input image stream failed", "err", err)
 		panic(http.ErrAbortHandler)
 	}
 }

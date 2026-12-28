@@ -27,7 +27,7 @@ test("forking from mobile opens only the forked task detail", async ({ page, api
   let forkedId = "";
   await expect(async () => {
     const tasks = (await api.listTasks()) ?? [];
-    const forked = tasks.find((task) => task.initialPrompt === forkPrompt);
+    const forked = tasks.find((task) => task.initialPrompt.text === forkPrompt);
     expect(forked).toBeTruthy();
     forkedId = forked!.id;
   }).toPass({ timeout: 10_000, intervals: [500] });

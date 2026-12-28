@@ -588,6 +588,65 @@ func TestGitReadsRefreshTaskSummary(t *testing.T) {
 
 func TestTaskHandlers(t *testing.T) {
 	t.Parallel()
+	t.Run("InitialPromptImage", func(t *testing.T) {
+		t.Parallel()
+		data := testJPEG(t, 960, 480)
+		s := newTestRouter(t, nil)
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}, harness.Claude)
+		tk.OwnerID = "owner"
+		insertTestTask(s, tk.ID, tk)
+		get := func(t *testing.T, userID, path string) *httptest.ResponseRecorder {
+			ctx := auth.NewContext(testHTTPContext(t), &auth.User{ID: userID})
+			w := httptest.NewRecorder()
+			testTaskHandlers(s).routes().ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+			return w
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			entry, _ := s.taskMgr.GetEntry(tk.ID)
+			got, err := testTaskHandlers(s).taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.InitialPrompt.Text != "initial" || len(got.InitialPrompt.Images) != 1 {
+				t.Fatalf("initial prompt = %+v", got.InitialPrompt)
+			}
+			img := got.InitialPrompt.Images[0]
+			for _, tc := range []struct {
+				url   string
+				width int
+			}{{img.URL, 960}, {img.ThumbnailURL, 96}, {img.PreviewURL, 480}} {
+				w := get(t, "owner", strings.TrimPrefix(tc.url, "/api/caic/v2"))
+				if w.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d: %s", tc.url, w.Code, w.Body.String())
+				}
+				config, _, err := image.DecodeConfig(w.Body)
+				if err != nil || config.Width != tc.width {
+					t.Fatalf("%s: size = %+v, err = %v", tc.url, config, err)
+				}
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name, userID, index string
+				want                int
+			}{
+				{"foreign owner", "other", "0", http.StatusForbidden},
+				{"negative index", "owner", "-1", http.StatusNotFound},
+				{"missing index", "owner", "1", http.StatusNotFound},
+				{"invalid index", "owner", "no", http.StatusNotFound},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					w := get(t, tc.userID, "/tasks/"+tk.ID.String()+"/prompt/images/"+tc.index)
+					if w.Code != tc.want {
+						t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body.String())
+					}
+				})
+			}
+		})
+	})
 	t.Run("QueuedInputImage", func(t *testing.T) {
 		t.Run("thumbnail_and_original", func(t *testing.T) {
 			t.Parallel()

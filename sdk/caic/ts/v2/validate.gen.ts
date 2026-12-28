@@ -866,7 +866,7 @@ export function validateTask(raw: ValidatorInput): Task {
   return {
     pendingInput: (obj["pendingInput"] === null ? null : validatePendingInput(obj["pendingInput"])),
     id: asString(obj["id"], "Task.id"),
-    initialPrompt: asString(obj["initialPrompt"], "Task.initialPrompt"),
+    initialPrompt: validatePrompt(obj["initialPrompt"]),
     title: asString(obj["title"], "Task.title"),
     ...(Object.prototype.hasOwnProperty.call(obj, "titleManual") ? { titleManual: asBoolean(obj["titleManual"], "Task.titleManual") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "repos") ? { repos: validateArray(obj["repos"], "Task.repos", (v) => validateTaskRepo(v)) } : {}),

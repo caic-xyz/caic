@@ -19,7 +19,7 @@ test("dsh task selection and follow-up survive browser reload", async ({ page, a
   await expect(page).toHaveURL(/\/task\//);
   await expect(page.getByTestId("task-message-area")).toContainText("Lifecycle completed");
 
-  const task = ((await api.listTasks()) ?? []).find((candidate) => candidate.initialPrompt === prompt);
+  const task = ((await api.listTasks()) ?? []).find((candidate) => candidate.initialPrompt.text === prompt);
   expect(task).toBeTruthy();
   expect(task!.harness).toBe("dsh");
   const initial = await waitForTaskState(api, task!.id, "waiting");

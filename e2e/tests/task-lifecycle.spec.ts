@@ -34,7 +34,7 @@ test("create task, verify streaming text and result, then purge", async ({ page,
   // window.confirm() that Playwright auto-dismisses as false, skipping the
   // stop.
   const tasks = (await api.listTasks()) ?? [];
-  const task = tasks.find((t) => t.initialPrompt === prompt);
+  const task = tasks.find((t) => t.initialPrompt.text === prompt);
   expect(task).toBeTruthy();
   await waitForTaskState(api, task!.id, "waiting");
 
@@ -252,7 +252,7 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
     expect(body.caicMCP).toBeUndefined();
     await expect(page).toHaveURL(/\/task\//);
     const tasks = (await api.listTasks()) ?? [];
-    const task = tasks.find((t) => t.initialPrompt === prompt);
+    const task = tasks.find((t) => t.initialPrompt.text === prompt);
     expect(task).toBeTruthy();
     await waitForTaskState(api, task!.id, "waiting");
     await api.stopTask(task!.id);

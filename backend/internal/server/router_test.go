@@ -1161,7 +1161,7 @@ func TestHandleCreateTask(t *testing.T) {
 						t.Fatal(err)
 					}
 					for _, tk := range []v2.Task{created, got} {
-						if tk.ID != created.ID || tk.Harness != v2.Harness(name) || tk.InitialPrompt != prompt || tk.RequestedModel != "m1" || tk.ReportedModel != "" {
+						if tk.ID != created.ID || tk.Harness != v2.Harness(name) || tk.InitialPrompt.Text != prompt || tk.RequestedModel != "m1" || tk.ReportedModel != "" {
 							t.Fatalf("%s task = %+v, want original identity, prompt, and model selection", path, tk)
 						}
 					}

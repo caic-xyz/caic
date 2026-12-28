@@ -186,7 +186,7 @@ it("accepts immutable image resources and rejects external or alternate endpoint
   const { inputImageSource, inputImageViewURL } = await import("./runtimePath");
   const url = "/api/caic/v2/tasks/abc/input/def/images/0";
   expect(inputImageSource(url)).toBe(url);
-  expect(inputImageSource("/api/caic/v2/tasks/abc/input/def/images/0")).not.toBeNull();
+  expect(inputImageSource("/api/caic/v2/tasks/abc/prompt/images/0")).not.toBeNull();
   expect(inputImageSource(`/api/caic/v2/tasks/abc/attachments/${"a".repeat(64)}`)).toBeNull();
   for (const invalid of [
     "https://other.test/image.png",

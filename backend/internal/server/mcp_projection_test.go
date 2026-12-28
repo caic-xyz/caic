@@ -519,7 +519,7 @@ func TestMCPTask(t *testing.T) {
 	summer := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
 	w, s := apidto.FromTime(winter), apidto.FromTime(summer)
 	task := v2.Task{
-		InitialPrompt: "2099-01-19T13:30:00Z", StateUpdatedAt: w, StartedAt: w,
+		InitialPrompt: v2.Prompt{Text: "2099-01-19T13:30:00Z"}, StateUpdatedAt: w, StartedAt: w,
 		TurnStartedAt: s, RateLimit: v2.TaskRateLimit{Blocked: true, ResetsAt: s},
 		CIChecks: []v2.ForgeCheck{{QueuedAt: w, CompletedAt: w}, {StartedAt: s}},
 		Runtime:  v2.RuntimeInstance{RuntimeName: "docker", Sudo: true, SudoPassword: "sudo-secret", VNCPort: 5900},
@@ -544,7 +544,7 @@ func TestMCPTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(encoded), "0001-") || got.InitialPrompt != task.InitialPrompt {
+	if strings.Contains(string(encoded), "0001-") || got.InitialPrompt != task.InitialPrompt.Text {
 		t.Fatalf("zero time or arbitrary text altered: %s", encoded)
 	}
 	if got.RuntimeName != "docker" || strings.Contains(string(encoded), "sudo-secret") || strings.Contains(string(encoded), "5900") {

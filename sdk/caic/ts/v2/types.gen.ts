@@ -1365,7 +1365,8 @@ export interface TaskBackgroundItem {
 export interface Task {
   pendingInput: PendingInput | null;
   id: string;
-  initialPrompt: string;
+  /** Images are present only while the server that created the task runs. */
+  initialPrompt: Prompt;
   title: string;
   /** A user set the title; caic does not generate it. */
   titleManual?: boolean;

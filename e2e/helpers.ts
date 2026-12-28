@@ -287,7 +287,7 @@ export const test = base.extend<{
       // The fake backend is shared across workers. Retire only this test's
       // tasks so later pages and trace snapshots do not accumulate every
       // earlier conversation's active sidebar card and resource updates.
-      const tasks = ((await api.listTasks()) ?? []).filter((task) => task.initialPrompt.includes(testTag));
+      const tasks = ((await api.listTasks()) ?? []).filter((task) => task.initialPrompt.text.includes(testTag));
       await purgeTasks(
         api,
         tasks.map((task) => task.id),

@@ -59,6 +59,7 @@
 
 ## Fixes
 
+- The images of a new task's prompt show while the task starts, also when the prompt has no text. They used to appear only once the agent accepted the prompt. After a server restart, a task whose agent never accepted the prompt shows only its text. API v2: `Task.initialPrompt` is a `Prompt` with `text` and `images` instead of a string.
 - Diff, workspace files, processes, and VNC explain when the task is starting, stopping, stopped, crashed, failed, or purged. Choose **Revive** in the open view of a stopped or crashed task to reload it when the task is ready. The view shows when caic is preparing the task environment and starting the agent, and reports a failed revival beside **Revive**. If no startup update arrives within 30 seconds, you can retry. Saved attachments remain available. If a task has no virtual display, VNC explains how to enable one on a fork without trying to connect.
 - A tool call stays in the turn that made it. When the harness reported no token usage since the previous call, a call moved to a tool group of an earlier turn, and one of the messages around it could disappear, also within a turn.
 - A tooltip in the task list stays open, on its card, when another task appears or leaves above it. It used to close when the list was scrolled, and to stay behind when it was not.

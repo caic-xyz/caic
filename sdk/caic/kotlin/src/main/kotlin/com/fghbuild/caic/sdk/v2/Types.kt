@@ -2595,7 +2595,8 @@ data class TaskBackgroundItem(
 data class Task(
     val pendingInput: PendingInput?,
     val id: String,
-    val initialPrompt: String,
+    /** Images are present only while the server that created the task runs. */
+    val initialPrompt: Prompt,
     val title: String,
     /** A user set the title; caic does not generate it. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val titleManual: Boolean? = null,

@@ -361,10 +361,10 @@ func TestTaskService(t *testing.T) {
 		if len(tasks) != 2 {
 			t.Fatalf("task count = %d, want 2", len(tasks))
 		}
-		if got := tasks[0].InitialPrompt; got != "active" {
+		if got := tasks[0].InitialPrompt.Text; got != "active" {
 			t.Errorf("first task = %q, want active", got)
 		}
-		if got := tasks[1].InitialPrompt; got != "inactive" {
+		if got := tasks[1].InitialPrompt.Text; got != "inactive" {
 			t.Errorf("second task = %q, want inactive", got)
 		}
 	})

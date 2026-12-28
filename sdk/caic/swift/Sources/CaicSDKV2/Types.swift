@@ -2538,7 +2538,8 @@ public struct TaskBackgroundItem: Codable {
 public struct Task: Codable {
     public let pendingInput: PendingInput?
     public let id: String
-    public let initialPrompt: String
+    /// Images are present only while the server that created the task runs.
+    public let initialPrompt: Prompt
     public let title: String
     /// A user set the title; caic does not generate it.
     public let titleManual: Bool?
@@ -2688,7 +2689,7 @@ public struct Task: Codable {
         case gitHubToken
     }
 
-    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, titleManual: Bool? = nil, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, unmappedRepos: [UnmappedRepository]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
+    public init(pendingInput: PendingInput?, id: String, initialPrompt: Prompt, title: String, titleManual: Bool? = nil, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, unmappedRepos: [UnmappedRepository]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
         self.pendingInput = pendingInput
         self.id = id
         self.initialPrompt = initialPrompt
@@ -2756,7 +2757,7 @@ public struct Task: Codable {
         let c = try decoder.container(keyedBy: Self.CodingKeys.self)
         self.pendingInput = try c.decode(PendingInput?.self, forKey: .pendingInput)
         self.id = try c.decode(String.self, forKey: .id)
-        self.initialPrompt = try c.decode(String.self, forKey: .initialPrompt)
+        self.initialPrompt = try c.decode(Prompt.self, forKey: .initialPrompt)
         self.title = try c.decode(String.self, forKey: .title)
         self.titleManual = try c.decodeIfPresent(Bool.self, forKey: .titleManual)
         self.repos = try c.decodeIfPresent([TaskRepo].self, forKey: .repos)

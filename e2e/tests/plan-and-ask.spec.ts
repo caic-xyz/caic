@@ -8,7 +8,7 @@ async function submitAndGetId(page: import("@playwright/test").Page, api: APICli
   let taskId = "";
   await expect(async () => {
     const tasks = (await api.listTasks()) ?? [];
-    const task = tasks.find((t) => t.initialPrompt === prompt);
+    const task = tasks.find((t) => t.initialPrompt.text === prompt);
     expect(task).toBeTruthy();
     taskId = task!.id;
   }).toPass({ timeout: 10_000, intervals: [500] });

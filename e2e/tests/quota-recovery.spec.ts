@@ -25,7 +25,7 @@ async function finishRecovery(page: Page, api: APIClient, sourceID: string, prom
   let forkedID = "";
   await expect(async () => {
     const tasks = (await api.listTasks()) ?? [];
-    const forked = tasks.find((task) => task.initialPrompt === prompt);
+    const forked = tasks.find((task) => task.initialPrompt.text === prompt);
     expect(forked).toBeTruthy();
     forkedID = forked!.id;
   }).toPass({ timeout: 10_000, intervals: [250] });
@@ -68,7 +68,7 @@ test("desktop quota recovery continues in a fork and preserves the source", asyn
   await expect(page).toHaveURL(new RegExp(`/task/@${forkedID}`));
 
   const unchangedSource = await api.getTask(source.id);
-  expect(unchangedSource.initialPrompt).toBe(source.initialPrompt);
+  expect(unchangedSource.initialPrompt).toEqual(source.initialPrompt);
   expect(unchangedSource.state).toBe("out_of_quota");
   expect(unchangedSource.rateLimit?.blocked).toBe(true);
   expect(unchangedSource.runtime.id).toBe(source.runtime.id);

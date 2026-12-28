@@ -10339,7 +10339,8 @@
             "type": "boolean"
           },
           "initialPrompt": {
-            "type": "string"
+            "$ref": "#/components/schemas/Prompt",
+            "description": "Images are present only while the server that created the task runs."
           },
           "numTurns": {
             "type": "integer",

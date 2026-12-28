@@ -80,7 +80,10 @@ func Task(in *TaskInput) (v2.Task, error) {
 	}
 
 	out := v2.Task{
-		InitialPrompt:    t.InitialPrompt.Text,
+		InitialPrompt: v2.Prompt{
+			Text:   t.InitialPrompt.Text,
+			Images: inputImages(fmt.Sprintf("/api/caic/v2/tasks/%s/prompt/images", t.ID), len(t.InitialPrompt.Images)),
+		},
 		ForkedFromTaskID: t.ForkedFromTaskID,
 		ParentTaskID:     t.ParentTaskID,
 		CaicMCP:          t.CaicMCP,
@@ -186,12 +189,8 @@ func Task(in *TaskInput) (v2.Task, error) {
 	}
 	out.Owner = in.Owner
 	if q := in.PendingInput; q != nil {
-		pending := &v2.PendingInput{ID: q.ID, Prompt: v2.Prompt{Text: q.Prompt.Text, Images: make([]v2.InputImage, 0, len(q.Prompt.Images))}, Delivering: q.Delivering, Error: q.Error, Delivered: q.Delivered}
-		for index := range q.Prompt.Images {
-			url := fmt.Sprintf("/api/caic/v2/tasks/%s/input/%s/images/%d", t.ID, q.ID, index)
-			pending.Prompt.Images = append(pending.Prompt.Images, InputImage(url))
-		}
-		out.PendingInput = pending
+		images := inputImages(fmt.Sprintf("/api/caic/v2/tasks/%s/input/%s/images", t.ID, q.ID), len(q.Prompt.Images))
+		out.PendingInput = &v2.PendingInput{ID: q.ID, Prompt: v2.Prompt{Text: q.Prompt.Text, Images: images}, Delivering: q.Delivering, Error: q.Error, Delivered: q.Delivered}
 	}
 	return out, nil
 }
