@@ -14,9 +14,6 @@ async function expectApart(first: Locator, second: Locator) {
   expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
 }
 
-// The error box on a card ignores clicks and can cover the card's center.
-const openFromTitle = (card: Locator) => card.locator("strong").click();
-
 for (const size of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
@@ -200,7 +197,7 @@ test("a sync that fails after its task is left shows once, on the card or in the
     "Could not sync. Another action on this task is still running. Try again when it ends.",
   );
   await expect(alert).toHaveCount(1);
-  await openFromTitle(card);
+  await card.click();
   await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
   await expect(alert).toHaveCount(1);
 });
@@ -227,7 +224,7 @@ test("a push refused after its task is left shows on the card, and can be forced
   const card = page.locator(`[data-task-id="${id}"]`);
   const reason = "The safety checks flagged key.env: possible API key detected.";
   await expect(card.getByRole("alert")).toHaveText(`Could not sync. ${reason}`);
-  await openFromTitle(card);
+  await card.click();
   await expect(page.getByRole("button", { name: /^Force Push/ })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page.getByRole("alert")).toContainText("key.env: possible API key detected");
@@ -274,7 +271,7 @@ test("a failed answer shows on the card after a failed push, and outlives the ne
   await expect(card.getByRole("alert")).toContainText(
     "Could not sync. The Git remote refused the request or could not be reached.",
   );
-  await openFromTitle(card);
+  await card.click();
   await page.getByTestId("ask-option-Redis").click();
   await page.getByTestId("ask-submit").click();
   await expect(page.getByTestId("task-message-area").getByRole("alert")).toBeVisible();

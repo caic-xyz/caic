@@ -1109,12 +1109,14 @@ describe("TaskCard", () => {
   });
 
   it("shows a failed menu sync on the card until dismissed, unless the open task shows it", async () => {
-    vi.spyOn(api, "syncTask").mockRejectedValue(new APIError(502, "REMOTE_FAILED"));
+    vi.spyOn(api, "syncTask").mockRejectedValue(new APIError(502, "REMOTE_FAILED", undefined, null, "r1"));
+    const onClick = vi.fn();
     const [actionError, setActionError] = createSignal<TaskActionError | null>(null);
     const [selected, setSelected] = createSignal(false);
     const { container } = renderCard(() => (
       <TaskCard
         {...props({ selected: selected() })}
+        onClick={onClick}
         actionError={actionError()}
         onDismissError={() => setActionError(null)}
         onSyncError={setActionError}
@@ -1130,7 +1132,12 @@ describe("TaskCard", () => {
     setSelected(true);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     setSelected(false);
+    fireEvent.click(screen.getByText("Details"));
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(/^Could not sync/));
+    expect(onClick).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

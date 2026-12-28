@@ -734,7 +734,12 @@ export default function TaskCard(props: TaskCardProps) {
         {/* The open task shows this failure beside its prompt. */}
         <Show when={!props.selected && props.actionError}>
           {(error) => (
-            <div onClick={(event) => event.stopPropagation()}>
+            <div
+              onClick={(event) => {
+                // The message opens the task, like the rest of the card; its controls do not.
+                if (event.target.closest("button, details")) event.stopPropagation();
+              }}
+            >
               <Alert onDismiss={() => props.onDismissError()} error={error()} />
             </div>
           )}
