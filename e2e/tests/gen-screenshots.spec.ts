@@ -1078,6 +1078,7 @@ test("generate subagent screenshots", async ({ page, api }) => {
     "Background: 2 agents",
   );
   await expect(page.getByTestId("background-strip").getByTestId("background-chip")).toHaveCount(2);
+  await expect(view.getByTestId("agent-model")).toHaveText(/^opus-5-6 · high · [\d.]+kt$/);
   await captureScreenshotPair(page, "desktop", "task-subagent");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-subagent");

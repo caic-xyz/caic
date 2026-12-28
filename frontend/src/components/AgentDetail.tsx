@@ -1,4 +1,4 @@
-// AgentDetail shows one subagent beside the conversation as a single transcript with a turn per run: its loaded skills, then each run's prompt, live output, and result, with past turns collapsed as in the conversation, with steps to the task's other subagents and a link to their list.
+// AgentDetail shows one subagent beside the conversation as a single transcript with a turn per run: its model, context size, and loaded skills, then each run's prompt, live output, and result, with past turns collapsed as in the conversation, with steps to the task's other subagents and a link to their list.
 
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show, type Accessor } from "solid-js";
 import { A } from "@solidjs/router";
@@ -15,6 +15,7 @@ import { groupAnchor, turnAnchor } from "../anchorKeys";
 import type { AnswerControls } from "../answerDraft";
 import { useArrowStepping } from "../arrowStepping";
 import { errorMessage } from "../errors";
+import { formatTokens } from "../formatting";
 import {
   aggregateMessageGroups,
   IncrementalMessageGrouper,
@@ -26,7 +27,7 @@ import { createActivityHistory } from "../historyDisclosure";
 import type { AgentListNavigationState } from "../openAgent";
 import { createHistoryScroll } from "../historyScroll";
 import { loadedSkills } from "../loadedSkills";
-import { nativeActivityStatus, NativeActivityTracker, nativeTerminal } from "../nativeSubagents";
+import { nativeActivityStatus, NativeActivityTracker, nativeModelEffort, nativeTerminal } from "../nativeSubagents";
 import { abortOnUserScroll, REVEAL_TIMEOUT_MS, revealElement, waitForElement } from "../revealElement";
 import { useTaskStartDir, useTaskTimeline } from "../TaskTimelineContext";
 import ActionButton from "./ActionButton";
@@ -145,6 +146,26 @@ export default function AgentDetail(props: AgentDetailProps) {
   );
 }
 
+// ModelLine shows the model, effort, and context size of the latest API call,
+// each when the harness reports it, in the form of the task card's model line.
+function ModelLine(props: { activity: HistoryActivity }) {
+  const model = () => nativeModelEffort(props.activity);
+  const tokens = () => props.activity.contextTokens ?? 0;
+  return (
+    <Show when={model() || tokens() > 0}>
+      <span class={styles.model} data-testid="agent-model">
+        <Show when={model()}>
+          {(value) => <span title={value().prefixed ? value().full : undefined}>{value().text}</span>}
+        </Show>
+        <Show when={tokens() > 0}>
+          <Show when={model()}>{" · "}</Show>
+          <span title={`${tokens().toLocaleString()} tokens of context`}>{formatTokens(tokens())}</span>
+        </Show>
+      </span>
+    </Show>
+  );
+}
+
 // identityTitle names the harness's opaque IDs, which only a hover shows.
 function identityTitle({ id, groupID }: HistoryActivity): string {
   return `Identity: ${id}${groupID ? `\nGroup: ${groupID}` : ""}`;
@@ -219,8 +240,11 @@ function AgentTranscript(props: {
 
   return (
     <>
-      {/* The view opens at the latest output, so the skills stay outside the scrolling transcript, beside the stepper. */}
-      <SkillStrip taskId={props.taskId} skills={skills()} label="Subagent skills" />
+      {/* The view opens at the latest output, so these stay outside the scrolling transcript, beside the stepper. */}
+      <div class={styles.facts}>
+        <ModelLine activity={latestRun(props.turns).activity} />
+        <SkillStrip taskId={props.taskId} skills={skills()} label="Subagent skills" />
+      </div>
       <div
         ref={setArea}
         class={styles.transcript}

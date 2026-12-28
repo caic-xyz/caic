@@ -2865,6 +2865,7 @@ ownership revisions from new actor output.
 | `bodyThrough` | `uint64` |  | yes |
 | `ownershipThrough` | `uint64` |  | yes |
 | `runs` | `HistoryActivityRun[]` | Runs lists every run of a resumed subagent in execution order. The last one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is absent for a subagent that ran once. |  |
+| `contextTokens` | `int` | ContextTokens is the context size of the subagent's latest API call, zero when the harness reports no call of its own. |  |
 
 ### HistoryBackgroundCommand
 

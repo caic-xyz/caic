@@ -7406,6 +7406,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "contextTokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "ContextTokens is the context size of the subagent's latest API call, zero\nwhen the harness reports no call of its own."
+          },
           "effort": {
             "type": "string"
           },

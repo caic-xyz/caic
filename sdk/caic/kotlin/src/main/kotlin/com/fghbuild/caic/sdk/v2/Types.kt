@@ -4116,6 +4116,11 @@ data class HistoryActivity(
      * absent for a subagent that ran once.
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runs: List<HistoryActivityRun>? = null,
+    /**
+     * ContextTokens is the context size of the subagent's latest API call, zero
+     * when the harness reports no call of its own.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val contextTokens: Int? = null,
 )
 
 /**

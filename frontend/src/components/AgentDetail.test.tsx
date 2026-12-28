@@ -83,7 +83,8 @@ function actorFixture(events: HistoryEvent[]) {
   };
   const publish = (manifest: ReturnType<typeof historyManifest>) => handlers?.onManifest?.(manifest);
   const advance = (event: HistoryEvent) => publish(checkpoint(event));
-  return { view, setOpen, setToolKey, requests, advance, checkpoint, publish };
+  const report = (facts: Partial<HistoryActivity>) => setActivity((previous) => ({ ...previous, ...facts }));
+  return { view, setOpen, setToolKey, report, requests, advance, checkpoint, publish };
 }
 describe("subagent view", () => {
   it("shows the runs of a resumed agent as turns of one transcript", async () => {
@@ -177,6 +178,16 @@ describe("subagent view", () => {
       "first-skillsecond-skill",
     );
     expect(screen.queryByRole("button", { name: "Next subagent" })).not.toBeInTheDocument();
+  });
+  it("shows the model, effort, and context size that the harness reports", async () => {
+    const fixture = actorFixture([lifecycle(1, "running", "")]);
+    expect(screen.queryByTestId("agent-model")).not.toBeInTheDocument();
+    fixture.report({ contextTokens: 197_000 });
+    expect(screen.getByTestId("agent-model")).toHaveTextContent(/^197kt$/);
+    fixture.report({ model: "claude-opus-5-6" });
+    expect(screen.getByTestId("agent-model")).toHaveTextContent(/^opus-5-6 · 197kt$/);
+    fixture.report({ effort: "high" });
+    expect(screen.getByTestId("agent-model")).toHaveTextContent(/^opus-5-6 · high · 197kt$/);
   });
   it("explains an unreported result while preserving identity and prompt", async () => {
     actorFixture([lifecycle(1, "unknown", "")]);

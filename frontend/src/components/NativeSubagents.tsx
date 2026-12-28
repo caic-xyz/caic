@@ -75,9 +75,9 @@ function RunsDuration(props: { runs: AgentTurns; settled: boolean }) {
 }
 
 // NativeAgentSummary identifies one run or all runs of an agent: its scope,
-// name, latest lifecycle status, reported model and effort, and duration.
-// countTurns adds the number of runs, for a row that does not show them.
-export function NativeAgentSummary(props: { runs: AgentTurns; settled: boolean; countTurns?: boolean }) {
+// name, latest lifecycle status, and duration. row adds the number of runs and
+// the reported model and effort, which the agent's own view shows elsewhere.
+export function NativeAgentSummary(props: { runs: AgentTurns; settled: boolean; row?: boolean }) {
   const activity = () => latestRun(props.runs).activity;
   return (
     <span class={styles.summaryContent}>
@@ -91,10 +91,10 @@ export function NativeAgentSummary(props: { runs: AgentTurns; settled: boolean; 
         {activity().label || "Unnamed"}
       </Clipped>
       <NativeActivityStatus activity={activity()} settled={props.settled} />
-      <Show when={props.countTurns && props.runs.length > 1}>
+      <Show when={props.row && props.runs.length > 1}>
         <span class={styles.turns}>{props.runs.length} turns</span>
       </Show>
-      <Show when={nativeModelEffort(activity())}>
+      <Show when={props.row && nativeModelEffort(activity())}>
         {(value) => (
           <Clipped class={styles.model} title={value().full} partial={value().prefixed}>
             {value().text}
@@ -168,7 +168,7 @@ export default function NativeAgents(props: {
                   </time>
                 )}
               </Show>
-              <NativeAgentSummary runs={turns()} settled={props.settled} countTurns />
+              <NativeAgentSummary runs={turns()} settled={props.settled} row />
               <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
             </a>
           )}

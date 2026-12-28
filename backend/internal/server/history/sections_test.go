@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/maruel/apisdkgen/apidto"
 )
@@ -340,6 +341,46 @@ func TestSectionIndex(t *testing.T) {
 		}
 		if before[0].TextCount != 2 || resolved[0].TextCount != 1 {
 			t.Fatal("published snapshots were mutated")
+		}
+	})
+	t.Run("subagent context sizes", func(t *testing.T) {
+		t.Parallel()
+		s := newSectionIndex()
+		at := time.UnixMilli(1000)
+		call := func(source agent.UsageMessage, input int) *agent.UsageMessage {
+			source.Usage = agent.Usage{InputTokens: 1, CacheReadInputTokens: input - 1, OutputTokens: 500}
+			return &source
+		}
+		var own, cumulative, perCall, delegated agent.UsageMessage
+		own.Source.AgentID, own.ReportedModel = "own", "model"
+		cumulative.Source.AgentID, cumulative.ReportedModel, cumulative.ModelDerived = "own", "model", true
+		perCall.Source.AgentID, perCall.ModelDerived, perCall.PerCall = "thread", true, true
+		delegated.Source.DelegationToolUseID, delegated.ReportedModel = "spawn", "model"
+		for i, m := range []agent.Message{
+			call(own, 100),
+			call(own, 200),
+			call(cumulative, 900),
+			call(perCall, 300),
+			call(delegated, 700),
+			call(agent.UsageMessage{ReportedModel: "model"}, 5000), // The root's own call.
+		} {
+			s.observeRaw(m, at.Add(time.Duration(i)*time.Second))
+		}
+		for i, id := range []string{"own", "thread", "delegated", "silent"} {
+			n := &v2.EventNativeSubagent{ID: id, Status: v2.EventNativeSubagentStatusRunning}
+			if id == "delegated" {
+				n.ToolUseID = "spawn"
+			}
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: n}})
+		}
+		_, metadata := s.snapshot()
+		got := map[string]int{}
+		for i := range metadata.Activities {
+			got[metadata.Activities[i].ID] = metadata.Activities[i].ContextTokens
+		}
+		want := map[string]int{"own": 200, "thread": 300, "delegated": 700, "silent": 0}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("contexts = %v, want %v", got, want)
 		}
 	})
 	t.Run("compact numeric and activity metadata", func(t *testing.T) {

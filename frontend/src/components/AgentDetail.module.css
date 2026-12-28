@@ -14,7 +14,7 @@
   font-size: 0.85rem;
 }
 
-/* The skills wrap in the first column, and the stepper keeps the top end corner. */
+/* The model line and skills wrap in the first column, and the stepper keeps the top end corner. */
 .body {
   display: grid;
   flex: 1;
@@ -32,6 +32,21 @@
   align-items: center;
   align-self: start;
   margin: -0.25rem 0 0.25rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: center;
+}
+
+/* The same margins as the skills beside it. */
+.model {
+  margin: -0.2rem 0 0.5rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
 }
 
 .listLink {

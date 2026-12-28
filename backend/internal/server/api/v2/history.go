@@ -419,6 +419,9 @@ type HistoryActivity struct {
 	// one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
 	// absent for a subagent that ran once.
 	Runs []HistoryActivityRun `json:"runs,omitempty"`
+	// ContextTokens is the context size of the subagent's latest API call, zero
+	// when the harness reports no call of its own.
+	ContextTokens int `json:"contextTokens,omitzero"`
 }
 
 // HistoryActivityRun is one run of a resumed native subagent. SectionID is the

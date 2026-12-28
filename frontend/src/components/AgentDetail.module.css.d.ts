@@ -3,8 +3,10 @@ declare const classes: {
   readonly "body": string;
   readonly "container": string;
   readonly "content": string;
+  readonly "facts": string;
   readonly "heading": string;
   readonly "listLink": string;
+  readonly "model": string;
   readonly "notFound": string;
   readonly "note": string;
   readonly "position": string;

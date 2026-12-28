@@ -2356,6 +2356,7 @@ export function validateHistoryActivity(raw: ValidatorInput): HistoryActivity {
     bodyThrough: asNumber(obj["bodyThrough"], "HistoryActivity.bodyThrough"),
     ownershipThrough: asNumber(obj["ownershipThrough"], "HistoryActivity.ownershipThrough"),
     ...(Object.prototype.hasOwnProperty.call(obj, "runs") ? { runs: validateArray(obj["runs"], "HistoryActivity.runs", (v) => validateHistoryActivityRun(v)) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "contextTokens") ? { contextTokens: asNumber(obj["contextTokens"], "HistoryActivity.contextTokens") } : {}),
   };
 }
 

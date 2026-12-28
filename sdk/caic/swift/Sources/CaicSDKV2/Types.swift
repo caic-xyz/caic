@@ -5573,6 +5573,9 @@ public struct HistoryActivity: Codable {
     /// one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
     /// absent for a subagent that ran once.
     public let runs: [HistoryActivityRun]?
+    /// ContextTokens is the context size of the subagent's latest API call, zero
+    /// when the harness reports no call of its own.
+    public let contextTokens: Int?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -5595,9 +5598,10 @@ public struct HistoryActivity: Codable {
         case bodyThrough
         case ownershipThrough
         case runs
+        case contextTokens
     }
 
-    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int, runs: [HistoryActivityRun]? = nil) {
+    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int, runs: [HistoryActivityRun]? = nil, contextTokens: Int? = nil) {
         self.id = id
         self.runID = runID
         self.sectionID = sectionID
@@ -5618,6 +5622,7 @@ public struct HistoryActivity: Codable {
         self.bodyThrough = bodyThrough
         self.ownershipThrough = ownershipThrough
         self.runs = runs
+        self.contextTokens = contextTokens
     }
 
     public init(from decoder: Decoder) throws {
@@ -5642,6 +5647,7 @@ public struct HistoryActivity: Codable {
         self.bodyThrough = try c.decode(Int.self, forKey: .bodyThrough)
         self.ownershipThrough = try c.decode(Int.self, forKey: .ownershipThrough)
         self.runs = try c.decodeIfPresent([HistoryActivityRun].self, forKey: .runs)
+        self.contextTokens = try c.decodeIfPresent(Int.self, forKey: .contextTokens)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -5666,6 +5672,7 @@ public struct HistoryActivity: Codable {
         try c.encode(self.bodyThrough, forKey: .bodyThrough)
         try c.encode(self.ownershipThrough, forKey: .ownershipThrough)
         try c.encodeIfPresent(self.runs, forKey: .runs)
+        try c.encodeIfPresent(self.contextTokens, forKey: .contextTokens)
     }
 }
 

@@ -70,6 +70,7 @@ type sectionIndex struct {
 	// with the session identity contextSession tracks as the task does.
 	contextMeter   agent.ContextMeter
 	contextSession agent.SessionMetadata
+	contexts       childContexts
 	// turnStarts holds the position that started each turn in turns, which
 	// bounds the projected records a turn timeline scans.
 	turnStarts        []v2.HistoryPosition
@@ -353,10 +354,12 @@ func (s *sectionIndex) observeStart(p v2.HistoryPosition, ts int64) {
 // observeRaw folds one raw message into the root context size and the work
 // clock. Raw messages carry what projected events omit: failed questions,
 // presented plans, delivery completion, and results that the harness follows
-// with a turn.
+// with a turn. A subagent's new context size starts no revision of its own: the
+// tool results and lifecycle reports that follow the call do.
 func (s *sectionIndex) observeRaw(msg agent.Message, at time.Time) {
 	s.contextMeter.Observe(msg, s.contextSession.SessionID)
 	s.contextSession.Apply(msg)
+	s.contexts.observe(msg, at)
 	if s.clock.observe(msg, at) {
 		s.revision++
 	}
@@ -468,6 +471,7 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
+	contexts := s.contexts.byActivity(s.ownership())
 	metadata.Activities = make([]v2.HistoryActivity, 0, len(s.activities))
 	for id := range s.activities {
 		a := s.activities[id]
@@ -475,6 +479,7 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 		if len(s.activityRuns[id]) > 1 {
 			a.Runs = s.runsOf(&a)
 		}
+		a.ContextTokens = contexts[id].tokens
 		metadata.Activities = append(metadata.Activities, a)
 	}
 	slices.SortFunc(metadata.Activities, func(a, b v2.HistoryActivity) int {

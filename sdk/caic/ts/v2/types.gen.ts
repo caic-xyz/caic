@@ -2823,6 +2823,11 @@ export interface HistoryActivity {
    * absent for a subagent that ran once.
    */
   runs?: HistoryActivityRun[];
+  /**
+   * ContextTokens is the context size of the subagent's latest API call, zero
+   * when the harness reports no call of its own.
+   */
+  contextTokens?: number /* int */;
 }
 
 /**
