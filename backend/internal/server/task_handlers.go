@@ -67,7 +67,7 @@ func (h *taskHandlers) pollCI(ctx context.Context) {
 		stop := context.AfterFunc(h.workers.ctx, cancel) //nolint:contextcheck // preserve request identity while binding polling to router shutdown
 		defer stop()
 		defer cancel()
-		h.ciSvc.PollCIForActiveRepos(pollCtx)
+		h.ciSvc.PollCI(pollCtx)
 	})
 }
 
@@ -240,6 +240,10 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			// Emit a status event when runtime/history restoration transitions
 			// (in-progress -> completed | failed).
 			if settledLoading != prevSettledLoading || settledError != prevSettledError {
+				// Settled tasks load last; check the repos that only they use.
+				if h.ciSvc != nil && !settledLoading && prevSettledLoading {
+					h.pollCI(ctx)
+				}
 				prevSettledLoading = settledLoading
 				prevSettledError = settledError
 				if err := emitRestorationStatusEvent(stream, settledLoading, settledError); err != nil {

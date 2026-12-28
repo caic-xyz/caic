@@ -80,7 +80,11 @@ type Backend interface {
 
 	// Repos.
 	RepoInfoFor(relPath string) RepoInfo
+	// ListActiveRepos returns the forge repos of non-terminal tasks.
 	ListActiveRepos() []RepoInfo
+	// ListIdleRepos returns the other forge repos that the task list shows as
+	// a heading: the primary repos of terminal tasks.
+	ListIdleRepos() []RepoInfo
 	SetRepoCIStatusIfChanged(relPath, sha string, result forgecache.Result) bool
 
 	// Notifications.

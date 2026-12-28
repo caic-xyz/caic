@@ -100,44 +100,20 @@ func (a *ciAdapter) RepoInfoFor(relPath string) ci.RepoInfo {
 	if !ok || checkout.Repository == nil {
 		return ci.RepoInfo{}
 	}
-	return ci.RepoInfo{
-		RelPath:    checkout.RelPath,
-		BaseBranch: checkout.BaseBranch,
-		ForgeKind:  checkout.Repository.ForgeKind,
-		ForgeOwner: checkout.Repository.ForgeOwner,
-		ForgeRepo:  checkout.Repository.ForgeRepo,
-	}
+	return ciRepoInfo(checkout)
 }
 
 // ListActiveRepos returns repos with forge info that have active (non-terminal) tasks.
 func (a *ciAdapter) ListActiveRepos() []ci.RepoInfo {
-	active := make(map[string]struct{})
-	a.taskMgr.Range(func(_ ksid.ID, e *taskmgr.Entry) bool {
-		if e.Result() != nil {
-			return true
-		}
-		for _, m := range e.Task().ReposSnapshot() {
-			active[m.Name] = struct{}{}
-		}
-		return true
-	})
-	var out []ci.RepoInfo
-	for checkout := range a.checkouts.Checkouts() {
-		if checkout.Repository == nil || checkout.Repository.ForgeOwner == "" {
-			continue
-		}
-		if _, ok := active[checkout.RelPath]; !ok {
-			continue
-		}
-		out = append(out, ci.RepoInfo{
-			RelPath:    checkout.RelPath,
-			BaseBranch: checkout.BaseBranch,
-			ForgeKind:  checkout.Repository.ForgeKind,
-			ForgeOwner: checkout.Repository.ForgeOwner,
-			ForgeRepo:  checkout.Repository.ForgeRepo,
-		})
-	}
-	return out
+	active, _ := a.taskRepos()
+	return a.forgeRepos(active)
+}
+
+// ListIdleRepos returns repos with forge info that are the primary repo of a
+// terminal task and have no active task.
+func (a *ciAdapter) ListIdleRepos() []ci.RepoInfo {
+	_, idle := a.taskRepos()
+	return a.forgeRepos(idle)
 }
 
 // SetRepoCIStatusIfChanged updates the cached CI status for relPath.
@@ -148,3 +124,51 @@ func (a *ciAdapter) SetRepoCIStatusIfChanged(relPath, sha string, result forgeca
 
 // Prefs returns the user preferences store.
 func (a *ciAdapter) Prefs() *preferences.Store { return a.prefs }
+
+// taskRepos returns the disjoint sets of active and idle repo names.
+func (a *ciAdapter) taskRepos() (active, idle map[string]struct{}) {
+	active = make(map[string]struct{})
+	idle = make(map[string]struct{})
+	a.taskMgr.Range(func(_ ksid.ID, e *taskmgr.Entry) bool {
+		if e.Result() != nil {
+			if p := e.Task().Primary(); p != nil {
+				idle[p.Name] = struct{}{}
+			}
+			return true
+		}
+		for _, m := range e.Task().ReposSnapshot() {
+			active[m.Name] = struct{}{}
+		}
+		return true
+	})
+	for name := range active {
+		delete(idle, name)
+	}
+	return active, idle
+}
+
+// forgeRepos returns the named checkouts that have forge info.
+func (a *ciAdapter) forgeRepos(names map[string]struct{}) []ci.RepoInfo {
+	var out []ci.RepoInfo
+	for checkout := range a.checkouts.Checkouts() {
+		if checkout.Repository == nil || checkout.Repository.ForgeOwner == "" {
+			continue
+		}
+		if _, ok := names[checkout.RelPath]; !ok {
+			continue
+		}
+		out = append(out, ciRepoInfo(checkout))
+	}
+	return out
+}
+
+// ciRepoInfo converts a checkout with a non-nil Repository.
+func ciRepoInfo(checkout *repo.Checkout) ci.RepoInfo {
+	return ci.RepoInfo{
+		RelPath:    checkout.RelPath,
+		BaseBranch: checkout.BaseBranch,
+		ForgeKind:  checkout.Repository.ForgeKind,
+		ForgeOwner: checkout.Repository.ForgeOwner,
+		ForgeRepo:  checkout.Repository.ForgeRepo,
+	}
+}

@@ -69,6 +69,7 @@ func (b *testCIBackend) RepoInfoFor(relPath string) ci.RepoInfo {
 }
 
 func (b *testCIBackend) ListActiveRepos() []ci.RepoInfo { return nil }
+func (b *testCIBackend) ListIdleRepos() []ci.RepoInfo   { return nil }
 
 func (b *testCIBackend) SetRepoCIStatusIfChanged(relPath, sha string, result forgecache.Result) bool {
 	return b.repoStatus.SetResultIfChanged(relPath, sha, result)

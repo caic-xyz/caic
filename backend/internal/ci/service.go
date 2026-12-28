@@ -35,6 +35,7 @@ type Service struct {
 
 	pollMu  sync.Mutex
 	polling map[string]struct{}
+	polled  map[pollKey]pollOutcome
 
 	workerMu  sync.Mutex
 	closed    bool
@@ -57,6 +58,7 @@ func NewService(log *slog.Logger, cache *forgecache.Cache, provider genai.Provid
 		provider:  provider,
 		backend:   backend,
 		polling:   make(map[string]struct{}),
+		polled:    make(map[pollKey]pollOutcome),
 		cancel:    cancel,
 		workerCtx: ctx,
 		workers:   workers,
@@ -292,12 +294,11 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 	}
 }
 
-// PollCIForActiveRepos checks the default branch CI status for all repos that
-// have active (non-terminal) tasks. ctx must carry the user's auth token (via
+// PollCI checks the default branch CI status of the repos that tasks use. It
+// checks repos with active tasks on every call, then idle repos not checked
+// within idlePollInterval. ctx must carry the user's auth token (via
 // [context.WithoutCancel] so it is not cancelled when the SSE request ends).
-// The outer timeout scales with repo count. A standard check needs up to two
-// API calls, with additional annotation lookups for cancelled Actions jobs.
-func (svc *Service) PollCIForActiveRepos(ctx context.Context) {
+func (svc *Service) PollCI(ctx context.Context) {
 	// SSE connections and ticks can overlap. Run one round per account so
 	// an older healthy round cannot resolve a newer failing round's alert.
 	ownerID := ""
@@ -316,38 +317,19 @@ func (svc *Service) PollCIForActiveRepos(ctx context.Context) {
 		delete(svc.polling, ownerID)
 		svc.pollMu.Unlock()
 	}()
-	active := svc.backend.ListActiveRepos()
 
-	// The budget includes headroom for the 1 QPS throttle and retry backoff.
-	total := time.Duration(5*len(active)+60) * time.Second
-	ctx, cancel := context.WithTimeout(ctx, total)
-	defer cancel()
+	r := pollRound{svc: svc, ownerID: ownerID}
+	r.poll(ctx, svc.backend.ListActiveRepos(), false)
+	// List idle repos only now, to include tasks restored in the meantime.
+	r.poll(ctx, svc.backend.ListIdleRepos(), true)
 
-	var details []WarningDetail
-	healthy := len(active) > 0
-	for _, info := range active {
-		f := svc.backend.ForgeForInfo(ctx, &info)
-		if f == nil {
-			healthy = false
-			continue
-		}
-		rctx, rcancel := context.WithTimeout(ctx, 60*time.Second)
-		err := svc.pollRepoCIOnce(rctx, info, f)
-		rcancel()
-		if err != nil {
-			healthy = false
-			if !errors.Is(err, forge.ErrNotFound) {
-				details = append(details, WarningDetail{Repo: info.RelPath, Error: err.Error()})
-			}
-		}
-	}
 	// Empty/no-access rounds and canceled rounds do not prove recovery.
-	if len(details) > 0 {
-		slices.SortFunc(details, func(a, b WarningDetail) int { return strings.Compare(a.Repo, b.Repo) })
-		if err := svc.backend.UpdateWarning(ctx, WarningCategoryCIPollFailed, "CI polling failed. CI status may be out of date.", details); err != nil {
+	if len(r.details) > 0 {
+		slices.SortFunc(r.details, func(a, b WarningDetail) int { return strings.Compare(a.Repo, b.Repo) })
+		if err := svc.backend.UpdateWarning(ctx, WarningCategoryCIPollFailed, "CI polling failed. CI status may be out of date.", r.details); err != nil {
 			svc.log.ErrorContext(ctx, "publish CI warning", "err", err)
 		}
-	} else if healthy && ctx.Err() == nil {
+	} else if r.succeeded && !r.noAccess && ctx.Err() == nil {
 		if err := svc.backend.ResolveWarning(ctx, WarningCategoryCIPollFailed); err != nil {
 			svc.log.ErrorContext(ctx, "resolve CI warning", "err", err)
 		}
@@ -523,4 +505,82 @@ func (svc *Service) pollRepoCIOnce(ctx context.Context, info RepoInfo, f forge.F
 	}
 	svc.SetRepoCIStatus(info.RelPath, sha, result)
 	return nil
+}
+
+// idlePollInterval is the minimum time between two checks by one account of a
+// repo without active tasks. Purged tasks can list many repos, and each check
+// costs at least one request of the account's forge rate limit.
+const idlePollInterval = 15 * time.Minute
+
+// pollKey identifies a repo checked with one account's forge credentials.
+type pollKey struct {
+	ownerID string
+	relPath string
+}
+
+// pollOutcome is the result of the latest check of a repo.
+type pollOutcome struct {
+	at  time.Time
+	err error
+}
+
+// pollRound accumulates the outcome of one account's polling round.
+type pollRound struct {
+	svc       *Service
+	ownerID   string
+	details   []WarningDetail
+	succeeded bool // At least one repo was checked successfully.
+	noAccess  bool // A repo with active tasks is inaccessible.
+}
+
+// poll checks repos in sequence. For idle repos, it skips recent checks but
+// still reports their failures, and it ignores inaccessible repos: a purged
+// task can outlive its remote repository.
+func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
+	// A standard check needs up to two API calls, with additional annotation
+	// lookups for cancelled Actions jobs. The budget includes headroom for the
+	// 1 QPS throttle and retry backoff.
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(5*len(repos)+60)*time.Second)
+	defer cancel()
+	for _, info := range repos {
+		key := pollKey{ownerID: r.ownerID, relPath: info.RelPath}
+		if idle {
+			r.svc.pollMu.Lock()
+			last, ok := r.svc.polled[key]
+			r.svc.pollMu.Unlock()
+			if ok && time.Since(last.at) < idlePollInterval {
+				r.addFailure(info.RelPath, last.err)
+				continue
+			}
+		}
+		f := r.svc.backend.ForgeForInfo(ctx, &info)
+		if f == nil {
+			r.noAccess = r.noAccess || !idle
+			continue
+		}
+		at := time.Now()
+		rctx, rcancel := context.WithTimeout(ctx, 60*time.Second)
+		err := r.svc.pollRepoCIOnce(rctx, info, f)
+		rcancel()
+		if ctx.Err() == nil {
+			r.svc.pollMu.Lock()
+			r.svc.polled[key] = pollOutcome{at: at, err: err}
+			r.svc.pollMu.Unlock()
+		}
+		if err == nil {
+			r.succeeded = true
+			continue
+		}
+		if errors.Is(err, forge.ErrNotFound) {
+			r.noAccess = r.noAccess || !idle
+		}
+		r.addFailure(info.RelPath, err)
+	}
+}
+
+// addFailure records a check's error unless the repo is inaccessible.
+func (r *pollRound) addFailure(relPath string, err error) {
+	if err != nil && !errors.Is(err, forge.ErrNotFound) {
+		r.details = append(r.details, WarningDetail{Repo: relPath, Error: err.Error()})
+	}
 }

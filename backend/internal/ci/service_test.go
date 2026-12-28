@@ -37,6 +37,44 @@ import (
 )
 
 func TestService(t *testing.T) {
+	t.Run("PollCI", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cache, err := forgecache.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := &pollBackend{
+				active: []RepoInfo{{RelPath: "active", ForgeRepo: "active"}},
+				idle:   []RepoInfo{{RelPath: "gone", ForgeRepo: "gone"}, {RelPath: "idle", ForgeRepo: "idle"}},
+				client: pollForge{
+					calls: map[string]int{},
+					errs:  map[string]error{"gone": forge.ErrNotFound, "idle": errors.New("unavailable")},
+				},
+			}
+			svc := NewService(logtest.New(t), cache, nil, b)
+			t.Cleanup(svc.Close)
+			check := func(active, idle, warnings int) {
+				svc.PollCI(t.Context())
+				c := b.client.calls
+				if c["active"] != active || c["idle"] != idle || c["gone"] != idle || len(b.warning) != warnings {
+					t.Fatalf("calls = %v, warning = %+v, want %d active, %d idle, %d warnings", c, b.warning, active, idle, warnings)
+				}
+			}
+			check(1, 1, 1)
+			clear(b.client.errs)
+			b.client.errs["gone"] = forge.ErrNotFound
+			// A skipped repo keeps its failure visible.
+			check(2, 1, 1)
+			time.Sleep(15 * time.Minute)
+			// An inaccessible idle repo does not block recovery.
+			check(3, 2, 0)
+			// A repo that turns idle right after a check waits its interval.
+			b.idle = append(b.idle, b.active...)
+			b.active = nil
+			check(3, 2, 0)
+		})
+	})
 	t.Run("automation admission across suspension and reenable", func(t *testing.T) {
 		t.Parallel()
 		for _, operation := range []string{"apply result", "create PR", "detached worker", "monitor"} {
@@ -371,6 +409,48 @@ type prCreatedTransport struct{}
 
 func (prCreatedTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusCreated, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"number":42,"head":{"sha":"abc"}}`))}, nil
+}
+
+type pollBackend struct {
+	notificationBackend
+
+	active, idle []RepoInfo
+	client       pollForge
+	warning      []WarningDetail
+}
+
+func (b *pollBackend) ListActiveRepos() []RepoInfo                         { return b.active }
+func (b *pollBackend) ListIdleRepos() []RepoInfo                           { return b.idle }
+func (b *pollBackend) ForgeForInfo(context.Context, *RepoInfo) forge.Forge { return &b.client }
+func (b *pollBackend) SetRepoCIStatusIfChanged(string, string, forgecache.Result) bool {
+	return false
+}
+
+func (b *pollBackend) UpdateWarning(_ context.Context, _ WarningCategory, _ string, details []WarningDetail) error {
+	b.warning = details
+	return nil
+}
+
+func (b *pollBackend) ResolveWarning(context.Context, WarningCategory) error {
+	b.warning = nil
+	return nil
+}
+
+// pollForge counts the requests for each repo.
+type pollForge struct {
+	forge.Forge
+
+	calls map[string]int
+	errs  map[string]error
+}
+
+func (f *pollForge) GetDefaultBranchSHA(_ context.Context, _, repoName, _ string) (string, error) {
+	f.calls[repoName]++
+	return "sha", f.errs[repoName]
+}
+
+func (f *pollForge) GetCheckRuns(context.Context, string, string, string) ([]forge.CheckRun, error) {
+	return nil, nil
 }
 
 type notificationBackend struct{ Backend }

@@ -6,6 +6,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `app_test.go`: Tests application startup readiness, background restoration, settled history, obsolete replay cleanup, and provider ownership.
 - `bot_client.go`: Bot client adapter for task creation and forge comment resolution.
 - `ci_adapter.go`: CI service adapter bridging caic stores to the ci.Backend interface.
+- `ci_adapter_test.go`: Tests which repositories the CI adapter reports as active and idle.
 - `data/v1/data.go`: app settings schema v1: session secret, OAuth signing key, Tailscale API key and tags
 - `data/v1/schema.go`: Storage schema specification for settings.json.
 - `import_ci.go`: Import-time wiring of forge/CI monitoring for restored tasks.

@@ -235,45 +235,45 @@ func TestCIPollWarnings(t *testing.T) {
 			t.Fatal(err)
 		}
 		svc := ci.NewService(logtest.New(t), cache, nil, b)
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		first := w.Since("", 0)
 		if len(first) != 1 || len(first[0].Details) != 2 || first[0].Details[0].Repo != "a" || first[0].Details[1].Error != "checks request failed" {
 			t.Fatalf("round not aggregated: %+v", first)
 		}
 		f.shaErrors["a"] = errors.New("different failure")
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID || got[0].Details[0].Error != "different failure" {
 			t.Fatalf("ongoing outage changed identity: %+v", got)
 		}
 		b.client = nil
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		b.client = f
 		f.shaErrors["a"] = forge.ErrNotFound
 		f.checkErrors["b"] = forge.ErrNotFound
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
 			t.Fatalf("no-access round falsely recovered: %+v", got)
 		}
 		clear(f.shaErrors)
 		clear(f.checkErrors)
 		f.shaErrors["a"] = forge.ErrNotFound
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
 			t.Fatalf("partial access falsely recovered: %+v", got)
 		}
 		clear(f.shaErrors)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		svc.PollCIForActiveRepos(ctx)
+		svc.PollCI(ctx)
 		if got := w.Since("", 0); len(got) != 1 {
 			t.Fatalf("canceled round falsely recovered: %+v", got)
 		}
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		if got := w.Since("", 0); len(got) != 0 {
 			t.Fatalf("healthy round did not recover: %+v", got)
 		}
 		f.shaErrors["a"] = errors.New("new outage")
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		if got := w.Since("", 0); len(got) != 1 || got[0].ID == first[0].ID {
 			t.Fatalf("later outage reused ID: %+v", got)
 		}
@@ -292,13 +292,13 @@ func TestCIPollWarnings(t *testing.T) {
 		t.Cleanup(cancel)
 		var workers sync.WaitGroup
 		t.Cleanup(func() { cancel(); workers.Wait() })
-		workers.Go(func() { svc.PollCIForActiveRepos(ctx) })
+		workers.Go(func() { svc.PollCI(ctx) })
 		select {
 		case <-f.entered:
 		case <-ctx.Done():
 			t.Fatal("poll did not start")
 		}
-		svc.PollCIForActiveRepos(t.Context())
+		svc.PollCI(t.Context())
 		select {
 		case <-f.entered:
 			t.Fatal("overlapping poll reached forge")
@@ -321,7 +321,7 @@ func TestCIPollWarnings(t *testing.T) {
 		t.Cleanup(cancel)
 		var wg sync.WaitGroup
 		for _, id := range []string{"a", "b"} {
-			wg.Go(func() { svc.PollCIForActiveRepos(auth.NewContext(ctx, &auth.User{ID: id})) })
+			wg.Go(func() { svc.PollCI(auth.NewContext(ctx, &auth.User{ID: id})) })
 		}
 		for range 2 {
 			select {
