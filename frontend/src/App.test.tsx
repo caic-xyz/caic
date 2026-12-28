@@ -902,9 +902,15 @@ describe("App task-list SSE recovery", () => {
     fireEvent.click(revive);
     expect(api.reviveTask).toHaveBeenCalledWith(task.id);
     expect(revive).toBeDisabled();
-    pending.resolve({ status: "ok" });
+    expect(pane.getByRole("status")).toHaveTextContent("Requesting revival");
+    pending.resolve({ status: "provisioning" });
+    await waitFor(() => expect(pane.getByRole("status")).toHaveTextContent("Waiting for the task to start"));
+    dispatchSSE({ kind: "patch", patch: { id: task.id, title: "Updated title" } });
+    expect(revive).toBeDisabled();
     dispatchSSE({ kind: "patch", patch: { id: task.id, state: "provisioning" } });
-    expect(await screen.findByText("The diff is unavailable until this task finishes starting.")).toBeInTheDocument();
+    expect(pane.getByRole("status")).toHaveTextContent("Preparing the task environment");
+    dispatchSSE({ kind: "patch", patch: { id: task.id, state: "starting" } });
+    expect(pane.getByRole("status")).toHaveTextContent("Starting the agent");
     expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
     dispatchSSE({ kind: "patch", patch: { id: task.id, state: "running" } });
     await waitFor(() => expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1));
@@ -942,6 +948,44 @@ describe("App task-list SSE recovery", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(pane.getByRole("button", { name: "Revive" })).toBeEnabled();
     expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
+  });
+
+  it("allows a retry if an accepted revival never changes the task", async () => {
+    initialTaskSnapshot = [makeTask({ state: "stopped" })];
+    vi.mocked(api.reviveTask).mockResolvedValue({ status: "provisioning" });
+    renderApp("/task/@task1+do-something/diff");
+    const pane = within(await screen.findByRole("region", { name: "Diff" }));
+    vi.useFakeTimers();
+    const button = pane.getByRole("button", { name: "Revive" });
+    fireEvent.click(button);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pane.getByRole("alert")).toHaveTextContent("No startup update received");
+    expect(button).toBeEnabled();
+    expect(api.reviveTask).toHaveBeenCalledTimes(1);
+    dispatchSSE({ kind: "patch", patch: { id: "task1", state: "provisioning" } });
+    vi.advanceTimersByTime(60_000);
+    expect(pane.queryByRole("alert")).toBeNull();
+    expect(pane.getByRole("status")).toHaveTextContent("Preparing the task environment");
+  });
+
+  it("reports a crash during revival and clears it on retry", async () => {
+    initialTaskSnapshot = [makeTask({ state: "crashed", error: "Previous crash" })];
+    vi.mocked(api.reviveTask).mockResolvedValue({ status: "provisioning" });
+    renderApp("/task/@task1+do-something/diff");
+    const pane = within(await screen.findByRole("region", { name: "Diff" }));
+    fireEvent.click(pane.getByRole("button", { name: "Revive" }));
+    dispatchSSE({ kind: "patch", patch: { id: "task1", state: "starting" } });
+    expect(pane.queryByRole("alert")).toBeNull();
+    dispatchSSE({ kind: "patch", patch: { id: "task1", state: "crashed", error: null } });
+    const failure = await pane.findByRole("alert");
+    expect(failure).toHaveTextContent("Could not revive the task");
+    dispatchSSE({ kind: "patch", patch: { id: "task1", error: "Agent startup timed out" } });
+    expect(failure).toHaveTextContent("Agent startup timed out");
+    expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
+    fireEvent.click(pane.getByRole("button", { name: "Revive" }));
+    expect(pane.queryByRole("alert")).toBeNull();
+    dispatchSSE({ kind: "patch", patch: { id: "task1", state: "waiting" } });
+    await waitFor(() => expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1));
   });
 
   it("reports a late revival failure in the conversation after closing the diff", async () => {

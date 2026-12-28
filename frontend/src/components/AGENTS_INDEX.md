@@ -139,7 +139,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `RetryButton.module.css`: A running retry turns its icon.
 - `RetryButton.tsx`: Icon-only retry action for content that did not load and recovers only on request.
 - `RuntimeView.module.css`: Unavailable runtime views retain their task toolbar and recovery controls.
-- `RuntimeView.tsx`: Mount live task views only while the runtime is available, with in-place recovery after a stop or crash.
+- `RuntimeView.tsx`: Gate live task views on runtime availability and report revival progress and failures in place.
 - `SearchableSelect.module.css`: Reusable searchable select (combobox) component styles.
 - `SearchableSelect.test.tsx`: Tests for the SearchableSelect combobox: filtering, keyboard navigation,
 - `SearchableSelect.tsx`: Reusable searchable select (combobox) with keyboard navigation and optional grouped options.

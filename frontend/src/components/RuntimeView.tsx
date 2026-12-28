@@ -1,7 +1,7 @@
-// Mount live task views only while the runtime is available, with in-place recovery after a stop or crash.
+// Gate live task views on runtime availability and report revival progress and failures in place.
 
-import { createSignal, onCleanup, Show, type JSX } from "solid-js";
-import type { TaskState } from "@sdk/types.gen";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from "solid-js";
+import type { Task, TaskState } from "@sdk/types.gen";
 import { useAppState } from "../AppState";
 import type { ErrorMessage } from "../errors";
 import { canRevive, runtimeAvailable } from "../taskStates";
@@ -29,7 +29,6 @@ export default function RuntimeView(props: {
   const s = useAppState();
   const route = useTaskRoute();
   const task = () => s.taskById(props.taskId);
-  const state = () => task()?.state;
   const noDisplay = () => props.name === "VNC" && !task()?.runtime.display && !task()?.runtime.vncPort;
   const subject = () => {
     switch (props.name) {
@@ -44,10 +43,10 @@ export default function RuntimeView(props: {
     }
   };
   return (
-    <Show when={state()}>
+    <Show when={task()}>
       {(current) => (
         <Show
-          when={runtimeAvailable(current()) && !noDisplay()}
+          when={runtimeAvailable(current().state) && !noDisplay()}
           fallback={
             <section class={styles.pane} aria-label={props.name}>
               <TaskViewHeader
@@ -60,21 +59,7 @@ export default function RuntimeView(props: {
                   branch={task()?.repos?.[0]?.branch ?? ""}
                 />
               </TaskViewHeader>
-              <div class={styles.notice}>
-                <Show when={!runtimeAvailable(current())}>
-                  <p role="status">
-                    {subject()} is unavailable {reasons[current()] ?? "until this task finishes starting"}.
-                  </p>
-                </Show>
-                <Show when={noDisplay() && (runtimeAvailable(current()) || canRevive(current()))}>
-                  <p role="status">
-                    This task has no virtual display. Fork the task with the virtual display enabled to see its screen.
-                  </p>
-                </Show>
-                <Show when={canRevive(current()) && !noDisplay()}>
-                  <ReviveButton taskId={props.taskId} />
-                </Show>
-              </div>
+              <RuntimeNotice task={current()} subject={subject()} noDisplay={noDisplay()} />
             </section>
           }
         >
@@ -85,28 +70,95 @@ export default function RuntimeView(props: {
   );
 }
 
-// A failure belongs beside the button that started the request. If the user has
-// already left this pane, the task's conversation or card takes over.
-function ReviveButton(props: { taskId: string }) {
+// The server accepts a revival before it publishes the first state change.
+// Only a new state or error can distinguish a failed attempt from the
+// stopped or crashed task that was already on screen.
+function RuntimeNotice(props: { task: Task; subject: string; noDisplay: boolean }) {
   const s = useAppState();
-  const [error, setError] = createSignal<ErrorMessage | null>(null);
+  const [revival, setRevival] = createSignal<"idle" | "requested" | "failed" | ErrorMessage>("idle");
+  const reviving = () => revival() === "requested";
+  const error = (): ErrorMessage | null => {
+    const result = revival();
+    if (typeof result !== "string") return result;
+    // The task error can arrive in a later update than the crash.
+    return result === "failed" ? { text: "Could not revive the task.", details: props.task.error ?? null } : null;
+  };
+  const state = () => props.task.state;
+  const pending = () => s.actionPending(props.task.id);
   let disposed = false;
   onCleanup(() => {
     disposed = true;
   });
+
+  createEffect(
+    on(
+      () => props.task,
+      (task, previous) => {
+        if (!previous) return;
+        if (task.state === "provisioning" || task.state === "starting") {
+          // The task menu can also start revival while this view is open.
+          if (canRevive(previous.state)) setRevival("requested");
+          return;
+        }
+        if (
+          task.state === previous.state &&
+          task.stateUpdatedAt.getTime() === previous.stateUpdatedAt.getTime() &&
+          task.error === previous.error
+        )
+          return;
+        if (reviving() && (canRevive(task.state) || task.state === "failed")) {
+          setRevival("failed");
+        } else if (task.state !== previous.state) {
+          setRevival("idle");
+        }
+      },
+    ),
+  );
+
+  // A rejected setup can leave the task with exactly its previous state
+  // and error, in which case the stream has no change to send. Allow a
+  // manual retry without imposing a deadline on provisioning or startup.
+  const awaitingUpdate = createMemo(() => reviving() && !pending() && canRevive(state()));
+  createEffect(() => {
+    if (!awaitingUpdate()) return;
+    const timer = setTimeout(() => {
+      setRevival({ text: "No startup update received. You can try again.", details: null });
+    }, 30_000);
+    onCleanup(() => clearTimeout(timer));
+  });
+
   function revive() {
-    setError(null);
-    s.handleRevive(props.taskId, (id, failure) => {
-      if (!disposed) setError(failure);
-      else if (s.taskById(id)) s.setTaskActionError(id, failure);
+    setRevival("requested");
+    s.handleRevive(props.task.id, (id, failure) => {
+      if (!disposed) {
+        setRevival(failure);
+      } else if (s.taskById(id)) s.setTaskActionError(id, failure);
     });
   }
+
+  function status() {
+    if (state() === "provisioning") return "Preparing the task environment…";
+    if (state() === "starting") return "Starting the agent…";
+    if (reviving()) return pending() ? "Requesting revival…" : "Waiting for the task to start…";
+    return `${props.subject} is unavailable ${reasons[state()] ?? "until this task finishes starting"}.`;
+  }
+
   return (
-    <>
-      <Button type="button" loading={s.actionPending(props.taskId)} onClick={revive}>
-        Revive
-      </Button>
-      <Show when={error()}>{(message) => <Alert error={message()} onDismiss={() => setError(null)} />}</Show>
-    </>
+    <div class={styles.notice}>
+      <Show when={!runtimeAvailable(state())}>
+        <p role="status">{status()}</p>
+      </Show>
+      <Show when={props.noDisplay && (runtimeAvailable(state()) || canRevive(state()))}>
+        <p role="status">
+          This task has no virtual display. Fork the task with the virtual display enabled to see its screen.
+        </p>
+      </Show>
+      <Show when={canRevive(state()) && !props.noDisplay}>
+        <Button type="button" loading={reviving()} disabled={pending()} onClick={revive}>
+          Revive
+        </Button>
+      </Show>
+      <Show when={error()}>{(message) => <Alert error={message()} onDismiss={() => setRevival("idle")} />}</Show>
+    </div>
   );
 }
