@@ -2,6 +2,7 @@
 // and a failed load.
 
 import { createHash, randomBytes } from "node:crypto";
+import { createServer } from "node:http";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { ErrorResponse, OAuthGrantsResp } from "../../sdk/caic/ts/v2/types.gen";
 import { expect, test, API_PREFIX, apiRoute } from "../helpers";
@@ -9,8 +10,21 @@ import { expect, test, API_PREFIX, apiRoute } from "../helpers";
 const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
 if (!origin) throw new Error("Missing configured auth test origin");
 
-// The client never runs: the test intercepts the redirect to read the authorization code.
-const redirectURI = "http://127.0.0.1:9/callback";
+// Serves an MCP client's loopback redirect URI. A page route cannot stand in for it: Playwright routes only the first
+// URL of a redirect chain, and the consent form reaches the callback through a redirect.
+async function serveCallback() {
+  const server = createServer((_request, response) => response.end("authorized"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("OAuth callback server did not start");
+  return {
+    redirectURI: `http://127.0.0.1:${address.port}/callback`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
 
 // Sign the context in at the e2e GitLab provider; the request follows its redirects back to caic.
 async function signIn(context: BrowserContext) {
@@ -19,7 +33,7 @@ async function signIn(context: BrowserContext) {
 
 // Authorizes a newly registered MCP client as the signed-in user, through the consent page, and exchanges its code,
 // as an MCP client such as Claude Code does. Returns the client ID.
-async function connectClient(page: Page, clientName: string): Promise<string> {
+async function connectClient(page: Page, clientName: string, redirectURI: string): Promise<string> {
   const request = page.context().request;
   const registered = await request.post("/oauth/register", {
     data: {
@@ -43,16 +57,11 @@ async function connectClient(page: Page, clientName: string): Promise<string> {
     state: "fixture-state",
     resource,
   }).toString();
-  const callback = Promise.withResolvers<URL>();
-  await page.route(`${redirectURI}**`, async (route) => {
-    callback.resolve(new URL(route.request().url()));
-    await route.fulfill({ body: "authorized" });
-  });
   await page.goto(authorize.toString());
   await page.getByRole("button", { name: "Authorize", exact: true }).click();
-  const code = (await callback.promise).searchParams.get("code");
+  await page.waitForURL((url) => url.href.startsWith(redirectURI));
+  const code = new URL(page.url()).searchParams.get("code");
   expect(code).toEqual(expect.any(String));
-  await page.unroute(`${redirectURI}**`);
   const token = await request.post("/oauth/token", {
     form: {
       grant_type: "authorization_code",
@@ -68,12 +77,13 @@ async function connectClient(page: Page, clientName: string): Promise<string> {
 }
 
 test("lists an authorized MCP client and revokes its access", async ({ browser }) => {
+  const callback = await serveCallback();
   const context = await browser.newContext({ baseURL: origin });
   try {
     await signIn(context);
     const page = await context.newPage();
     const clientName = `Fixture MCP client ${randomBytes(4).toString("hex")}`;
-    const clientID = await connectClient(page, clientName);
+    const clientID = await connectClient(page, clientName, callback.redirectURI);
 
     await page.goto("/settings?section=server");
     const section = page.getByRole("region", { name: "MCP clients" });
@@ -89,6 +99,7 @@ test("lists an authorized MCP client and revokes its access", async ({ browser }
     expect(grants.grants?.find((grant) => grant.clientID === clientID)?.status).toBe("revoked");
   } finally {
     await context.close();
+    callback.close();
   }
 });
 
