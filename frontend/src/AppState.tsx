@@ -70,6 +70,7 @@ import {
   type ErrorMessage,
   type TaskActionError,
 } from "./errors";
+import { servesNewBuild } from "./newBuild";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -422,9 +423,14 @@ function createAppStore() {
     return names;
   }
   const [reloadHeld, setReloadHeld] = createSignal(false);
-  const loadNewBuild = () => {
-    if (dialogOpen() || unstoredInput().length > 0) setReloadHeld(true);
-    else window.location.reload();
+  /** loadNewBuild reports whether the page reloads now; otherwise a message asks the user to reload. */
+  const loadNewBuild = (): boolean => {
+    if (dialogOpen() || unstoredInput().length > 0) {
+      setReloadHeld(true);
+      return false;
+    }
+    window.location.reload();
+    return true;
   };
   createEffect(() => {
     // An open dialog hides the messages, also from screen readers.
@@ -1117,7 +1123,6 @@ function createAppStore() {
         },
       };
     }
-    const initialScriptSrc = document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.src ?? "";
     let latestFocus: string | undefined;
 
     const taskConnection = createConnection((attempt) => {
@@ -1286,13 +1291,9 @@ function createAppStore() {
         void refreshServerConfig(currentStream);
         attempt.opened();
         // Check if frontend was rebuilt while disconnected.
-        fetchServer("/index.html", { signal: attempt.signal })
-          .then((r) => r.text())
-          .then((html) => {
-            if (!currentStream()) return;
-            const m = html.match(/<script[^>]+src="([^"]*\/assets\/[^"]+)"/);
-            if (!m?.[1] || !initialScriptSrc || initialScriptSrc.endsWith(m[1])) return;
-            loadNewBuild();
+        servesNewBuild(attempt.signal)
+          .then((isNew) => {
+            if (isNew && currentStream()) loadNewBuild();
           })
           .catch(() => {});
       });
@@ -2072,6 +2073,7 @@ function createAppStore() {
     // warnings
     warnings,
     dismissWarning,
+    loadNewBuild,
     // clone dialog
     cloneOpen,
     setCloneOpen,

@@ -350,6 +350,39 @@ test("drafts survive the reload that loads a new build", async ({ page, api, uni
   await expect(page.getByTestId("prompt-input")).toHaveText("Unsent new task");
 });
 
+// The history can answer from an upgraded server before the task stream reconnects and compares the bundles.
+test("a page that cannot read the new server's data loads the new build", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("incompatible history"));
+  await waitForTaskState(api, id, "waiting");
+  const build = page.waitForResponse("**/index.html");
+  await page.goto("/");
+  await build;
+  await page.route(
+    "**/index.html",
+    (route) => route.fulfill({ contentType: "text/html", body: '<script src="/assets/next-build.js"></script>' }),
+    { times: 1 },
+  );
+  await page.route(
+    apiRoute(`/tasks/${id}/history/manifest`),
+    async (route) => {
+      const response = await route.fetch();
+      const manifest = await response.json();
+      // This build requires anchorAt.
+      manifest.metadata.activities = [{ id: "agent", sectionID: "0", status: "running" }];
+      await route.fulfill({ response, json: manifest });
+    },
+    { times: 1 },
+  );
+  const crash = page.waitForEvent("console", (message) => message.text().includes("reading 'getTime'"));
+  await Promise.all([
+    page.waitForEvent("load", { timeout: 30_000 }),
+    crash,
+    page.locator(`[data-task-id="${id}"]`).click(),
+  ]);
+  await expect(page.getByTestId("task-detail-prompt")).toBeVisible();
+  await expect(page.getByTestId("error-fallback")).toHaveCount(0);
+});
+
 // The page keeps its time origin while no reload replaces it.
 async function expectReloadHeld(page: Page, notice: string, reveal: () => Promise<void>) {
   const origin = await page.evaluate(() => performance.timeOrigin);

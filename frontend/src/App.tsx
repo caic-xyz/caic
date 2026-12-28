@@ -24,6 +24,7 @@ import { currentErrorReport } from "./errorReport";
 import { copyText } from "./clipboard";
 import { errorMessage, type ErrorMessage, NetworkError } from "./errors";
 import { CodeLoadError } from "./codeLoad";
+import { servesNewBuild } from "./newBuild";
 import { AppStateProvider, useAppState } from "./AppState";
 import { accountKey, useAuth } from "./AuthContext";
 import LoginPage from "./pages/LoginPage";
@@ -42,8 +43,24 @@ import { getVoiceTaskNumber, voiceAvailable, voiceConnected } from "./voiceTaskS
 import styles from "./App.module.css";
 import { useTaskView } from "./taskView";
 
-/** Fallback UI shown when an ErrorBoundary catches a render error. */
-function ErrorFallback(props: { error: unknown; reset: () => void }) {
+/**
+ * Fallback UI shown when an ErrorBoundary catches a render error. After a server upgrade, this page can read a response
+ * of the new API before the task stream reconnects and finds the new build, or lose that stream to the error. So look
+ * for a new build here, and show the error only without one or when loadNewBuild holds the reload.
+ */
+function ErrorFallback(props: { error: unknown; reset: () => void; loadNewBuild: () => boolean }) {
+  const [checkingBuild, setCheckingBuild] = createSignal(true);
+  const disposal = new AbortController();
+  onCleanup(() => disposal.abort());
+  onMount(() => {
+    void servesNewBuild(AbortSignal.any([disposal.signal, AbortSignal.timeout(5000)]))
+      // The error shows when the server cannot tell its build.
+      .catch(() => false)
+      .then((isNew) => {
+        if (disposal.signal.aborted) return;
+        if (!isNew || !props.loadNewBuild()) setCheckingBuild(false);
+      });
+  });
   const [copyError, setCopyError] = createSignal<ErrorMessage | null>(null);
   const [copied, setCopied] = createSignal(false);
   const codeLoadFailure = () => props.error instanceof CodeLoadError;
@@ -69,28 +86,30 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
   }
 
   return (
-    <PageNotice
-      title={codeLoadFailure() ? "Page content could not be loaded" : "Something went wrong"}
-      data-testid="error-fallback"
-      actions={
-        <>
-          <Show when={!reloadRequired()}>
-            <Button type="button" variant="gray" onClick={props.reset}>
-              Try again
+    <Show when={!checkingBuild()} fallback={<p role="status">Loading page…</p>}>
+      <PageNotice
+        title={codeLoadFailure() ? "Page content could not be loaded" : "Something went wrong"}
+        data-testid="error-fallback"
+        actions={
+          <>
+            <Show when={!reloadRequired()}>
+              <Button type="button" variant="gray" onClick={props.reset}>
+                Try again
+              </Button>
+            </Show>
+            <Button type="button" variant="gray" onClick={() => window.location.reload()}>
+              Reload page
             </Button>
-          </Show>
-          <Button type="button" variant="gray" onClick={() => window.location.reload()}>
-            Reload page
-          </Button>
-          <Button type="button" variant="gray" onClick={() => void copyDiagnosticDetails()}>
-            {copied() ? "Copied details" : "Copy diagnostic details"}
-          </Button>
-        </>
-      }
-      footer={<Show when={copyError()}>{(error) => <Alert error={error()} />}</Show>}
-    >
-      <Alert error={{ text: message().text, details: report() }} />
-    </PageNotice>
+            <Button type="button" variant="gray" onClick={() => void copyDiagnosticDetails()}>
+              {copied() ? "Copied details" : "Copy diagnostic details"}
+            </Button>
+          </>
+        }
+        footer={<Show when={copyError()}>{(error) => <Alert error={error()} />}</Show>}
+      >
+        <Alert error={{ text: message().text, details: report() }} />
+      </PageNotice>
+    </Show>
   );
 }
 
@@ -236,7 +255,11 @@ function Shell(props: { children?: JSX.Element }) {
                 </Show>
               </header>
 
-              <ErrorBoundary fallback={(error: unknown, reset) => <ErrorFallback error={error} reset={reset} />}>
+              <ErrorBoundary
+                fallback={(error: unknown, reset) => (
+                  <ErrorFallback error={error} reset={reset} loadNewBuild={s.loadNewBuild} />
+                )}
+              >
                 <ConversationViewportContext.Provider value={conversationViewport}>
                   <MarkdownConversationContext.Provider value={s.resolveConversationHref}>
                     <Suspense fallback={<p role="status">Loading page…</p>}>{props.children}</Suspense>
@@ -306,7 +329,18 @@ export default function App(props: { children?: JSX.Element }) {
   };
 
   return (
-    <ErrorBoundary fallback={(error: unknown, reset) => <ErrorFallback error={error} reset={reset} />}>
+    <ErrorBoundary
+      fallback={(error: unknown, reset) => (
+        <ErrorFallback
+          error={error}
+          reset={reset}
+          loadNewBuild={() => {
+            window.location.reload();
+            return true;
+          }}
+        />
+      )}
+    >
       <HostModeProvider>
         <Show
           when={accountScope()}
