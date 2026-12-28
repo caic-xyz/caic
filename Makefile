@@ -171,19 +171,18 @@ git-hooks: frontend-deps
 	    echo "core.hooksPath is '$$hooks', want scripts/hooks; run make git-hooks" >&2; exit 1; \
 	  }
 
-# Local behavioral tests reuse installed Chrome; CI and visuals use pinned
-# Chromium. Download only its headless shell when the shared detector needs it.
+# Local behavioral tests reuse installed Chrome; CI uses pinned Chromium. Download
+# only its headless shell when the shared detector needs it.
 playwright-browser: frontend-deps
 	@pnpm --silent exec tsx e2e/browser.ts --install
 
-# Browser setup and screenshot rendering must both select the bundled shell.
+# The script downloads the pinned Chromium headless shell when it is missing.
 # e2e/fonts.conf pins the fonts, so CI checks the images that a development
 # container publishes. A check takes about two minutes, and an update three.
-screenshots-check screenshots-update: export CAIC_E2E_VISUALS := 1
-screenshots-check: frontend-build playwright-browser
+screenshots-check: frontend-build
 	@uv run --locked python scripts/visual_screenshots.py --check
 
-screenshots-update: frontend-build playwright-browser
+screenshots-update: frontend-build
 	@uv run --locked python scripts/visual_screenshots.py
 
 upgrade:

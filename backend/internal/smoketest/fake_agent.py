@@ -9,11 +9,13 @@
 # text deltas followed by complete messages.  Exits on EOF or null-byte
 # sentinel.  Used by the caic -tags e2e server for e2e testing.
 
+import contextlib
 import json
 import os
 import re
 import sys
 import time
+from collections.abc import Iterator
 
 JOKES = [
     "Why do programmers prefer dark mode? Because light attracts bugs.",
@@ -469,6 +471,17 @@ def emit(obj: dict) -> None:
     )
     sys.stdout.write(envelope + "\n")
     sys.stdout.flush()
+
+
+@contextlib.contextmanager
+def fixture_time() -> Iterator[None]:
+    """Time the enclosed messages by the fixture clock alone, from the previous message on."""
+    global fixture_clock
+    fixture_clock = True
+    try:
+        yield
+    finally:
+        fixture_clock = False
 
 
 def advance_clock(ms: int) -> None:
@@ -977,12 +990,8 @@ def emit_turn_timeline_turn(turns: int) -> None:
     reports the command's end. The fixture clock alone times the scenario, so
     every offset from the turn start repeats exactly.
     """
-    global fixture_clock
-    fixture_clock = True
-    try:
+    with fixture_time():
         emit_turn_timeline_records(turns)
-    finally:
-        fixture_clock = False
 
 
 def emit_turn_timeline_records(turns: int) -> None:
@@ -1128,7 +1137,14 @@ def emit_native_subagents_turn(turns: int) -> None:
     """Emit canonical concurrent activity; this is UI coverage, not harness evidence."""
     # Parent narration before, between, and after the runs gives the transcript
     # the content boundaries the UI anchors each settled card to.
+    # The first one follows the prompt in real time; the fixture clock alone times
+    # the rest, so the durations that the run cards show repeat exactly.
     emit_text("Delegating the review to two parallel agents and a chained batch.")
+    with fixture_time():
+        emit_native_subagents_records(turns)
+
+
+def emit_native_subagents_records(turns: int) -> None:
     visual = os.environ.get("CAIC_E2E_VISUALS") == "1"
     for identity in ("joker", "reviewer"):
         emit(

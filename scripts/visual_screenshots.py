@@ -261,6 +261,16 @@ def require_available_loopback_ports(ports: tuple[int, ...]) -> None:
             listener.close()
 
 
+def ensure_browser() -> None:
+    """Download the Chromium headless shell that Playwright pins, unless it is present."""
+    subprocess.run(
+        ["pnpm", "--silent", "exec", "tsx", "e2e/browser.ts", "--install"],
+        cwd=ROOT_DIR,
+        env={**os.environ, "CAIC_E2E_VISUALS": "1"},
+        check=True,
+    )
+
+
 def run_frontend_spec(command: list[str], env: dict[str, str]) -> None:
     """Run a frontend visual spec quietly, replaying full output on failure."""
     result = subprocess.run(
@@ -461,6 +471,7 @@ def main() -> int:
     if missing := missing_font_packages():
         print(f"Documentation screenshots need these packages: {' '.join(missing)}", file=sys.stderr)
         return 1
+    ensure_browser()
     if not args.check:
         recover_images(ROOT_DIR, SCREENSHOT_DIR, validate_previous_images)
 
