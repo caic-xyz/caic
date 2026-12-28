@@ -10876,7 +10876,8 @@
             "format": "int64"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "Remote URL, as an HTTPS browse URL when the remote's format converts to one."
           }
         },
         "required": [

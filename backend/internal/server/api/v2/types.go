@@ -1288,8 +1288,8 @@ type GitRepositoryState struct {
 // not synchronize it to the host. Its container path identifies it.
 type UnmappedRepository struct {
 	ContainerPath string `json:"containerPath"`
-	Error         string `json:"error,omitempty"` // Git could not inspect the repository; the counts are zero.
-	URL           string `json:"url,omitempty"`
+	Error         string `json:"error,omitempty"`  // Git could not inspect the repository; the counts are zero.
+	URL           string `json:"url,omitempty"`    // Remote URL, as an HTTPS browse URL when the remote's format converts to one.
 	Branch        string `json:"branch,omitempty"` // Empty when HEAD is detached.
 	Changed       int    `json:"changed"`          // Tracked paths with staged or unstaged changes.
 	Untracked     int    `json:"untracked"`

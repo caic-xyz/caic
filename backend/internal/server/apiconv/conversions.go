@@ -8,6 +8,7 @@ import (
 	"time"
 
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/caic-xyz/md/git"
 	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -351,7 +352,7 @@ func UnmappedRepos(repos []logv4.UnmappedRepo) []v2.UnmappedRepository {
 		out[i] = v2.UnmappedRepository{
 			ContainerPath: u.ContainerPath,
 			Error:         u.Error,
-			URL:           u.URL,
+			URL:           git.RemoteToHTTPS(u.URL),
 			Branch:        u.Branch,
 			Changed:       u.Changed,
 			Untracked:     u.Untracked,

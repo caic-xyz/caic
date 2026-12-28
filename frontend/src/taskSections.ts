@@ -2,6 +2,8 @@
 
 import type { Task, TaskState } from "@sdk/types.gen";
 
+import { naturalCompare } from "./ordering";
+
 type TaskSection = "active" | "stopped" | "purged";
 
 export interface RepoGroup {
@@ -37,9 +39,6 @@ function taskSection(state: TaskState): TaskSection {
       return "active";
   }
 }
-
-const naturalCompare = (a: string, b: string) =>
-  a.localeCompare(b, navigator.language, { numeric: true, sensitivity: "base" });
 
 // Sort by length first (longer = larger numeric value), then lexicographically.
 // Plain lexicographic comparison fails across different lengths: "B" > "1A" in

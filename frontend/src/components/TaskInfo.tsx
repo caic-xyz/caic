@@ -1,26 +1,36 @@
 // Task metadata pane for launch config and runtime facts.
 
-import { For, Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
 import TaskViewHeader from "./TaskViewHeader";
 import TaskViewTitle from "./TaskViewTitle";
 
-import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
+import type {
+  TaskInfo as TaskInfoData,
+  TaskInfoCacheMount,
+  TaskInfoMount,
+  TaskInfoRepo,
+  UnmappedRepository,
+} from "@sdk/types.gen";
 
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage } from "../errors";
 import Alert from "./Alert";
+import { UnmappedRepoBadge } from "./RepoStateIcons";
 import RetryButton from "./RetryButton";
 import Table from "./Table";
 import styles from "./TaskInfo.module.css";
 import { api } from "../api";
 import { harnessLabel } from "../harnessLabels";
+import { naturalCompare, orderRepos } from "../ordering";
+import { unmappedRepoName } from "../unmappedRepos";
 
 interface Props {
   taskId: string;
   repo: string;
   branch: string;
   taskPath: string;
+  unmappedRepos?: readonly UnmappedRepository[];
   onTaskRefreshError?: (taskId: string, err: unknown) => boolean;
 }
 
@@ -43,11 +53,7 @@ function readOnlyText(v?: boolean): string {
 }
 
 function compareText(a?: string, b?: string): number {
-  return (a || "").localeCompare(b || "", navigator.language, { numeric: true, sensitivity: "base" });
-}
-
-function sortedRepos(repos?: TaskInfoRepo[]): TaskInfoRepo[] | undefined {
-  return repos?.slice().sort((a, b) => compareText(a.name, b.name) || compareText(a.containerPath, b.containerPath));
+  return naturalCompare(a || "", b || "");
 }
 
 function sortedMounts(mounts?: TaskInfoMount[]): TaskInfoMount[] | undefined {
@@ -176,9 +182,25 @@ function CacheTable(props: { caches?: TaskInfoCacheMount[] }) {
   );
 }
 
-function RepoTable(props: { repos?: TaskInfoRepo[] }) {
+// RemoteLink links a remote that a browser can open. The agent controls the
+// remote of an unmapped repository, so any other scheme stays text.
+function RemoteLink(props: { url?: string }) {
   return (
-    <Show when={(props.repos?.length ?? 0) > 0} fallback={<div class={styles.empty}>No repositories</div>}>
+    <Show when={/^https?:\/\//i.test(props.url ?? "")} fallback={props.url || "—"}>
+      <a class={styles.taskLink} href={props.url} target="_blank" rel="noopener">
+        {props.url}
+      </a>
+    </Show>
+  );
+}
+
+// RepoTable lists the task's repositories, then the unmapped ones in the runtime.
+function RepoTable(props: { repos?: TaskInfoRepo[]; unmapped?: readonly UnmappedRepository[] }) {
+  return (
+    <Show
+      when={(props.repos?.length ?? 0) + (props.unmapped?.length ?? 0) > 0}
+      fallback={<div class={styles.empty}>No repositories</div>}
+    >
       <Table align="labels" label="Task repositories">
         <thead>
           <tr>
@@ -191,7 +213,7 @@ function RepoTable(props: { repos?: TaskInfoRepo[] }) {
           </tr>
         </thead>
         <tbody>
-          <For each={sortedRepos(props.repos)}>
+          <For each={orderRepos(props.repos ?? [], (r) => r.name)}>
             {(r) => (
               <tr>
                 <td>{r.name}</td>
@@ -200,15 +222,29 @@ function RepoTable(props: { repos?: TaskInfoRepo[] }) {
                 <td class={styles.pathCell}>{r.gitRoot || "—"}</td>
                 <td class={styles.pathCell}>{r.containerPath || "—"}</td>
                 <td class={styles.pathCell}>
-                  <Show when={r.remoteURL} fallback="—">
-                    <a class={styles.taskLink} href={r.remoteURL} target="_blank" rel="noopener">
-                      {r.remoteURL}
-                    </a>
-                  </Show>
+                  <RemoteLink url={r.remoteURL} />
                 </td>
               </tr>
             )}
           </For>
+          {/* Index keeps each row's tooltip and focus across task snapshots. */}
+          <Index each={props.unmapped}>
+            {(r) => (
+              <tr>
+                <td>
+                  <UnmappedRepoBadge repo={r()} />
+                  {unmappedRepoName(r())}
+                </td>
+                <td>—</td>
+                <td>{r().branch || "—"}</td>
+                <td class={styles.pathCell}>—</td>
+                <td class={styles.pathCell}>{r().containerPath}</td>
+                <td class={styles.pathCell}>
+                  <RemoteLink url={r().url} />
+                </td>
+              </tr>
+            )}
+          </Index>
         </tbody>
       </Table>
     </Show>
@@ -338,7 +374,7 @@ export default function TaskInfo(props: Props) {
               </Section>
 
               <Section title="Repositories">
-                <RepoTable repos={data.recorded.repos} />
+                <RepoTable repos={data.recorded.repos} unmapped={props.unmappedRepos} />
               </Section>
               <Section title="Caches">
                 <CacheTable caches={cacheRows(data)} />

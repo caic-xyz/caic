@@ -24,6 +24,7 @@ import type {
 
 import { deferFocus } from "../deferFocus";
 import { countLabel, formatBytes } from "../formatting";
+import { naturalCompare } from "../ordering";
 import { taskDiffCache, type FileDiffSelector } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
@@ -54,8 +55,22 @@ type ViewRepository = Omit<DiffIndexRepository, "commits" | "uncommitted"> & {
   files: ViewFileStat[];
 };
 
+// compareRepositories orders the starting repository, the other mapped ones by
+// name, then the unmapped ones. Submodules tie with their parent, so a stable
+// sort keeps them after it.
+function compareRepositories(a: DiffIndexRepository, b: DiffIndexRepository): number {
+  if (a.containerPath || b.containerPath) return Number(!!a.containerPath) - Number(!!b.containerPath);
+  const parent = (repo: DiffIndexRepository) =>
+    repo.submodule ? repo.name.slice(0, -(repo.submodule.length + 1)) : repo.name;
+  return (
+    Number(a.repository !== 0) - Number(b.repository !== 0) ||
+    naturalCompare(parent(a), parent(b)) ||
+    a.repository - b.repository
+  );
+}
+
 function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepository[] {
-  return repositories.map(({ commits, uncommitted, files, ...repo }) => {
+  return [...repositories].sort(compareRepositories).map(({ commits, uncommitted, files, ...repo }) => {
     const identity = `${repo.repository}\0${repo.submodule}\0${repo.containerPath ?? ""}`;
     const indexedCommits = (commits ?? []).map((commit) => ({
       ...commit,

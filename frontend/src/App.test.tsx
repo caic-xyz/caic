@@ -4167,6 +4167,32 @@ describe("App repo chip ordering", () => {
     });
   });
 
+  it("keeps the starting repository first and sorts the others as they are added", async () => {
+    vi.mocked(api.listRepos).mockResolvedValue(
+      ["repos/m", "repos/z", "repos/c", "repos/a"].map((path) => ({
+        path,
+        branch: "main",
+        baseBranch: { name: "main" },
+      })),
+    );
+    vi.mocked(api.getPreferences).mockResolvedValue({
+      repositories: [{ path: "repos/m" }],
+      models: {},
+      harness: "",
+      settings: { baseImage: "" },
+    } as unknown as PreferencesResp);
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByTestId("chip-label-repos/m");
+
+    for (const path of ["repos/z", "repos/a", "repos/c"]) {
+      await user.click(screen.getByTestId("add-repo-button"));
+      await user.click(await screen.findByRole("option", { name: path }));
+    }
+
+    expect(chipPathValues()).toEqual(["repos/m", "repos/a", "repos/c", "repos/z"]);
+  });
+
   it("cloned repo appears in add-dropdown (not Recent) before first task", async () => {
     const user = userEvent.setup();
     renderApp();

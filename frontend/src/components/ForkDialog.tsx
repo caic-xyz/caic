@@ -6,6 +6,7 @@ import DisplayIcon from "@material-symbols/svg-400/outlined/desktop_windows.svg?
 import SudoIcon from "@material-symbols/svg-400/outlined/shield_person.svg?solid";
 
 import { useAppState } from "../AppState";
+import { naturalCompare } from "../ordering";
 import RepoChipStrip from "./RepoChipStrip";
 import AutoResizeTextarea from "./AutoResizeTextarea";
 import Button from "./Button";
@@ -61,7 +62,11 @@ export default function ForkDialog() {
           <RepoChipStrip
             repos={s.repos}
             selectedRepos={s.forkExtraRepos}
-            onAdd={(path) => s.setForkExtraRepos((prev) => [...prev, { path, branch: "" }])}
+            onAdd={(path) =>
+              s.setForkExtraRepos((prev) =>
+                [...prev, { path, branch: "" }].sort((a, b) => naturalCompare(a.path, b.path)),
+              )
+            }
             onRemove={(path) => s.setForkExtraRepos((prev) => prev.filter((r) => r.path !== path))}
             onSetBranch={(path, branch) =>
               s.setForkExtraRepos((prev) => prev.map((r) => (r.path === path ? { ...r, branch } : r)))

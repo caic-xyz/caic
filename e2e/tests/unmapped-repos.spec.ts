@@ -1,4 +1,4 @@
-// Browser coverage for repositories outside the task's mappings: card rows, the detail header marker, their diff, and the purge warning.
+// Browser coverage for repositories outside the task's mappings: card rows, the detail header marker, the info pane, their diff, and the purge warning.
 import { ok } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -42,6 +42,21 @@ test("a turn end reveals unmapped clones and the purge names the one at risk", a
     await expect(marker).toHaveText("331");
     await card.screenshot({ path: test.info().outputPath("task-card-unmapped-repos.png") });
     await page.getByTestId("task-detail-header").screenshot({ path: test.info().outputPath("task-detail-header.png") });
+  });
+
+  await test.step("the info pane lists both clones with their remotes", async () => {
+    await page.getByTestId("task-detail-header").getByRole("link", { name: "Task info" }).click();
+    const table = page.getByRole("region", { name: "Task repositories" });
+    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByRole("row", { name: /parser.*fix-escapes/ }).getByRole("link")).toHaveAttribute(
+      "href",
+      "https://github.com/example/parser",
+    );
+    await page
+      .getByRole("heading", { name: "Repositories", exact: true })
+      .locator("..")
+      .screenshot({ path: test.info().outputPath("task-info-repos.png") });
+    await page.goBack();
   });
 
   await test.step("the header marker opens the diff of the clone holding work", async () => {

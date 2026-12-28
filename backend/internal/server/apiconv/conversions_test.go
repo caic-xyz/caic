@@ -454,7 +454,7 @@ func TestTask(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			agent.NewUnmappedReposMessage([]logv4.UnmappedRepo{
-				{ContainerPath: "/home/user/src/parser", URL: "https://example.com/parser.git", Branch: "fix", Changed: 1, Stashes: 2, AtRisk: true},
+				{ContainerPath: "/home/user/src/parser", URL: "git@example.com:org/parser.git", Branch: "fix", Changed: 1, Stashes: 2, AtRisk: true},
 				{ContainerPath: "/home/user/src/broken", Error: "fatal: bad object HEAD", AtRisk: true},
 			}),
 		}), nil)
@@ -466,7 +466,7 @@ func TestTask(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `[{"containerPath":"/home/user/src/parser","url":"https://example.com/parser.git","branch":"fix","changed":1,"untracked":0,"unpushed":0,"stashes":2,"atRisk":true},` +
+		want := `[{"containerPath":"/home/user/src/parser","url":"https://example.com/org/parser","branch":"fix","changed":1,"untracked":0,"unpushed":0,"stashes":2,"atRisk":true},` +
 			`{"containerPath":"/home/user/src/broken","error":"fatal: bad object HEAD","changed":0,"untracked":0,"unpushed":0,"stashes":0,"atRisk":true}]`
 		if string(encoded) != want {
 			t.Fatalf("unmappedRepos =\n%s\nwant\n%s", encoded, want)

@@ -1285,7 +1285,7 @@ not synchronize it to the host. Its container path identifies it.
 |-------|------|-------------|----------|
 | `containerPath` | `string` |  | yes |
 | `error` | `string` | Git could not inspect the repository; the counts are zero. |  |
-| `url` | `string` |  |  |
+| `url` | `string` | Remote URL, as an HTTPS browse URL when the remote's format converts to one. |  |
 | `branch` | `string` | Empty when HEAD is detached. |  |
 | `changed` | `int` | Tracked paths with staged or unstaged changes. | yes |
 | `untracked` | `int` |  | yes |

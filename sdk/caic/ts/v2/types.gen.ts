@@ -1251,6 +1251,7 @@ export interface UnmappedRepository {
   containerPath: string;
   /** Git could not inspect the repository; the counts are zero. */
   error?: string;
+  /** Remote URL, as an HTTPS browse URL when the remote's format converts to one. */
   url?: string;
   /** Empty when HEAD is detached. */
   branch?: string;

@@ -2247,6 +2247,7 @@ public struct UnmappedRepository: Codable {
     public let containerPath: String
     /// Git could not inspect the repository; the counts are zero.
     public let error: String?
+    /// Remote URL, as an HTTPS browse URL when the remote's format converts to one.
     public let url: String?
     /// Empty when HEAD is detached.
     public let branch: String?

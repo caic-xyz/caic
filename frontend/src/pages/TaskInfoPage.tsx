@@ -23,6 +23,7 @@ export default function TaskInfoPage() {
                 repo={t()?.repos?.[0]?.name ?? ""}
                 branch={t()?.repos?.[0]?.branch ?? ""}
                 taskPath={route.path()}
+                unmappedRepos={t()?.unmappedRepos}
                 onTaskRefreshError={s.dismissSelectedTaskOnNotFound}
               />
             </Show>

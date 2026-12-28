@@ -18,6 +18,7 @@ import ActionButton from "./ActionButton";
 import Alert from "./Alert";
 import TaskList from "./TaskList";
 import { useAppState } from "../AppState";
+import { orderRepos } from "../ordering";
 import { harnessLogoURL } from "../logos";
 import { ControlSelect, HarnessControls, ToggleChip } from "./FormControls";
 import { Layout } from "./Layout";
@@ -65,7 +66,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
         <RepoChipStrip
           repos={s.repos}
           selectedRepos={s.selectedRepos}
-          onAdd={(path) => s.setSelectedRepos((prev) => [...prev, { path, branch: "" }])}
+          onAdd={(path) => s.setSelectedRepos((prev) => orderRepos([...prev, { path, branch: "" }], (r) => r.path))}
           onRemove={(path) => s.setSelectedRepos((prev) => prev.filter((r) => r.path !== path))}
           onSetBranch={(path, branch) =>
             s.setSelectedRepos((prev) => prev.map((r) => (r.path === path ? { ...r, branch } : r)))

@@ -194,6 +194,30 @@ describe("DiffDetail", () => {
     expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "1", "", "", "", "second.go", "");
   });
 
+  it("lists the starting repository, the others by name with their submodules, then unmapped ones", async () => {
+    const index = diffIndexFixture();
+    const root = defined(defined(index.repositories)[0]);
+    defined(index.repositories).push(
+      { ...root, repository: 1, name: "zlib" },
+      { ...root, repository: 2, name: "app" },
+      { ...root, repository: 2, submodule: "vendor", name: "app/vendor" },
+      { ...root, repository: 3, name: "app-tools" },
+      { ...root, repository: -1, containerPath: "/home/user/src/parser", name: "/home/user/src/parser" },
+    );
+    getTaskDiffIndexMock.mockResolvedValueOnce(index);
+
+    renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
+
+    const picker = await screen.findByRole("combobox", { name: "Diff repository" });
+    expect(picker).toHaveValue("caic");
+    const names = within(picker)
+      .getAllByRole<HTMLOptionElement>("option")
+      .map((option) => option.value);
+    expect(names.filter((name) => !name.startsWith("app"))).toEqual(["caic", "zlib", "/home/user/src/parser"]);
+    expect(names.indexOf("app/vendor")).toBe(names.indexOf("app") + 1);
+    expect(names.indexOf("zlib")).toBe(4);
+  });
+
   it("selects an unmapped repository by container path and confines its failure to its own section", async () => {
     const index = diffIndexFixture();
     const root = defined(defined(index.repositories)[0]);

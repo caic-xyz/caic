@@ -2473,6 +2473,7 @@ data class UnmappedRepository(
     val containerPath: String,
     /** Git could not inspect the repository; the counts are zero. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: String? = null,
+    /** Remote URL, as an HTTPS browse URL when the remote's format converts to one. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val url: String? = null,
     /** Empty when HEAD is detached. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val branch: String? = null,

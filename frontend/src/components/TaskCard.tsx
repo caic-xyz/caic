@@ -64,6 +64,7 @@ import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../
 import { moveMenuFocus } from "../menuFocus";
 import Alert from "./Alert";
 import { taskPerformancePath } from "../taskPath";
+import { orderRepos } from "../ordering";
 import { unmappedRepoName } from "../unmappedRepos";
 
 export interface TaskCardProps {
@@ -193,7 +194,7 @@ export default function TaskCard(props: TaskCardProps) {
     return repoStates().find((state) => state.name === repo.name);
   };
   const repoStateRows = () =>
-    (props.repos ?? []).map((repo, index) => {
+    orderRepos(props.repos ?? [], (repo) => repo.name).map((repo, index) => {
       const state =
         repositoryState(repo) ??
         ((!hasRepositoryRuntime() || repoStates().length === 0) && index === 0

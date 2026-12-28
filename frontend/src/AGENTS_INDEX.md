@@ -92,6 +92,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `newBuild.test.ts`: Tests which responses report a new frontend build.
 - `newBuild.ts`: Sends the frontend's requests and tracks whether the server serves another frontend build than the one this page runs.
 - `openAgent.ts`: Resolves the subagent and turn that the task's /agents/:agentId route shows, and links to them.
+- `ordering.test.ts`: Tests the display order of a task's repositories.
+- `ordering.ts`: Natural text comparison and the display order of a task's repositories.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.

@@ -539,6 +539,26 @@ describe("TaskCard", () => {
     expect(screen.queryAllByTestId("task-card-unmapped-repo")).toHaveLength(0);
   });
 
+  it("lists the starting repository first and the others by name", () => {
+    renderCard(() => (
+      <TaskCard
+        {...props({
+          repos: [
+            { name: "main", branch: "caic-1" },
+            { name: "zlib", branch: "caic-1" },
+            { name: "agent", branch: "caic-1" },
+          ],
+        })}
+      />
+    ));
+
+    expect(screen.getAllByTestId("task-card-repo-state").map((row) => row.textContent)).toEqual([
+      "main · caic-1",
+      "agent · caic-1",
+      "zlib · caic-1",
+    ]);
+  });
+
   it("matches partial compact states to their repository names", () => {
     renderCard(() => (
       <TaskCard

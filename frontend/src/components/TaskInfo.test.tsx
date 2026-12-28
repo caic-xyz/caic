@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import type { JSX } from "solid-js";
 import { Route, Router } from "@solidjs/router";
-import { render } from "@solidjs/testing-library";
+import { render, within } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 
 import { api } from "../api";
@@ -127,6 +127,50 @@ describe("TaskInfo", () => {
       "href",
       "https://github.com/org/repo",
     );
+  });
+
+  it("lists the starting repository, the others by name, then unmapped ones with their remotes", async () => {
+    getTaskInfoMock.mockResolvedValueOnce({
+      id: "task-1",
+      recorded: {
+        state: "running",
+        harness: "claude",
+        capabilities: {},
+        runtime: { id: "md-test" },
+        repos: [{ name: "main" }, { name: "zlib" }, { name: "agent" }],
+      },
+    });
+    const work = { changed: 0, untracked: 0, unpushed: 0, stashes: 0, atRisk: false };
+
+    const { findByRole } = renderWithRouter(() => (
+      <TaskInfo
+        taskId="task-1"
+        repo="main"
+        branch="branch"
+        taskPath="/task/task-1"
+        unmappedRepos={[
+          { containerPath: "/home/user/src/parser", url: "https://github.com/example/parser", ...work },
+          { containerPath: "/home/user/src/reference", url: "javascript:alert(1)", ...work },
+        ]}
+      />
+    ));
+
+    const table = within(await findByRole("region", { name: "Task repositories" }));
+    const rows = table.getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.querySelector("td")?.textContent)).toEqual([
+      "main",
+      "agent",
+      "zlib",
+      "parser",
+      "reference",
+    ]);
+    expect(table.getByRole("link", { name: "https://github.com/example/parser" })).toHaveAttribute(
+      "href",
+      "https://github.com/example/parser",
+    );
+    // An agent sets this remote: only http and https become links.
+    expect(table.getByText("javascript:alert(1)")).toBeInTheDocument();
+    expect(table.getAllByRole("link")).toHaveLength(1);
   });
 
   it("shows the clickable fork origin", async () => {
