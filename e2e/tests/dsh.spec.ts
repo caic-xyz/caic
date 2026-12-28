@@ -101,7 +101,7 @@ for (const width of [390, 1280]) {
       expect(await card.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
       await card.press("Enter");
       const view = page.getByTestId("agent-detail");
-      await expect(view.getByText("dsh-child", { exact: true })).toBeVisible();
+      await expect(view.getByTestId("agent-heading")).toHaveAttribute("title", "Identity: dsh-child");
       await expect(view.getByText("Inspect code-quality integration", { exact: true })).toBeVisible();
       await expect(view.getByText("No result reported by the harness.", { exact: true })).toBeVisible();
       if (!reload) await page.keyboard.press("Escape");
