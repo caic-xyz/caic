@@ -124,6 +124,12 @@ func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 		"--settings", `{"disableAutoMode":"disable","sandbox":{"enabled":false}}`,
 		"--permission-prompt-tool", "stdio",
 		"--include-partial-messages",
+		// Without it, a foreground subagent streams only its prompt and tool
+		// calls; a background one streams its text and thinking regardless.
+		"--forward-subagent-text",
+		// The default display, "updates", leaves most thinking text empty. This
+		// also applies to the main agent. claude --help does not list the option.
+		"--thinking-display", "summarized",
 		"--plugin-dir", agent.WidgetPluginDir,
 	}
 	if a.AutoCompactTokenLimit > 0 {

@@ -33,6 +33,17 @@ assistant records do not always reach the stream: in
 `general-purpose` agent), the only child record is the user record that
 carries its prompt.
 
+`--forward-subagent-text` adds a foreground agent's text and thinking blocks
+to the stream; a background agent's arrive without it. With Claude Code
+2.1.358, 4 of 4 foreground runs without the flag streamed no thinking block and
+4 of 4 with it did. It forwards blocks as Claude Code holds them: `thinking` is
+usually empty, with text in 472 of 35,969 child blocks across 359 local task
+logs. `--thinking-display summarized`, which `--help` does not list, filled it
+in 4 of 4 runs that streamed child thinking, foreground and background. The
+option applies to the whole session: root records then report
+`thinking_display: "summarized"` instead of the default `"updates"`. Fable,
+Opus, Sonnet, and Haiku accept it.
+
 Agent tool results carry `tool_use_result.resolvedModel` both when
 `async_launched` and when a foreground run `completed`. In that recording,
 the Agent input requests `"model":"opus","effort":"high"`, the parent runs
