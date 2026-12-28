@@ -41,6 +41,24 @@ subagent and notifies the parent at its end only when
 https://github.com/anomalyco/opencode/blob/v1.18.31/packages/opencode/src/tool/task.ts.
 The shell tool has no background mode.
 
+## Shell output
+
+While a command runs, each `in_progress` update carries its whole output so
+far, not the new part, and only the last 30,000 characters once it is longer.
+OpenCode omits the content of an update whose output did not change. The
+`completed` update repeats the output in `content` and `rawOutput.output`,
+without the call's `kind`. It keeps the last 2,000 lines or 50 KiB, unless
+`tool_output` in the OpenCode config changes them, after a line that names the
+file holding the rest. A command that printed nothing reports `(no output)`.
+Only the shell tool sends output before it completes. A nonzero exit is still
+`completed`. Sources, at v1.18.31:
+
+- https://github.com/anomalyco/opencode/blob/v1.18.31/packages/opencode/src/acp/event.ts
+- https://github.com/anomalyco/opencode/blob/v1.18.31/packages/opencode/src/tool/shell.ts
+
+In `testdata/skill-compact.jsonl`, `seq 1 3000` sends one full snapshot, then a
+completed output that starts at 1002.
+
 ## Prompt cache controls
 
 Source revision inspected:

@@ -11,5 +11,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `opencode.go`: OpenCode backend: ACP launch, model discovery and limits, compaction budget env
 - `opencode_external_test.go`: Golden-file tests for ExportDiscussion using the OpenCode parser.
 - `opencode_test.go`: Tests OpenCode model discovery, inventory, and per-process native compaction configuration.
-- `tools.go`: Projects OpenCode native delegation, reported skill loads, and inferred skill reads through shared ACP.
-- `tools_test.go`: Tests native OpenCode inferred skill reads, per-call deduplication, and edit fixture projection.
+- `tools.go`: Projects OpenCode native delegation, shell output, reported skill loads, and inferred skill reads through shared ACP.
+- `tools_test.go`: Tests native OpenCode shell output, inferred skill reads, per-call deduplication, and edit fixture projection.

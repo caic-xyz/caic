@@ -35,18 +35,18 @@ Run bash `seq 1 3000`.
 ### 🔧 Tool: `Bash`
 
 ```text
-1
-2
-3
-4
-5
-6
-7
-8
-9
-10
-11
-12
+...output truncated...
+
+Full output saved to: /workspace/.local/share/opencode/tool-output/tool_2b809a4930018GZ69itNyiWN60
+
+1002
+1003
+1004
+1005
+1006
+1007
+1008
+1009
 ...
 ```
 

@@ -1,4 +1,4 @@
-// Tests native OpenCode inferred skill reads, per-call deduplication, and edit fixture projection.
+// Tests native OpenCode shell output, inferred skill reads, per-call deduplication, and edit fixture projection.
 
 package opencode
 
@@ -52,6 +52,56 @@ func TestTools(t *testing.T) {
 		wantLoad := agent.SkillLoadMessage{Skill: "customize-opencode", Path: "/home/user/.config/opencode/skill/customize-opencode/SKILL.md", SourceToolUseID: "call_2"}
 		if load, ok := msgs[2].(*agent.SkillLoadMessage); !ok || *load != wantLoad {
 			t.Errorf("msgs[2] = %#v, want %#v", msgs[2], wantLoad)
+		}
+	})
+	t.Run("ShellOutput", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name, kind string
+			snapshots  []string
+			final      string
+			want       string
+		}{
+			{"growing snapshots", "execute", []string{"1\n", "1\n2\n"}, "1\n2\n3\n", "1\n2\n3\n"},
+			{"rolling tail", "execute", []string{"1\n2\n", "...\n\n2\n3\n"}, "...output truncated...\n\n3\n", "...output truncated...\n\n3\n"},
+			{"no snapshot", "execute", nil, "1\n", "1\n"},
+			{"nothing printed", "execute", nil, "(no output)", ""},
+			{"other tool", "read", nil, "text", ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				wire := New("", nil).NewWire()
+				updates := make([]map[string]any, 0, len(tc.snapshots)+2)
+				updates = append(updates, map[string]any{"sessionUpdate": "tool_call", "status": "pending", "kind": tc.kind, "title": "tool", "rawInput": map[string]any{}})
+				for _, s := range tc.snapshots {
+					updates = append(updates, map[string]any{"sessionUpdate": "tool_call_update", "status": "in_progress", "kind": tc.kind, "title": "tool", "content": textContent(s)})
+				}
+				updates = append(updates, map[string]any{"sessionUpdate": "tool_call_update", "status": "completed", "title": "tool", "content": textContent(tc.final), "rawOutput": map[string]any{"output": tc.final}})
+				got := ""
+				var last agent.Message
+				for _, u := range updates {
+					u["toolCallId"] = "call"
+					msgs, err := wire.ParseOutput(mustJSON(t, map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": "s", "update": u}}))
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, msg := range msgs {
+						last = msg
+						if m, ok := msg.(*agent.ToolOutputDeltaMessage); ok {
+							if m.Replace {
+								got = ""
+							}
+							got += m.Delta
+						}
+					}
+				}
+				if got != tc.want {
+					t.Errorf("output = %q, want %q", got, tc.want)
+				}
+				if _, ok := last.(*agent.ToolResultMessage); !ok {
+					t.Errorf("last message = %T, want the result", last)
+				}
+			})
 		}
 	})
 	t.Run("skill tool loads and one boundary", func(t *testing.T) {
@@ -118,6 +168,9 @@ func TestWireFormatSkillReadOncePerToolCall(t *testing.T) {
 }
 func parseTestMessage(line []byte) ([]agent.Message, error) {
 	return New("", nil).NewWire().ParseOutput(line)
+}
+func textContent(text string) []any {
+	return []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
 }
 func mustJSON(t *testing.T, v any) []byte {
 	data, err := json.Marshal(v)

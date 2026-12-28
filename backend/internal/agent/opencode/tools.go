@@ -1,4 +1,4 @@
-// Projects OpenCode native delegation, reported skill loads, and inferred skill reads through shared ACP.
+// Projects OpenCode native delegation, shell output, reported skill loads, and inferred skill reads through shared ACP.
 
 package opencode
 
@@ -15,7 +15,15 @@ import (
 	"github.com/maruel/genai/providers/opencode"
 )
 
-type tools struct{ native nativeSubagents }
+// noShellOutput is the text OpenCode reports for a command that printed nothing.
+const noShellOutput = "(no output)"
+
+type tools struct {
+	native nativeSubagents
+	// shells holds the shell calls that have not settled, because the update
+	// that settles a call omits its kind. A call interrupted before that stays.
+	shells map[string]struct{}
+}
 
 func (p *tools) Parse(_ string, _ bool, tool *acp.ToolCallUpdateUpdate, messages []agent.Message) ([]agent.Message, error) {
 	if tool == nil {
@@ -47,6 +55,7 @@ func (p *tools) Parse(_ string, _ bool, tool *acp.ToolCallUpdateUpdate, messages
 			messages = append(messages, load)
 		}
 	}
+	messages = p.shellOutput(tool, messages)
 	native, err := p.native.parse(tool)
 	return append(messages, native...), err
 }
@@ -57,8 +66,47 @@ func (*tools) SettlePrompt(string, acp.StopReason, *agent.ResultMessage) []agent
 	return nil
 }
 
+// shellOutput makes each output of a shell call replace the previous one.
+// OpenCode sends a running command's whole output so far, or its tail, on each
+// update. The completed update carries the final output, which OpenCode bounds
+// to 2,000 lines and 50 KiB unless its tool_output config says otherwise.
+func (p *tools) shellOutput(tool *acp.ToolCallUpdateUpdate, messages []agent.Message) []agent.Message {
+	if tool.Kind == acp.KindExecute {
+		p.shells[tool.ToolCallID] = struct{}{}
+	}
+	if _, ok := p.shells[tool.ToolCallID]; !ok {
+		return messages
+	}
+	switch tool.Status {
+	case acp.StatusInProgress:
+		for _, message := range messages {
+			if m, ok := message.(*agent.ToolOutputDeltaMessage); ok {
+				m.Replace = true
+			}
+		}
+	case acp.StatusCompleted:
+		delete(p.shells, tool.ToolCallID)
+		output := agentacp.ToolOutput(tool, rawOutput)
+		if output == "" || output == noShellOutput {
+			return messages
+		}
+		i := slices.IndexFunc(messages, func(m agent.Message) bool {
+			_, ok := m.(*agent.ToolResultMessage)
+			return ok
+		})
+		return slices.Insert(messages, max(i, 0), agent.Message(&agent.ToolOutputDeltaMessage{ToolUseID: tool.ToolCallID, Delta: output, Replace: true}))
+	case acp.StatusFailed:
+		delete(p.shells, tool.ToolCallID)
+	default:
+	}
+	return messages
+}
+
 func newTools() agentacp.ToolParser {
-	return &tools{native: nativeSubagents{tasks: make(map[string]agent.NativeSubagent), taskTools: make(map[string]struct{})}}
+	return &tools{
+		native: nativeSubagents{tasks: make(map[string]agent.NativeSubagent), taskTools: make(map[string]struct{})},
+		shells: make(map[string]struct{}),
+	}
 }
 
 // rawOutput decodes OpenCode's tool rawOutput.
