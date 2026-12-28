@@ -1,6 +1,6 @@
 // Task header: title editor and repository unless the sidebar shows them, PR and CI status, links, usage, controls.
 
-import { createEffect, createSignal, For, onCleanup, onMount, Show, useContext } from "solid-js";
+import { createEffect, createSignal, Index, onCleanup, onMount, Show, useContext } from "solid-js";
 import { A } from "@solidjs/router";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
@@ -359,53 +359,53 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                       class={styles.ciMenu}
                       content={
                         <div class={styles.ciDropdown} id="ci-checks">
-                          <For each={props.ciChecks}>
+                          <Index each={props.ciChecks}>
                             {(c) => {
-                              const statusCls =
-                                c.status === "completed"
-                                  ? c.conclusion === "success" ||
-                                    c.conclusion === "neutral" ||
-                                    c.conclusion === "skipped"
+                              const statusCls = () =>
+                                c().status === "completed"
+                                  ? c().conclusion === "success" ||
+                                    c().conclusion === "neutral" ||
+                                    c().conclusion === "skipped"
                                     ? styles.ciCheckPassed
-                                    : c.conclusion === "runner_unavailable"
+                                    : c().conclusion === "runner_unavailable"
                                       ? styles.ciCheckQueued
                                       : styles.ciCheckFailed
-                                  : c.status === "in_progress"
+                                  : c().status === "in_progress"
                                     ? styles.ciCheckRunning
                                     : styles.ciCheckQueued;
-                              const jobURL = () => checkJobURL(c, props.forge);
+                              const jobURL = () => checkJobURL(c(), props.forge);
                               return (
                                 <Show
                                   when={jobURL()}
                                   keyed
                                   fallback={
-                                    <div class={`${styles.ciCheckRow} ${statusCls}`}>
-                                      <span class={styles.ciCheckName}>{c.name}</span>
-                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
-                                      <Show when={c.startedAt || c.queuedAt}>
-                                        <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
+                                    <div class={`${styles.ciCheckRow} ${statusCls()}`}>
+                                      <span class={styles.ciCheckName}>{c().name}</span>
+                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c())}</span>
+                                      <Show when={c().startedAt || c().queuedAt}>
+                                        <span class={styles.ciCheckDuration}>{checkDuration(c(), props.now)}</span>
                                       </Show>
                                     </div>
                                   }
                                 >
                                   {(url) => (
                                     <a
-                                      class={`${styles.ciCheckRow} ${styles.ciCheckLink} ${statusCls}`}
+                                      class={`${styles.ciCheckRow} ${styles.ciCheckLink} ${statusCls()}`}
                                       href={url}
                                       target="_blank"
                                       rel="noopener"
                                     >
-                                      <span class={styles.ciCheckName}>{c.name}</span>
-                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
-                                      <Show when={c.startedAt || c.queuedAt}>
-                                        <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
+                                      <span class={styles.ciCheckName}>{c().name}</span>
+                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c())}</span>
+                                      <Show when={c().startedAt || c().queuedAt}>
+                                        <span class={styles.ciCheckDuration}>{checkDuration(c(), props.now)}</span>
                                       </Show>
                                     </a>
                                   )}
                                 </Show>
                               );
                             }}
-                          </For>
+                          </Index>
                         </div>
                       }
                     >
@@ -450,16 +450,17 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             when={repoStates().some((state) => repoStateLabel(state)) || repoStateLabel(diffStatState(props.diffStat))}
           >
             <span class={styles.repoStateLinks}>
-              <For each={repoStates()}>
+              {/* Index keeps each link, and so its focus, when the agent changes files. */}
+              <Index each={repoStates()}>
                 {(state) => (
                   <RepoStateIcons
-                    state={state}
+                    state={state()}
                     href={`${taskPath()}/diff`}
                     elideDiffStats={elideHeaderGitStats()}
                     onNavigateIntent={() => void prefetchTaskDiff(props.taskId).catch(() => undefined)}
                   />
                 )}
-              </For>
+              </Index>
               <Show when={!repoStates().some((state) => repoStateLabel(state))}>
                 <RepoStateIcons
                   state={diffStatState(props.diffStat)}

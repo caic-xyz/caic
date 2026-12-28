@@ -1,6 +1,6 @@
 // Subagent rows link to each run's view: scope and status icons, name, model and effort, duration, and start time in the list.
 
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, Show, type JSX } from "solid-js";
 
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
 import type { AgentRun } from "../agentRuns";
@@ -9,6 +9,7 @@ import StatusIcon, { type StatusIconState } from "./StatusIcon";
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
 import OpenIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import BatchIcon from "@material-symbols/svg-400/outlined/groups.svg?solid";
+import Keyed from "./Keyed";
 import NamedIcon from "./NamedIcon";
 import { backgroundCommandStatus, nativeActivityStatus, nativeModelEffort } from "../nativeSubagents";
 import { formatTime } from "../formatting";
@@ -114,8 +115,6 @@ export default function NativeAgents(props: {
   // startTimes leads each row with the time its run started.
   startTimes?: boolean;
 }) {
-  const byKey = createMemo(() => new Map(props.runs.map((run) => [run.key, run])));
-  const keys = createMemo(() => props.runs.map((run) => run.key));
   // The rows share one format, so their times compare: with the date unless every run started today.
   const startFormat = createMemo((): Intl.DateTimeFormatOptions => {
     const today = new Date().toDateString();
@@ -125,41 +124,33 @@ export default function NativeAgents(props: {
   return (
     <Show when={props.runs.length > 0}>
       <div class={styles.anchored} data-testid="native-subagents">
-        <For each={keys()}>
-          {(key) => (
-            <Show when={byKey().get(key)}>
-              {(run) => (
-                // Not A: it would mark every run of a resumed agent, whose
-                // links differ only in their query.
-                <a
-                  link
-                  class={styles.card}
-                  href={props.href(run())}
-                  aria-current={props.openKey === key ? "page" : undefined}
-                  data-testid="native-subagent-card"
-                  data-native-id={run().activity.id}
-                  data-native-run={key}
-                  data-started-at={run().activity.startedAt?.getTime()}
-                  data-background={run().activity.background ? "true" : undefined}
-                >
-                  <Show when={props.startTimes && run().activity.startedAt}>
-                    {(start) => (
-                      <time
-                        class={styles.start}
-                        dateTime={start().toISOString()}
-                        title={`Started ${formatTime(start())}`}
-                      >
-                        {start().toLocaleString(navigator.language, startFormat())}
-                      </time>
-                    )}
-                  </Show>
-                  <NativeAgentSummary run={run()} settled={props.settled} />
-                  <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
-                </a>
-              )}
-            </Show>
+        <Keyed each={props.runs} by={(run) => run.key}>
+          {(run, key) => (
+            // Not A: it would mark every run of a resumed agent, whose
+            // links differ only in their query.
+            <a
+              link
+              class={styles.card}
+              href={props.href(run())}
+              aria-current={props.openKey === key ? "page" : undefined}
+              data-testid="native-subagent-card"
+              data-native-id={run().activity.id}
+              data-native-run={key}
+              data-started-at={run().activity.startedAt?.getTime()}
+              data-background={run().activity.background ? "true" : undefined}
+            >
+              <Show when={props.startTimes && run().activity.startedAt}>
+                {(start) => (
+                  <time class={styles.start} dateTime={start().toISOString()} title={`Started ${formatTime(start())}`}>
+                    {start().toLocaleString(navigator.language, startFormat())}
+                  </time>
+                )}
+              </Show>
+              <NativeAgentSummary run={run()} settled={props.settled} />
+              <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
+            </a>
           )}
-        </For>
+        </Keyed>
       </div>
     </Show>
   );

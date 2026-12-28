@@ -1,6 +1,6 @@
 // WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, marks compactions, and lists each run's time, tokens, cost, and compactions.
 
-import { createMemo, For, Show, type JSX } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import CompressIcon from "@material-symbols/svg-400/outlined/compress.svg?solid";
 
 import type { HistoryAgentUsage, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
@@ -12,6 +12,7 @@ import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../ti
 import { boundTooltipText } from "../tooltipText";
 import { axisTicks, workAxis, type WorkAxis, type WorkSpan } from "../workAxis";
 import CompactionLine, { CompactionNote } from "./CompactionLine";
+import Keyed from "./Keyed";
 import { NativeActivityStatus } from "./NativeSubagents";
 import NamedIcon from "./NamedIcon";
 import Table from "./Table";
@@ -86,23 +87,6 @@ function pack(marks: readonly Mark[], axis: WorkAxis): Mark[][] {
     } else rows.push({ end, marks: [mark] });
   }
   return rows.map((row) => row.marks);
-}
-
-// Keyed renders one element per key and updates it in place. The clock and each
-// history refresh rebuild the items, and For alone would then replace every
-// link, dropping its focus and a click in progress.
-function Keyed<T extends { key: string }>(props: { each: readonly T[]; children: (item: () => T) => JSX.Element }) {
-  const items = createMemo(() => new Map(props.each.map((item) => [item.key, item])));
-  return (
-    <For each={[...items().keys()]}>
-      {(key) => {
-        const first = items().get(key);
-        if (!first) return null;
-        // A removed item keeps its last value until its element is disposed.
-        return props.children(createMemo((last: T) => items().get(key) ?? last, first));
-      }}
-    </For>
-  );
 }
 
 export default function WorkTimeline(props: {
@@ -258,7 +242,7 @@ export default function WorkTimeline(props: {
                   )}
                 </For>
               </div>
-              <Keyed each={lanes(on())}>
+              <Keyed each={lanes(on())} by={(item) => item.key}>
                 {(lane) => (
                   <>
                     <span
@@ -274,7 +258,7 @@ export default function WorkTimeline(props: {
                       data-lane={lane().kind}
                       data-testid="work-timeline-lane"
                     >
-                      <Keyed each={lane().marks}>
+                      <Keyed each={lane().marks} by={(item) => item.key}>
                         {(mark) => {
                           const from = () => on().share(mark().start);
                           const length = () => on().share(mark().end) - from();
@@ -339,7 +323,7 @@ export default function WorkTimeline(props: {
           </tr>
         </thead>
         <tbody>
-          <Keyed each={rows()}>
+          <Keyed each={rows()} by={(item) => item.key}>
             {(row) => {
               const usage = () => props.usage.get(row().run.key);
               return (

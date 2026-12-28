@@ -1,6 +1,6 @@
 // Sidebar task list with active repositories first and collapsible stopped and purged sections.
 
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { Accessor, JSX } from "solid-js";
 import LeftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.svg?solid";
 import LeftPanelOpen from "@material-symbols/svg-400/outlined/left_panel_open.svg?solid";
@@ -18,6 +18,7 @@ import TaskCard from "./TaskCard";
 import ActionButton from "./ActionButton";
 import CIDot from "./CIDot";
 import Alert from "./Alert";
+import Keyed from "./Keyed";
 import styles from "./TaskList.module.css";
 
 export interface TaskListProps {
@@ -124,9 +125,6 @@ export default function TaskList(props: TaskListProps) {
   };
 
   const grouped = createMemo(() => groupTasksByRepo(props.tasks()));
-
-  const tasksById = createMemo(() => new Map(props.tasks().map((task) => [task.id, task])));
-  const groupRepos = createMemo(() => grouped().map((group) => group.repo));
 
   const firstVisibleTaskId = createMemo(() => {
     for (const group of grouped()) {
@@ -261,12 +259,7 @@ export default function TaskList(props: TaskListProps) {
     { equals: sameHostPressure },
   );
 
-  const renderTask = (id: string) => {
-    const t = createMemo(() => {
-      const task = tasksById().get(id);
-      if (!task) throw new Error(`Missing task ${id}`);
-      return task;
-    });
+  const renderTask = (t: () => Task) => {
     return (
       <TaskCard
         id={t().id}
@@ -363,13 +356,8 @@ export default function TaskList(props: TaskListProps) {
             {props.tasksLoading() || props.settledLoading() ? "Loading..." : "No tasks yet."}
           </p>
         </Show>
-        <For each={groupRepos()}>
-          {(repo) => {
-            const group = createMemo(() => {
-              const match = grouped().find((candidate) => candidate.repo === repo);
-              if (!match) throw new Error(`Missing task group for ${repo || "Other"}`);
-              return match;
-            });
+        <Keyed each={grouped()} by={(group) => group.repo}>
+          {(group, repo) => {
             const repoMeta = () => props.repos().find((r) => r.path === repo);
             const stoppedKey = `stopped-${repo}`;
             const purgedKey = `purged-${repo}`;
@@ -419,7 +407,9 @@ export default function TaskList(props: TaskListProps) {
                   </Show>
                 </div>
                 <Show when={props.fixCIError(repo)}>{(message) => <Alert error={message()} />}</Show>
-                <For each={group().active.map((task) => task.id)}>{renderTask}</For>
+                <Keyed each={group().active} by={(task) => task.id}>
+                  {renderTask}
+                </Keyed>
 
                 <Show when={group().stopped.length > 0}>
                   <SectionDisclosure
@@ -430,7 +420,9 @@ export default function TaskList(props: TaskListProps) {
                     Stopped ({group().stopped.length})
                   </SectionDisclosure>
                   <Show when={stoppedExpanded()}>
-                    <For each={group().stopped.map((task) => task.id)}>{renderTask}</For>
+                    <Keyed each={group().stopped} by={(task) => task.id}>
+                      {renderTask}
+                    </Keyed>
                   </Show>
                 </Show>
 
@@ -445,13 +437,15 @@ export default function TaskList(props: TaskListProps) {
                     </SectionDisclosure>
                   </Show>
                   <Show when={purgedExpanded()}>
-                    <For each={group().purged.map((task) => task.id)}>{renderTask}</For>
+                    <Keyed each={group().purged} by={(task) => task.id}>
+                      {renderTask}
+                    </Keyed>
                   </Show>
                 </Show>
               </div>
             );
           }}
-        </For>
+        </Keyed>
       </div>
       <Show when={!props.sidebarOpen() && props.selectedId !== null}>
         <ActionButton class={styles.expandBtn} onClick={() => props.setSidebarOpen(true)} label="Expand sidebar">

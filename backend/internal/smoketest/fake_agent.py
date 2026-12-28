@@ -456,6 +456,12 @@ def emit(obj: dict) -> None:
     global last_timestamp_ms
     # Distinct fixture timestamps preserve transcript anchors even when the
     # entire scenario is written in one batch without real-time delays.
+    #
+    # Unless a scenario simulates time, a burst waits for real time to reach
+    # its timestamps. The host stamps prompts with real time, so one that
+    # followed an event from the future would sort before it.
+    if not clock_advanced:
+        time.sleep(max(0, last_timestamp_ms + 1 - time.time() * 1000) / 1000)
     timestamp_ms = last_timestamp_ms + 1 if fixture_clock else max(int(time.time() * 1000), last_timestamp_ms + 1)
     last_timestamp_ms = timestamp_ms
     envelope = '{{"t":"agent","ts":{}.{:03d},"msg":{}}}'.format(
@@ -463,17 +469,6 @@ def emit(obj: dict) -> None:
     )
     sys.stdout.write(envelope + "\n")
     sys.stdout.flush()
-
-
-def catch_up_clock() -> None:
-    """Wait until real time passes the last timestamp, which a burst can outrun.
-
-    The host stamps the next prompt with real time, so a turn that ended ahead
-    of it would overlap the turn that the prompt starts. Simulated time does not
-    wait.
-    """
-    if not clock_advanced:
-        time.sleep(max(0, last_timestamp_ms + 1 - time.time() * 1000) / 1000)
 
 
 def advance_clock(ms: int) -> None:
@@ -515,7 +510,6 @@ def emit_result(turns: int, result: str, cost: float = 0.01, duration: int = 500
             "Asking user": (0.008, 900),
             "Native activity finished": (0.024, 2600),
         }.get(result, (cost, duration))
-    catch_up_clock()
     emit(
         {
             "type": "result",

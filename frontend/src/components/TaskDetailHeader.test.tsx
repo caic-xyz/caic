@@ -7,7 +7,7 @@ import { taskRoutes } from "@tests/taskRoute";
 import { fixtureHistoryResponse } from "@tests/history";
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "solid-js";
+import { createSignal, type ComponentProps } from "solid-js";
 
 import type { HistoryActivity } from "@sdk/types.gen";
 import type { AgentRun } from "../agentRuns";
@@ -89,6 +89,21 @@ describe("TaskDetailHeader", () => {
       }),
     ).toHaveAttribute("href", "/task/@abc+test-task/diff");
     expect(screen.queryByText("Diff")).not.toBeInTheDocument();
+  });
+
+  it("keeps the focused repository link while the agent changes files", async () => {
+    const [states, setStates] = createSignal(pushedRepoStates);
+    await renderHeader({
+      get repoStates() {
+        return states();
+      },
+    });
+    const link = await screen.findByRole("link", { name: /^my-repo: 2 changed files/ });
+    link.focus();
+    setStates(pushedRepoStates.map((state) => ({ ...state, changedFiles: 3 })));
+    const after = screen.getByRole("link", { name: /^my-repo: 3 changed files/ });
+    expect(after === link).toBe(true);
+    expect(document.activeElement === link).toBe(true);
   });
 
   it("links task performance to the Performance view", async () => {

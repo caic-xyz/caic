@@ -88,6 +88,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `InvocationDurations.tsx`: Transcript durations: a turn's or archived context's time links to its Performance view.
 - `KeyboardShortcuts.module.css`: Styles for the keyboard-shortcuts reference dialog.
 - `KeyboardShortcuts.tsx`: Global keyboard navigation and the discoverable keyboard-shortcuts reference dialog.
+- `Keyed.tsx`: Keyed renders one element per key and updates it in place when the items are rebuilt.
 - `Layout.module.css`: Shared layout component styles for route panes and detail-pane slots.
 - `Layout.tsx`: Shared route layout wrappers for split panes and detail-pane slots.
 - `MainLayout.module.css`: Styles for the new-task form in the main layout.

@@ -170,6 +170,43 @@ func TestFakeBackend(t *testing.T) {
 			})
 		}
 	})
+	t.Run("RealTime", func(t *testing.T) {
+		t.Parallel()
+		// The host stamps prompts with real time, so an event from the future
+		// would sort after the prompt that follows it.
+		b := NewFakeBackend()
+		ch := make(chan agent.TimedMessage, 256)
+		records, err := agent.NewRecords(context.WithoutCancel(t.Context()), b.NewWire(), agent.DiscardLogSink{}, &agenttest.RecordHandler{Messages: ch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := records.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		s, err := b.Start(t.Context(), &agent.Options{Logger: logtest.New(t), Records: records, InitialPrompt: agent.Prompt{Text: "FAKE_BACKGROUND_WORK"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			s.Cancel()
+			_ = s.Wait()
+		})
+		for {
+			select {
+			case msg := <-ch:
+				if ahead := time.Until(msg.ProducerTime); ahead > time.Millisecond { // Timestamps round to the nearest millisecond.
+					t.Fatalf("%T is stamped %s in the future", msg.Message, ahead)
+				}
+				if _, ok := msg.Message.(*agent.ResultMessage); ok {
+					return
+				}
+			case <-s.Done():
+				t.Fatal("session ended before its result")
+			}
+		}
+	})
 }
 
 // TestMain isolates the package from the Git configuration of the host.

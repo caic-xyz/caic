@@ -1,6 +1,6 @@
 // Lists a task's running commands, background agents by kind, and watches above the prompt input, each behind its kind's icon.
 
-import { createMemo, For, Show, type JSX } from "solid-js";
+import { Show, type JSX } from "solid-js";
 
 import { runKey } from "../agentRuns";
 import { backgroundItemTitle, genericKindNames, type BackgroundItem } from "../backgroundActivity";
@@ -8,6 +8,7 @@ import { createLiveDuration } from "../liveDuration";
 import { formatTimingDuration } from "../timing";
 import BackgroundKindIcon from "./BackgroundKindIcon";
 import styles from "./BackgroundStrip.module.css";
+import Keyed from "./Keyed";
 import Tooltip from "./Tooltip";
 
 interface ChipActions {
@@ -23,22 +24,16 @@ interface ChipActions {
 // BackgroundStrip renders nothing when no item runs. An agent's chip links to
 // its view; any other chip reveals the item in the transcript.
 export default function BackgroundStrip(props: { items: BackgroundItem[] } & ChipActions) {
-  const byID = createMemo(() => new Map(props.items.map((item) => [`${item.kind}:${item.id}`, item])));
-  const keys = createMemo(() => [...byID().keys()]);
   return (
-    <Show when={keys().length > 0}>
+    <Show when={props.items.length > 0}>
       <section class={styles.strip} aria-label="Background work" data-testid="background-strip">
         <div class={styles.scroller}>
           <ul class={styles.list}>
-            <For each={keys()}>
-              {(key) => (
-                <Show when={byID().get(key)}>
-                  {(item) => (
-                    <Chip item={item()} agentHref={props.agentHref} openKey={props.openKey} onReveal={props.onReveal} />
-                  )}
-                </Show>
+            <Keyed each={props.items} by={(item) => `${item.kind}:${item.id}`}>
+              {(item) => (
+                <Chip item={item()} agentHref={props.agentHref} openKey={props.openKey} onReveal={props.onReveal} />
               )}
-            </For>
+            </Keyed>
           </ul>
         </div>
       </section>
