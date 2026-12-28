@@ -29,7 +29,7 @@ async function seedTaskList(api: APIClient) {
       initialPrompt: { text },
       repos: [{ name: firstRepo.path }],
       harness: "claude",
-      model: "opus-5.5",
+      model: "opus-5.6",
       effort: "high",
     });
     ids.push(task.id);

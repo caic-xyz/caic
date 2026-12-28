@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
 // fakeScript is the fake agent that cycles through jokes in Claude Code streaming JSON format.
@@ -66,16 +68,21 @@ func (*FakeBackend) ParseOutput(line []byte) ([]agent.Message, error) {
 func (b *FakeBackend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	cmd := exec.CommandContext(ctx, "python3", "-u", "-c", string(fakeScript)) //nolint:gosec // fakeScript is an embedded constant
 	model := opts.Model
-	visual := ""
+	visual, prices := "", ""
 	if b.VisualFixtures {
 		visual = "1"
 		if model == "" {
 			model = VisualModelInventory(b.Harness()).Models[0].ID
 		}
+		p, err := visualPrices(model)
+		if err != nil {
+			return nil, err
+		}
+		prices = p
 	}
 	// The last value of a variable wins, so the field overrides the
 	// inherited environment.
-	cmd.Env = append(os.Environ(), "CAIC_E2E_VISUALS="+visual, "CAIC_FAKE_MODEL="+model, "CAIC_FAKE_EFFORT="+opts.Effort, "CAIC_FAKE_HARNESS="+string(b.Harness()))
+	cmd.Env = append(os.Environ(), "CAIC_E2E_VISUALS="+visual, "CAIC_FAKE_MODEL="+model, "CAIC_FAKE_PRICES="+prices, "CAIC_FAKE_EFFORT="+opts.Effort, "CAIC_FAKE_HARNESS="+string(b.Harness()))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -126,27 +133,50 @@ func (b *FakeBackend) NewWire() agent.WireFormat {
 	return &FakeBackend{}
 }
 
+// visualPrices returns the prices of model and of the models that the fake
+// agent's subagents run, as a JSON object keyed by model ID. It resolves them
+// at the captures' fixed clock, so a scheduled price change does not alter them.
+func visualPrices(model string) (string, error) {
+	at := time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC)
+	pricer := usage.NewPricer(nil)
+	prices := map[string]usage.ModelPrice{}
+	for _, id := range []string{model, "claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
+		priced := id
+		if id == "opus-5.6" {
+			// The captures show the short name, which is not an API model ID.
+			priced = "claude-opus-5-6"
+		}
+		price, ok := pricer.ModelPrice(priced, at)
+		if !ok {
+			return "", fmt.Errorf("no price for visual fixture model %q", id)
+		}
+		prices[id] = price
+	}
+	data, err := json.Marshal(prices)
+	return string(data), err
+}
+
 // VisualModelInventory defines the selected documentation models and their
 // supported effort controls for both discovery and the persisted harness cache.
 func VisualModelInventory(h harness.Name) agent.ModelInventory {
-	m := agent.Model{ID: "fake-model", ContextWindow: 200_000}
+	m := agent.Model{ID: "fake-model", ContextWindow: 400_000}
 	switch h {
 	case harness.Antigravity:
-		m.ID = "gemini-3.8-flash-high"
+		m.ID = "gemini-4-neon"
+		m.EffortOptions = []string{"low", "medium", "high", "xhigh"}
 	case harness.Claude:
-		m.ID = "opus-5.5"
+		m.ID = "opus-5.6"
 		m.EffortOptions = []string{"low", "medium", "high"}
 	case harness.Codex:
-		m.ID = "gpt-6.1-sol"
-		m.ContextWindow = 272_000
+		m.ID = "gpt-6.3-astra"
 		m.EffortOptions = []string{"low", "medium", "high"}
 	case harness.Dsh:
-		m.ID = "deepseek-official/deepseek-v4-flash"
+		m.ID = "deepseek-official/deepseek-flash"
 		m.EffortOptions = []string{"off", "high", "max"}
 	case harness.OpenCode:
 		// OpenCode keeps the general fixture model; it is not a capture example.
 	case harness.Pi:
-		m.ID = "deepseek/deepseek-flashh"
+		m.ID = "deepseek/deepseek-flash"
 		m.EffortOptions = []string{"low", "medium", "high"}
 	}
 	return agent.ModelInventory{Models: []agent.Model{m}}

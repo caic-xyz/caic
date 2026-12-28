@@ -52,7 +52,7 @@ func InitRepo(ctx context.Context, dir string, names [2]string) (string, error) 
 func InitHarnessCache(cacheDir string, visual bool) error {
 	cache := agent.OpenHarnessCache(filepath.Join(cacheDir, "harnesses.json"))
 	for _, h := range []harness.Name{harness.Antigravity, harness.Codex, harness.Dsh, harness.OpenCode, harness.Pi} {
-		inventory := agent.ModelInventory{Models: []agent.Model{{ID: "fake-model", ContextWindow: 200_000}}}
+		inventory := agent.ModelInventory{Models: []agent.Model{{ID: "fake-model", ContextWindow: 400_000}}}
 		if visual {
 			inventory = VisualModelInventory(h)
 		}

@@ -54,21 +54,21 @@ test("native context occupancy stays independent of billed input and preserves z
   expect(initial.activeCacheReadTokens).toBe(456);
   await page.goto(`/task/@${task.id}`);
   const meter = page.locator(`[data-task-id="${task.id}"]`).getByTestId("task-card-tokens");
-  await expect(meter).toHaveText("45kt/200kt");
+  await expect(meter).toHaveText("45kt/400kt");
   await api.sendInput(task.id, { prompt: { text: "FAKE_CONTEXT_OCCUPANCY ZERO" } });
-  await expect(meter).toHaveText("0t/200kt");
+  await expect(meter).toHaveText("0t/400kt");
   const empty = await waitForTaskState(api, task.id, "waiting");
   expect(empty.contextUsed).toBe(0);
   expect(empty.activeInputTokens).toBe(123);
   expect(empty.activeCacheReadTokens).toBe(456);
   await page.reload();
-  await expect(meter).toHaveText("0t/200kt");
+  await expect(meter).toHaveText("0t/400kt");
   await api.sendInput(task.id, { prompt: { text: "FAKE_CONTEXT_OCCUPANCY RESET" } });
-  await expect(meter).toHaveText("579t/200kt");
+  await expect(meter).toHaveText("579t/400kt");
   const reset = await waitForTaskState(api, task.id, "waiting");
   expect(reset.contextUsed).toBeUndefined();
   await page.reload();
-  await expect(meter).toHaveText("579t/200kt");
+  await expect(meter).toHaveText("579t/400kt");
 });
 
 for (const width of [390, 1280]) {

@@ -326,7 +326,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
       initialPrompt: { text: prompt },
       repos: [{ name: firstRepo.path }],
       harness: "claude",
-      model: "opus-5.5",
+      model: "opus-5.6",
       effort: "high",
     });
     expect(task.id).toBeTruthy();
@@ -336,7 +336,8 @@ test("generate documentation screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Implement rate limiting for API endpoints" },
     repos: [{ name: firstRepo.path }],
     harness: "antigravity",
-    model: "gemini-3.8-flash-high",
+    model: "gemini-4-neon",
+    effort: "high",
   });
   const id2 = runningTask.id;
   // Its unfinished verification reads live time instead of the fixed clock's 0ms.
@@ -347,7 +348,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Explain light refraction in water with an interactive diagram" },
     repos: [{ name: firstRepo.path }],
     harness: "pi",
-    model: "deepseek/deepseek-flashh",
+    model: "deepseek/deepseek-flash",
     effort: "medium",
   });
   const id4 = widgetTask.id;
@@ -358,7 +359,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Which storage backend should we use for session data?" },
     repos: [{ name: firstRepo.path }],
     harness: "claude",
-    model: "opus-5.5",
+    model: "opus-5.6",
     effort: "high",
   });
   const id3 = askTask.id;
@@ -370,7 +371,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Fix OAuth security hardening and migration across service boundaries" },
     repos: [{ name: firstRepo.path }, { name: secondRepo.path }],
     harness: "codex",
-    model: "gpt-6.1-sol",
+    model: "gpt-6.3-astra",
     effort: "high",
   });
   const id1 = detailTask.id;
@@ -386,10 +387,10 @@ test("generate documentation screenshots", async ({ page, api }) => {
     timeout: 10_000,
   });
   const showcase = [
-    { id: id1, modelLabel: "6.1-sol", effort: "high", state: "waiting" },
-    { id: id3, modelLabel: "opus-5.5", effort: "high", state: "asking" },
-    { id: id4, modelLabel: "deepseek-flashh", effort: "medium", state: "waiting" },
-    { id: id2, modelLabel: "3.8-flash-high", effort: "", state: "running" },
+    { id: id1, modelLabel: "6.3-astra", effort: "high", state: "waiting" },
+    { id: id3, modelLabel: "opus-5.6", effort: "high", state: "asking" },
+    { id: id4, modelLabel: "deepseek-flash", effort: "medium", state: "waiting" },
+    { id: id2, modelLabel: "4-neon", effort: "high", state: "running" },
   ];
   await expect
     .poll(() =>
@@ -550,7 +551,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const runningCard = page.locator(`[data-task-id="${id2}"]`);
   await runningCard.click();
   await expect(runningCard).toContainText("running");
-  await expect(page.getByText(/^Session started · 3\.8-flash-high$/)).toBeVisible();
+  await expect(page.getByText(/^Session started · 4-neon · high effort$/)).toBeVisible();
   await expect(
     page.getByText("Checking the API middleware, applying rate limits, and running the focused regression tests.", {
       exact: true,
@@ -683,7 +684,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Show the VNC display" },
     repos: [{ name: firstRepo.path }],
     harness: "claude",
-    model: "opus-5.5",
+    model: "opus-5.6",
     effort: "high",
     display: true,
   });
@@ -1046,13 +1047,16 @@ test("generate subagent screenshots", async ({ page, api }) => {
     initialPrompt: { text: "Move login sessions from files to Postgres" },
     repos: [{ name: repo.path }],
     harness: "claude",
-    model: "opus-5.5",
+    model: "opus-5.6",
     effort: "high",
   });
+  // The fake agent stops its schedule at 1520 s, with two subagents still running.
   visual.keepRecordTimes(id);
-  await expect.poll(async () => (await api.getTask(id)).numTurns, { timeout: 30_000 }).toBe(4);
-  await waitForTaskState(api, id, "waiting", 30_000);
-  await waitForCISettle(api, [id]);
+  visual.startHistoryAt(id, visualEpoch - 1_520_000);
+  await expect
+    .poll(async () => (await api.getTask(id)).background, { timeout: 30_000 })
+    .toEqual({ commands: 0, watches: 0, agents: 2 });
+  await expect.poll(async () => (await api.getTask(id)).numTurns, { timeout: 30_000 }).toBe(3);
 
   // Subagents that outlive the turn that started them, beside the turns by the clock.
   await resizeViewport(page, { width: 1280, height: 800 });
@@ -1070,6 +1074,10 @@ test("generate subagent screenshots", async ({ page, api }) => {
   const view = page.getByTestId("agent-detail");
   await expect(view.getByTestId("agent-turn")).toHaveCount(2);
   await expect(view.getByText(/Refreshing a revoked session fails/)).toBeVisible();
+  await expect(page.locator(`[data-task-id="${id}"]`).getByTestId("task-card-background")).toHaveAccessibleName(
+    "Background: 2 agents",
+  );
+  await expect(page.getByTestId("background-strip").getByTestId("background-chip")).toHaveCount(2);
   await captureScreenshotPair(page, "desktop", "task-subagent");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-subagent");

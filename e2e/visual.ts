@@ -171,7 +171,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   await page.route(apiRoute("/tasks/*/history/manifest"), historyResponse);
   await page.route(apiRoute("/tasks/*/history/**/slice/*/*/*/*"), historyResponse);
   await page.route(apiRoute("/tasks/*/history/**/setup/*"), historyResponse);
-  await page.route(apiRoute("/tasks/*/history/**/activity/*/*?*"), historyResponse);
+  await page.route(apiRoute("/tasks/*/history/**/activity/*/*"), historyResponse);
   // A turn timeline holds its spans and calls as offsets from the turn start.
   // Move that start as the manifest moves the turn, so the turn's resource
   // lanes read the fixture samples on the same clock. Trim the prompt delay

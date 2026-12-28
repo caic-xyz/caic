@@ -25,10 +25,10 @@ func TestFakeBackend(t *testing.T) {
 			effort  string
 			version string
 		}{
-			{harness.Codex, "gpt-6.1-sol", "high", ""},
-			{harness.Claude, "opus-5.5", "high", "2.1.185"},
-			{harness.Pi, "deepseek/deepseek-flashh", "medium", ""},
-			{harness.Antigravity, "gemini-3.8-flash-high", "", ""},
+			{harness.Codex, "gpt-6.3-astra", "high", ""},
+			{harness.Claude, "opus-5.6", "high", "2.1.185"},
+			{harness.Pi, "deepseek/deepseek-flash", "medium", ""},
+			{harness.Antigravity, "gemini-4-neon", "high", ""},
 		} {
 			for _, selected := range []bool{true, false} {
 				name := "default"

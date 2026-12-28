@@ -2,6 +2,7 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
+- `AGENTS.md`: Model Prices and Usage
 - `alibaba.go`: Alibaba Cloud Model Studio (DashScope) API provider stub. No programmatic
 - `antigravity.go`: Antigravity subscription quota fetcher delegates authentication to agy and caches its structured usage command.
 - `antigravity_test.go`: Tests Antigravity CLI quota discovery, parsing, caching, and failed refreshes.

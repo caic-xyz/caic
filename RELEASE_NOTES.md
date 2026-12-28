@@ -65,6 +65,7 @@
 
 ## Fixes
 
+- Costs of Claude Opus 5.6 and Claude Sonnet 5.6 that caic computes use their own prices. Opus 5.6 took the price of Opus 5, $5 and $25 per million input and output tokens instead of $4 and $20, and cache reads of both cost 2 to 2.5 times too much.
 - A relative file link in the conversation of a task without a repository opens the file, resolved against `/home/user`, where the agent starts. It used to fail with "The task has no repository."
 - The images of a new task's prompt show while the task starts, also when the prompt has no text. They used to appear only once the agent accepted the prompt. After a server restart, a task whose agent never accepted the prompt shows only its text. API v2: `Task.initialPrompt` is a `Prompt` with `text` and `images` instead of a string.
 - Diff, workspace files, processes, and VNC explain when the task is starting, stopping, stopped, crashed, failed, or purged. Choose **Revive** in the open view of a stopped or crashed task to reload it when the task is ready. The view shows when caic is preparing the task environment and starting the agent, and reports a failed revival beside **Revive**. If no startup update arrives within 30 seconds, you can retry. Saved attachments remain available. If a task has no virtual display, VNC explains how to enable one on a fork without trying to connect.

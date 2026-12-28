@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import time
+import zlib
 from collections.abc import Iterator
 
 JOKES = [
@@ -39,6 +40,17 @@ TOOL_DURATIONS_MS = {
     "Write": 310,
     "Bash": 620,
 }
+
+CONTEXT_WINDOW = 400_000
+
+# USD per million tokens by model, resolved from caic's price table. Only captures set it.
+PRICES: dict[str, dict] = json.loads(os.environ.get("CAIC_FAKE_PRICES") or "{}")
+
+# The context in use that a capture reports for the current prompt.
+prompt_context = 0
+
+# The session's cost so far, which every result reports as Claude Code does.
+session_cost_usd = 0.0
 
 LIFECYCLE_RESULT = "Lifecycle completed"
 LIFECYCLE_STREAM_MARKER = "Lifecycle streaming marker"
@@ -330,7 +342,6 @@ DEMO_SCENARIOS = [
             "Fixed the token validation bug. The expiry check was using"
             " `time.Before` with inverted logic. Added a regression test."
         ),
-        "cost": 0.03,
         "duration": 2200,
     },
     {
@@ -395,7 +406,6 @@ DEMO_SCENARIOS = [
         "result": (
             "Added token bucket rate limiter (100 req/s burst 200 per IP) as HTTP middleware wrapping all API routes."
         ),
-        "cost": 0.05,
         "duration": 1900,
     },
     {
@@ -438,7 +448,6 @@ DEMO_SCENARIOS = [
             },
         ],
         "result": "Parallelized CI pipeline using matrix strategy. Expected speedup: ~8min → ~3min.",
-        "cost": 0.02,
         "duration": 1500,
     },
 ]
@@ -514,34 +523,68 @@ def emit_tool_result(tool_id: str, duration_ms: int) -> None:
     emit({"type": "tool_result", "tool_use_id": tool_id, "duration_ms": duration_ms})
 
 
-def emit_result(turns: int, result: str, cost: float = 0.01, duration: int = 500) -> None:
+def emit_context(used: int) -> None:
+    """Report the context in use, which the task card shows beside the window."""
+    emit({"type": "usage", "usage": {}, "context_used": used, "context_window": CONTEXT_WINDOW})
+
+
+def context_for(prompt: str) -> int:
+    """Return a context size that differs between prompts; one nearly fills the window."""
+    if prompt.lower().startswith("fix oauth security hardening"):
+        return CONTEXT_WINDOW * 81 // 100
+    return 16_000 + zlib.crc32(prompt.encode()) % 58 * 4_000
+
+
+def add_cost(model: str, usage: dict[str, int], context: int) -> float:
+    """Add the price of calls that each read a context of this size, and return the session's cost."""
+    global session_cost_usd
+    price = PRICES[model]
+    tier = price.get("long_context", {})
+    input_cost = (
+        usage["input_tokens"] * price["input_per_mtok"]
+        + usage["cache_creation_input_tokens"] * price.get("cache_write_per_mtok", price["input_per_mtok"])
+        + usage["cache_read_input_tokens"] * price["cached_input_per_mtok"]
+    )
+    output_cost = usage["output_tokens"] * price["output_per_mtok"]
+    if tier and context > tier["input_tokens_above"]:
+        input_cost *= tier["input_multiplier"]
+        output_cost *= tier["output_multiplier"]
+    session_cost_usd += (input_cost + output_cost) / 1_000_000
+    return round(session_cost_usd, 4)
+
+
+def emit_result(turns: int, result: str, duration: int = 500) -> None:
     visual = os.environ.get("CAIC_E2E_VISUALS") == "1"
+    cost, usage = 0.01, {}
     if visual:
-        cost, duration = {
-            "Plan created": (0.015, 3400),
-            "Widget displayed": (0.012, 1400),
-            "Asking user": (0.008, 900),
-            "Native activity finished": (0.024, 2600),
-        }.get(result, (cost, duration))
+        context = prompt_context
+        duration = {
+            "Plan created": 3400,
+            "Widget displayed": 1400,
+            "Asking user": 900,
+            "Native activity finished": 2600,
+        }.get(result, duration)
+        emit_context(context)
+        # Several calls each read the context from cache.
+        usage = {
+            "input_tokens": 2400 + turns * 300,
+            "output_tokens": 3800 + turns * 400,
+            "cache_creation_input_tokens": context // 6,
+            "cache_read_input_tokens": context * 3,
+            "reasoning_output_tokens": 1200,
+        }
+        cost = add_cost(os.environ["CAIC_FAKE_MODEL"], usage, context)
     emit(
         {
             "type": "result",
             "subtype": "success",
             "result": result,
             "num_turns": turns,
-            "total_cost_usd": round(cost * 17, 2) if visual else cost,
+            "total_cost_usd": cost,
             "duration_ms": duration * 25 if visual else duration,
             "duration_api_ms": duration * 18 if visual else 0,
-            "context_window": 200000 if visual else 0,
-            "usage": {
-                "input_tokens": 2400 + turns * 300,
-                "output_tokens": 3800 + turns * 400,
-                "cache_creation_input_tokens": 8400,
-                "cache_read_input_tokens": 42000,
-                "reasoning_output_tokens": 1200,
-            }
-            if visual
-            else {},
+            "context_window": CONTEXT_WINDOW if visual else 0,
+            "usage": usage,
         }
     )
 
@@ -549,6 +592,7 @@ def emit_result(turns: int, result: str, cost: float = 0.01, duration: int = 500
 def emit_capture_running() -> None:
     """Emit useful work and hold an active verification tool until shutdown."""
     emit({"type": "thinking", "text": "Checking request identity and existing API middleware before adding limits."})
+    emit_context(212_000)
     emit(
         {
             "type": "text",
@@ -578,6 +622,7 @@ def emit_capture_running() -> None:
 def emit_capture_started() -> None:
     """Emit the first step of new work and hold it until shutdown."""
     emit({"type": "thinking", "text": "Finding where sessions are stored before adding a Redis backend."})
+    emit_context(18_000)
     emit({"type": "text", "text": "Reading the session store interface before adding a Redis implementation."})
     emit_tool_use("toolu_session_read", "Read", {"file_path": "backend/internal/server/session.go"})
     # Reading the normal input channel is the cancellation boundary.
@@ -630,7 +675,7 @@ def emit_demo_turn(turns: int, gated: bool) -> None:
             duration_ms = TOOL_DURATIONS_MS.get(name, 200)
             emit_tool_result(tool_id, duration_ms)
     if not gated or gate("FAKE_DEMO_FINISH"):
-        emit_result(turns, scenario["result"], scenario.get("cost", 0.01), scenario.get("duration", 500))
+        emit_result(turns, scenario["result"], scenario.get("duration", 500))
 
 
 def emit_lifecycle_turn(turns: int) -> None:
@@ -783,7 +828,7 @@ def emit_background_turn(turns: int, gated: bool) -> None:
     emit({"type": "native_subagent", "subagent": subagent})
     emit_tool_started(BG_REVIEW["tool"])
     # The card shows the background counts beside the context size.
-    emit({"type": "usage", "usage": {}, "context_used": 45000, "context_window": 200000})
+    emit_context(prompt_context or 45_000)
     emit_text("The checks, the watch, and the review run in the background. I will report when they finish.")
     emit_result(turns, "Background work started")
     if not gated or not gate("FAKE_BACKGROUND_SETTLE_WORK"):
@@ -996,7 +1041,7 @@ def emit_turn_timeline_turn(turns: int) -> None:
 
 def emit_turn_timeline_records(turns: int) -> None:
     started = last_timestamp_ms
-    root = TimelineCalls("claude-opus-5-5", 14000, 200000, None)
+    root = TimelineCalls("claude-opus-5-6", 14000, CONTEXT_WINDOW, None)
     emit({"type": "thinking", "text": "Finding where requests enter the server before adding rate limits."})
     advance_clock(1200)
     root.call(0, 180, 120)
@@ -1121,7 +1166,7 @@ def emit_turn_timeline_records(turns: int) -> None:
             "total_cost_usd": 0.12,
             "duration_ms": last_timestamp_ms - started,
             "duration_api_ms": 0,
-            "context_window": 200000,
+            "context_window": CONTEXT_WINDOW,
             "usage": {key: root.totals[key] + helper.totals[key] for key in root.totals},
         }
     )
@@ -1254,6 +1299,8 @@ class Delegation:
         self.at(seconds, {"type": "tool_result", "tool_use_id": tool})
 
     def result(self, start: float, end: float, turns: int, text: str, context: int) -> None:
+        usage = {"type": "usage", "usage": {}, "context_used": context, "context_window": CONTEXT_WINDOW}
+        self.at(start, usage)
         self.at(
             end,
             {
@@ -1261,10 +1308,9 @@ class Delegation:
                 "subtype": "success",
                 "result": text,
                 "num_turns": turns,
-                "total_cost_usd": round(0.18 + context / 200000, 2),
                 "duration_ms": round((end - start) * 1000),
                 "duration_api_ms": 0,
-                "context_window": 200000,
+                "context_window": CONTEXT_WINDOW,
                 "usage": {
                     "input_tokens": 40,
                     "output_tokens": context // 40,
@@ -1275,12 +1321,23 @@ class Delegation:
             },
         )
 
-    def play(self) -> None:
-        """Emit the schedule in time order, timed from the previous message by the fixture clock alone."""
+    def play(self, until: float) -> None:
+        """Emit the schedule in time order up to a time in seconds, which leaves later work running.
+
+        The fixture clock alone times each message from the previous one.
+        """
         with fixture_time():
             started = last_timestamp_ms
             for at, record in sorted(self.records, key=lambda item: item[0]):
+                if at > until * 1000:
+                    break
                 advance_clock(max(0, started + at - 1 - last_timestamp_ms))
+                if record["type"] == "result":
+                    record["total_cost_usd"] = add_cost(
+                        os.environ["CAIC_FAKE_MODEL"], record["usage"], record["usage"]["cache_read_input_tokens"]
+                    )
+                elif "source" in record and record["type"] == "usage":
+                    add_cost(record["model"], record["usage"], record["usage"]["cache_read_input_tokens"])
                 emit(record)
 
 
@@ -1289,7 +1346,8 @@ def emit_delegation_turns(turns: int) -> None:
 
     The first turn delegates to three background subagents and ends. Each one that
     settles wakes a turn; the last of them resumes the first subagent and starts a
-    review. For captures of a subagent's view and of Performance.
+    review. Both still run when the schedule stops, so the task card and the strip
+    above the input show them. For captures of a subagent's view and of Performance.
     """
 
     def subagent(identity: str, run: str, label: str, model: str, effort: str, prompt: str) -> dict:
@@ -1307,7 +1365,7 @@ def emit_delegation_turns(turns: int) -> None:
         "store",
         "001",
         "Implement the Postgres store",
-        "claude-opus-5-5",
+        "claude-opus-5-6",
         "high",
         "Add a Postgres implementation of session.Store. Keep the interface, and cover expiry and revocation.",
     )
@@ -1318,7 +1376,7 @@ def emit_delegation_turns(turns: int) -> None:
         "import",
         "001",
         "Import the session files",
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         "medium",
         "Write a migration that imports the session files.",
     )
@@ -1326,7 +1384,7 @@ def emit_delegation_turns(turns: int) -> None:
         "review",
         "001",
         "Review the migration",
-        "claude-opus-5-5",
+        "claude-opus-5-6",
         "high",
         "Review the diff for lost or revived sessions.",
     )
@@ -1348,7 +1406,7 @@ def emit_delegation_turns(turns: int) -> None:
     plan.run(172, 620, tests, DELEGATION_TESTS, "Six new cases cover cookie expiry. They pass.", (12000, 310))
     plan.run(202, 900, importer, DELEGATION_IMPORT, "The migration imports 1,204 sessions in 3 s.", (18000, 420))
     plan.at(270, {"type": "text", "text": "Three subagents are working. I'll check each result as it arrives."})
-    plan.result(0, 280, turns, "Work delegated", 42000)
+    plan.result(0, 280, turns, "Work delegated", 72_000)
     plan.at(625, {"type": "turn_started"})
     plan.tool(
         626,
@@ -1358,7 +1416,7 @@ def emit_delegation_turns(turns: int) -> None:
         3.8,
     )
     plan.at(680, {"type": "text", "text": "The cookie tests pass against the file store. Next, the import."})
-    plan.result(625, 690, turns, "Cookie tests done", 51000)
+    plan.result(625, 690, turns, "Cookie tests done", 88_000)
     plan.at(1185, {"type": "turn_started"})
     plan.tool(1210, "toolu_check_diff", "Bash", {"command": "git diff --stat", "description": "List the changes"}, 0.5)
     plan.at(
@@ -1378,15 +1436,8 @@ def emit_delegation_turns(turns: int) -> None:
     plan.spawn(1300, review)
     plan.run(1284, 1760, cleanup, DELEGATION_CLEANUP, "Expired rows are deleted every ten minutes.", (52000, 380))
     plan.run(1302, 1640, review, DELEGATION_REVIEW, "No session is lost or revived.", (24000, 520))
-    plan.result(1185, 1330, turns, "Review started", 63000)
-    plan.at(1765, {"type": "turn_started"})
-    plan.tool(1790, "toolu_final", "Bash", {"command": "make test", "description": "Run all tests"}, 9.0)
-    plan.at(
-        1910,
-        {"type": "text", "text": "Login sessions now live in Postgres. The review found nothing, and all tests pass."},
-    )
-    plan.result(1765, 1920, turns, "Login sessions moved to Postgres", 74000)
-    plan.play()
+    plan.result(1185, 1330, turns, "Review started", 116_000)
+    plan.play(1520)
 
 
 def emit_native_subagents_turn(turns: int) -> None:
@@ -1589,7 +1640,7 @@ def emit_concurrent_streams_turn(turns: int, *, multi_slice: bool = False) -> No
             }
         )
     record(
-        {"type": "usage", "usage": {"input_tokens": 100}, "model": "root-model", "context_window": 200000},
+        {"type": "usage", "usage": {"input_tokens": 100}, "model": "root-model", "context_window": CONTEXT_WINDOW},
         "parent",
         "usage",
     )
@@ -1694,7 +1745,7 @@ def emit_concurrent_streams_turn(turns: int, *, multi_slice: bool = False) -> No
             "num_turns": turns,
             "total_cost_usd": 0.37,
             "duration_ms": 500,
-            "context_window": 200000,
+            "context_window": CONTEXT_WINDOW,
             "usage": {
                 "input_tokens": 123,
                 "output_tokens": 45,
@@ -1708,6 +1759,7 @@ def emit_concurrent_streams_turn(turns: int, *, multi_slice: bool = False) -> No
 
 
 def main() -> None:
+    global prompt_context
     version = "fake"
     if os.environ.get("CAIC_E2E_VISUALS") == "1":
         # Other harnesses do not report a Claude Code release number.
@@ -1736,6 +1788,8 @@ def main() -> None:
         if not line:
             continue
         turns += 1
+        if os.environ.get("CAIC_E2E_VISUALS") == "1":
+            prompt_context = context_for(line)
         emit({"type": "turn_started"})
 
         # Exact keyword triggers (for e2e tests).
@@ -1815,7 +1869,7 @@ def main() -> None:
                     "context_tokens_after": 20000,
                 }
             )
-            emit({"type": "usage", "usage": {}, "context_used": 26000, "context_window": 200000})
+            emit_context(26000)
             emit_text("Context compacted; continuing from the summary.")
             emit_result(turns, "Compaction complete")
             continue
@@ -1824,14 +1878,7 @@ def main() -> None:
                 emit({"type": "system", "subtype": "context_cleared"})
             emit({"type": "usage", "usage": {"input_tokens": 123, "cache_read_input_tokens": 456}})
             if " RESET" not in line:
-                emit(
-                    {
-                        "type": "usage",
-                        "usage": {},
-                        "context_used": 0 if " ZERO" in line else 45000,
-                        "context_window": 200000,
-                    }
-                )
+                emit_context(0 if " ZERO" in line else 45000)
             emit_text("Native context occupancy reported")
             emit_result(turns, "Context occupancy complete")
             continue

@@ -124,7 +124,7 @@ for (const width of [390, 1280]) {
       expect(originalTool).not.toBeNull();
       const initial = await api.getTask(id);
       expect(initial.state).toBe("running");
-      expect(initial.contextWindowLimit).toBe(200000);
+      expect(initial.contextWindowLimit).toBe(400000);
       expect(initial.reportedModel).toBe("root-model");
       expect(initial.activeInputTokens).toBe(100);
 

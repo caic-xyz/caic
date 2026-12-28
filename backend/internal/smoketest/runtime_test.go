@@ -465,9 +465,9 @@ func TestInitHarnessCache(t *testing.T) {
 			model   string
 			effort  string
 		}{
-			{harness.Codex, "gpt-6.1-sol", "high"},
-			{harness.Pi, "deepseek/deepseek-flashh", "medium"},
-			{harness.Antigravity, "gemini-3.8-flash-high", ""},
+			{harness.Codex, "gpt-6.3-astra", "high"},
+			{harness.Pi, "deepseek/deepseek-flash", "medium"},
+			{harness.Antigravity, "gemini-4-neon", "high"},
 		} {
 			inventory, fresh := cache.ModelInventory(tc.harness, "")
 			if !fresh || len(inventory.Models) != 1 || inventory.Models[0].ID != tc.model {

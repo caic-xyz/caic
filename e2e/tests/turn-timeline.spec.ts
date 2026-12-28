@@ -69,7 +69,7 @@ async function expectCallsAndTools(pane: Locator, path: string) {
   const calls = pane.getByTestId("turn-calls");
   await expect(calls.getByTestId("turn-call")).toHaveCount(29);
   await expect(calls.getByTestId("turn-calls-summary")).toHaveText(
-    /^cache read \d+% of input · peak context [\d.]+kt of 200kt \(\d+%\) · [\d.]+kt output$/,
+    /^cache read \d+% of input · peak context [\d.]+kt of 400kt \(\d+%\) · [\d.]+kt output$/,
   );
   const labels = await calls.getByTestId("turn-call").evaluateAll((columns) =>
     columns
