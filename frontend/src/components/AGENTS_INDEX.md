@@ -123,9 +123,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `PerformanceDetail.tsx`: Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view.
 - `PlotHost.module.css`: Styles for the shared Observable Plot host that owns each chart figure.
 - `PlotHost.tsx`: Observable Plot host: measures width, names the figure, rebuilds only on width or data change.
-- `ProcessDetail.module.css`: Styles for continuous depth-indented process trees, subtle row rules, and bottom-aligned headers.
-- `ProcessDetail.test.tsx`: Tests true-depth process hierarchy, shared continuation lanes, name disclosures, and local start times.
-- `ProcessDetail.tsx`: Continuous process trees with true-depth indentation, clickable names, and aligned actions.
+- `ProcessDetail.module.css`: Styles for depth-indented process trees, one-line names, two-line commands, and bottom-aligned headers.
+- `ProcessDetail.test.tsx`: Tests process hierarchy, shared continuation lanes, name disclosures, command copies, and local start times.
+- `ProcessDetail.tsx`: Process trees with true-depth indentation, clickable names, aligned actions, and two-line commands to copy.
 - `ProgressPanel.module.css`: Styles for the ProgressPanel component.
 - `ProgressPanel.tsx`: ProgressPanel renders the latest server-owned root todo snapshot above the prompt.
 - `PromptInput.module.css`: Styles for the PromptInput component: its text field, trailing controls, drag-over, and images.

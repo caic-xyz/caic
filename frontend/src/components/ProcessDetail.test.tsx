@@ -1,4 +1,4 @@
-// Tests true-depth process hierarchy, shared continuation lanes, name disclosures, and local start times.
+// Tests process hierarchy, shared continuation lanes, name disclosures, command copies, and local start times.
 
 import assert from "node:assert/strict";
 import type { JSX } from "solid-js";
@@ -116,6 +116,31 @@ describe("ProcessDetail", () => {
       const timestamp = new Date(process.startedAt).toLocaleString(navigator.language);
       expect(screen.getByTitle(timestamp)).toHaveTextContent(timestamp);
     }
+  });
+});
+
+describe("ProcessDetail command copy", () => {
+  const command = `/usr/bin/node ${"long-argument/".repeat(100)}`;
+
+  it("copies the full command", async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    getTaskProcessesMock.mockResolvedValue({ processes: [p(7, 0, command)] });
+    renderWithRouter(() => <ProcessDetail taskId="task-1" repo="repo" branch="main" taskPath="/task/task-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Copy command of node (PID 7)" }));
+    expect(writeText).toHaveBeenCalledWith(command);
+  });
+
+  it("reports a copy that the browser cannot do", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    getTaskProcessesMock.mockResolvedValue({ processes: [p(7, 0, command)] });
+    renderWithRouter(() => <ProcessDetail taskId="task-1" repo="repo" branch="main" taskPath="/task/task-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Copy command of node (PID 7)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not copy the command. The browser offers no clipboard on this page.",
+    );
   });
 });
 

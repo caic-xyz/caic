@@ -1,4 +1,4 @@
-// Continuous process trees with true-depth indentation, clickable names, and aligned actions.
+// Process trees with true-depth indentation, clickable names, aligned actions, and two-line commands to copy.
 // Processes are displayed as a tree grouped by parent/child PID relationships.
 // The tree is built and flattened iteratively, and subtrees below
 // AUTO_COLLAPSE_DEPTH start collapsed, so an unusually deep or cyclic process
@@ -8,13 +8,17 @@
 import { createSignal, createEffect, createMemo, For, Show, onMount, onCleanup } from "solid-js";
 import TaskViewHeader from "./TaskViewHeader";
 import TaskViewTitle from "./TaskViewTitle";
+import ActionButton from "./ActionButton";
+import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
+import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 
 import type { ProcessInfo } from "@sdk/types.gen";
 
 import { formatBytes, formatElapsed, formatTime } from "../formatting";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage } from "../errors";
+import { copyText } from "../clipboard";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Table from "./Table";
@@ -173,6 +177,8 @@ interface RowProps {
   now: () => number;
   todayOnly: boolean;
   onSignal: (node: ProcessNode, sig: "SIGTERM" | "SIGKILL") => void;
+  // onCopy copies the full command and reports whether it succeeded.
+  onCopy: (node: ProcessNode) => Promise<boolean>;
 }
 
 function processName(node: ProcessNode): string {
@@ -180,7 +186,32 @@ function processName(node: ProcessNode): string {
   return executable.slice(executable.lastIndexOf("/") + 1);
 }
 
+// ElidedText shows text that its class cuts, and shows it in full on hover only when cut.
+function ElidedText(props: { class: string; text: string }) {
+  const [cut, setCut] = createSignal(false);
+  return (
+    <span
+      class={props.class}
+      title={cut() ? props.text : undefined}
+      onPointerEnter={({ currentTarget: el }) =>
+        setCut(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+      }
+    >
+      {props.text}
+    </span>
+  );
+}
+
 function ProcessRow(props: RowProps) {
+  const [copied, setCopied] = createSignal(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(copiedTimer));
+  const copy = async () => {
+    if (!(await props.onCopy(props.node))) return;
+    setCopied(true);
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => setCopied(false), 1500);
+  };
   const hasChildren = () => props.node.children.length > 0;
   const name = () => processName(props.node);
 
@@ -221,7 +252,7 @@ function ProcessRow(props: RowProps) {
           <Show when={props.node.depth > 0}>
             <span class={styles.treeSpace} aria-hidden="true" />
           </Show>
-          <Show when={hasChildren()} fallback={<span>{name()}</span>}>
+          <Show when={hasChildren()} fallback={<ElidedText class={styles.nameText} text={name()} />}>
             <button
               class={styles.processToggle}
               onClick={() => props.onToggle(props.node)}
@@ -229,7 +260,7 @@ function ProcessRow(props: RowProps) {
               aria-label={`${props.collapsed ? "Expand" : "Collapse"} ${name()} children (PID ${props.node.pid})`}
               title={props.collapsed ? "Expand children" : "Collapse children"}
             >
-              <span>{name()}</span>
+              <ElidedText class={styles.nameText} text={name()} />
               <span class={`${styles.disclosure} ${!props.collapsed ? styles.expanded : ""}`} aria-hidden="true">
                 <ChevronRightIcon width={12} height={12} />
               </span>
@@ -279,8 +310,20 @@ function ProcessRow(props: RowProps) {
           : formatTime(props.node.startedAt)}
       </td>
       <td>{formatElapsed(props.now() - props.node.startedAt.getTime())}</td>
-      <td>
-        <div class={styles.cmd}>{props.node.command}</div>
+      <td class={styles.commandCell}>
+        <div class={styles.command}>
+          <ElidedText class={styles.commandText} text={props.node.command} />
+          <ActionButton
+            class={styles.copyBtn}
+            label={`Copy command of ${name()} (PID ${props.node.pid})`}
+            title="Copy command"
+            onClick={() => void copy()}
+          >
+            <Show when={copied()} fallback={<CopyIcon width={14} height={14} />}>
+              <CheckIcon width={14} height={14} class={styles.copied} />
+            </Show>
+          </ActionButton>
+        </div>
       </td>
     </tr>
   );
@@ -289,7 +332,7 @@ function ProcessRow(props: RowProps) {
 export default function ProcessDetail(props: Props) {
   const [processes, setProcesses] = createSignal<ProcessInfo[] | null>(null);
   const [error, setError] = createSignal<ErrorMessage | null>(null);
-  const [signalError, setSignalError] = createSignal<ErrorMessage | null>(null);
+  const [actionError, setActionError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [signallingPid, setSignallingPid] = createSignal<number | null>(null);
   const [now, setNow] = createSignal(Date.now());
@@ -370,14 +413,25 @@ export default function ProcessDetail(props: Props) {
     const id = props.taskId;
     const onTaskRefreshError = props.onTaskRefreshError;
     setSignallingPid(pid);
-    setSignalError(null);
+    setActionError(null);
     try {
       await api.signalProcess(id, String(pid), { signal: sig });
       await refresh();
     } catch (e: unknown) {
-      if (!onTaskRefreshError?.(id, e)) setSignalError(errorMessage(e, `send ${sig} to process ${pid}`));
+      if (!onTaskRefreshError?.(id, e)) setActionError(errorMessage(e, `send ${sig} to process ${pid}`));
     } finally {
       setSignallingPid(null);
+    }
+  };
+
+  const handleCopy = async (node: ProcessNode): Promise<boolean> => {
+    setActionError(null);
+    try {
+      await copyText(node.command);
+      return true;
+    } catch (e: unknown) {
+      setActionError(errorMessage(e, "copy the command"));
+      return false;
     }
   };
 
@@ -409,7 +463,7 @@ export default function ProcessDetail(props: Props) {
             />
           )}
         </Show>
-        <Show when={signalError()}>{(message) => <Alert error={message()} />}</Show>
+        <Show when={actionError()}>{(message) => <Alert error={message()} />}</Show>
         <Show when={!loading() && !error()}>
           <Show when={tree()} keyed fallback={<div class={styles.empty}>No running processes</div>}>
             {(roots) => (
@@ -449,6 +503,7 @@ export default function ProcessDetail(props: Props) {
                           now={now}
                           todayOnly={todayOnly()}
                           onSignal={handleSignal}
+                          onCopy={handleCopy}
                         />
                       )}
                     </For>

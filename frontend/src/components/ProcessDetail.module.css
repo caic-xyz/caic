@@ -1,4 +1,4 @@
-/* Styles for continuous depth-indented process trees, subtle row rules, and bottom-aligned headers. */
+/* Styles for depth-indented process trees, one-line names, two-line commands, and bottom-aligned headers. */
 
 .container {
   display: flex;
@@ -58,12 +58,45 @@
   color: var(--color-text-muted);
 }
 
-.cmd {
-  width: max-content;
-  min-width: 700px;
-  max-width: 1400px;
-  word-break: break-all;
+/* The command takes the width the other columns leave. */
+.commandCell {
+  width: 100%;
+}
+
+/* Inline-size containment keeps a long command from widening the table. */
+.command {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 20rem;
+  contain: inline-size;
+}
+
+.commandText {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
   white-space: normal;
+  -webkit-box-orient: vertical;
+}
+
+.nameText {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The hit target extends into the cell padding instead of growing the row. */
+.copyBtn {
+  margin-block: -0.3rem;
+}
+
+.copied {
+  color: var(--color-success);
 }
 
 .state {
@@ -84,8 +117,8 @@
   --tree-depth: 0;
   --tree-width: calc(var(--tree-depth) * 1ch);
 
-  /* The shared table pads each cell by 0.3rem; the junction meets the text. */
-  --tree-junction-y: calc(1px + 0.3rem + 0.625em);
+  /* Table cells center their content, so the junction meets the name at any row height. */
+  --tree-junction-y: 50%;
 
   position: relative;
 }
