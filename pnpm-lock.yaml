@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       '@gomodedev/gomode':
-        specifier: github:gomodedev/gomode#fe0e74dfcf38606ea58e82f0198fc1ff127488dc
-        version: https://codeload.github.com/gomodedev/gomode/tar.gz/fe0e74dfcf38606ea58e82f0198fc1ff127488dc(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
+        specifier: github:gomodedev/gomode#v0.8.0
+        version: https://codeload.github.com/gomodedev/gomode/tar.gz/301cc72fe05220942ff9a0252c45ad73707ee184(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
       '@material-symbols/svg-400':
         specifier: 0.49.0
         version: 0.49.0
@@ -720,8 +720,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/fe0e74dfcf38606ea58e82f0198fc1ff127488dc':
-    resolution: {gitHosted: true, integrity: sha512-J31fxcKnQNFqzJ3NIGnlDjf5zkF1Mc4kWT6wzM+R0l76oa849196IQdjUu2QfcG7qPtXEk9xMgHj1YemjG7viw==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/fe0e74dfcf38606ea58e82f0198fc1ff127488dc}
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/301cc72fe05220942ff9a0252c45ad73707ee184':
+    resolution: {gitHosted: true, integrity: sha512-xDKwontNpTkqWig0S7GUSa6gw6IoPNOui6Ts/DsRgzxQE6Fwj+UYYNTSbZQk6qf0s61R3ZWlis2KTO3jka7nhg==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/301cc72fe05220942ff9a0252c45ad73707ee184}
     version: 0.1.0
     engines: {node: '>=26 <27', pnpm: '>=12.17.0'}
     peerDependencies:
@@ -3216,7 +3216,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/fe0e74dfcf38606ea58e82f0198fc1ff127488dc(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/301cc72fe05220942ff9a0252c45ad73707ee184(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
     dependencies:
       '@material-symbols/svg-400': 0.49.0
       '@solidjs/router': 1.0.0(solid-js@1.9.18)
