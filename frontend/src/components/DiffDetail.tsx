@@ -36,6 +36,7 @@ import styles from "./DiffDetail.module.css";
 interface Props {
   taskId: string;
   taskPath: string;
+  stopped?: boolean;
   taskRepos?: readonly TaskRepo[];
   onTaskRefreshError?: (taskId: string, err: unknown) => boolean;
 }
@@ -82,6 +83,41 @@ function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepositor
 
 export default function DiffDetail(props: Props) {
   const view = useTaskView();
+  const [query, setQuery] = useSearchParams();
+  const lineWrap = () => query.wrap === "1";
+  return (
+    <div class={styles.container}>
+      <div class={`${styles.controls} ${view.mode() === "fullscreen" ? styles.controlsFullscreen : ""}`}>
+        <TaskViewHeader taskPath={props.taskPath} label="Diff controls">
+          <span class={styles.headerMeta}>Diff</span>
+          <Show when={!props.stopped}>
+            <ActionButton
+              label="Word wrap"
+              aria-pressed={lineWrap()}
+              onClick={() => setQuery({ wrap: lineWrap() ? undefined : "1" }, { replace: false, scroll: false })}
+            >
+              <WrapTextIcon width={20} height={20} />
+            </ActionButton>
+          </Show>
+        </TaskViewHeader>
+      </div>
+      <Show
+        when={!props.stopped}
+        fallback={
+          <div class={styles.fileList}>
+            <p class={styles.cleanState} role="status">
+              The diff is unavailable while this task is stopped. Revive the task to see its changes.
+            </p>
+          </div>
+        }
+      >
+        <DiffFiles {...props} />
+      </Show>
+    </div>
+  );
+}
+
+function DiffFiles(props: Props) {
   let repositorySelect: HTMLSelectElement | undefined;
   const [repositories, setRepositories] = createStore<ViewRepository[]>([]);
   const [error, setError] = createSignal<ErrorMessage | null>(null);
@@ -172,19 +208,7 @@ export default function DiffDetail(props: Props) {
   }
 
   return (
-    <div class={styles.container}>
-      <div class={`${styles.controls} ${view.mode() === "fullscreen" ? styles.controlsFullscreen : ""}`}>
-        <TaskViewHeader taskPath={props.taskPath} label="Diff controls">
-          <span class={styles.headerMeta}>Diff</span>
-          <ActionButton
-            label="Word wrap"
-            aria-pressed={lineWrap()}
-            onClick={() => setQuery({ wrap: lineWrap() ? undefined : "1" }, { replace: false, scroll: false })}
-          >
-            <WrapTextIcon width={20} height={20} />
-          </ActionButton>
-        </TaskViewHeader>
-      </div>
+    <>
       <div class={styles.fileList}>
         <Show when={loading()}>
           <div class={styles.diffLoading} role="status" aria-live="polite">
@@ -460,7 +484,7 @@ export default function DiffDetail(props: Props) {
           </For>
         </Show>
       </div>
-    </div>
+    </>
   );
 }
 

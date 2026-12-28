@@ -879,6 +879,31 @@ describe("App task-list SSE recovery", () => {
     expect(evictTask).toHaveBeenCalledWith("purged-snapshot");
   });
 
+  it("waits for revival before loading a stopped task's diff", async () => {
+    const task = makeTask({
+      id: "paused",
+      state: "stopped",
+      diffStat: [{ path: "file.go", linesAdded: 1, linesDeleted: 0, oldSize: -1, newSize: -1 }],
+    });
+    renderApp("/task/@paused+paused");
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [task] });
+    const link = await screen.findByRole("link", { name: /changed file/ });
+    fireEvent.focus(link);
+    fireEvent.click(link);
+    const message = "The diff is unavailable while this task is stopped. Revive the task to see its changes.";
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
+
+    dispatchSSE({ kind: "patch", patch: { id: task.id, state: "running" } });
+    await waitFor(() => expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(message)).toBeNull();
+
+    dispatchSSE({ kind: "patch", patch: { id: task.id, state: "stopped" } });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1);
+  });
+
   it("reuses a navigation-intent diff prefetch on route mount", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_000);
     taskDiffCache.evictTask("prefetched");

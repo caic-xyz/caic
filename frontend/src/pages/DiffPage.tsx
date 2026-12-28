@@ -20,6 +20,7 @@ export default function DiffPage() {
             <Show when={t()}>
               <DiffDetail
                 taskId={taskId}
+                stopped={t()?.state === "stopped"}
                 taskPath={route.path()}
                 taskRepos={t()?.repos}
                 onTaskRefreshError={s.dismissSelectedTaskOnNotFound}

@@ -137,6 +137,9 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const [fixingPR, setFixingPR] = createSignal(false);
   const [ciOpen, setCIOpen] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
+  const prefetchDiff = () => {
+    if (props.taskState !== "stopped") void prefetchTaskDiff(props.taskId).catch(() => undefined);
+  };
   const repoStates = () => props.repoStates ?? [];
   const [elideHeaderGitStats, setElideHeaderGitStats] = createSignal(false);
   const [elideUsage, setElideUsage] = createSignal(false);
@@ -457,7 +460,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                     state={state()}
                     href={`${taskPath()}/diff`}
                     elideDiffStats={elideHeaderGitStats()}
-                    onNavigateIntent={() => void prefetchTaskDiff(props.taskId).catch(() => undefined)}
+                    onNavigateIntent={prefetchDiff}
                   />
                 )}
               </Index>
@@ -466,7 +469,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                   state={diffStatState(props.diffStat)}
                   href={`${taskPath()}/diff`}
                   elideDiffStats={elideHeaderGitStats()}
-                  onNavigateIntent={() => void prefetchTaskDiff(props.taskId).catch(() => undefined)}
+                  onNavigateIntent={prefetchDiff}
                 />
               </Show>
             </span>

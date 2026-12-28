@@ -140,7 +140,7 @@ function taskDiffChanged(previous: Task, next: Task): boolean {
 }
 
 function updateTaskDiffCache(previous: Task | undefined, next: Task): void {
-  if (next.state === "purged") {
+  if (next.state === "purged" || next.state === "stopped") {
     evictTaskDiff(next.id);
   } else if (previous && taskDiffChanged(previous, next)) {
     invalidateTaskDiff(next.id);
@@ -805,7 +805,7 @@ function createAppStore() {
     upsertTask(task);
   };
   const applyTaskPatch = (id: string, patch: Record<string, unknown>) => {
-    if (patch["state"] === "purged") {
+    if (patch["state"] === "purged" || patch["state"] === "stopped") {
       evictTaskDiff(id);
     } else if ("diffStat" in patch || "state" in patch) {
       invalidateTaskDiff(id);

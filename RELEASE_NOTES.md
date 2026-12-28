@@ -54,6 +54,7 @@
 
 ## Fixes
 
+- Opening a stopped task’s diff explains that the diff is unavailable until you revive the task.
 - A tool call stays in the turn that made it. When the harness reported no token usage since the previous call, a call moved to a tool group of an earlier turn, and one of the messages around it could disappear, also within a turn.
 - A tooltip in the task list stays open, on its card, when another task appears or leaves above it. It used to close when the list was scrolled, and to stay behind when it was not.
 - Sending a prompt works with two task windows visible over plain HTTP. Each window held three permanent connections to the server, and a browser allows six for all windows, so the prompt waited until a window closed. A visible task window now holds two, and a hidden one holds none, or one when browser notifications are on.
