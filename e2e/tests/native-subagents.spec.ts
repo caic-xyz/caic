@@ -29,7 +29,7 @@ for (const width of [390, 1280]) {
       await expect(conversation).toBeVisible({ visible: width === 1280 });
       await expect(view.getByText("1 of 4", { exact: true })).toBeVisible();
       await expect(view.getByRole("button", { name: "Previous subagent" })).toBeDisabled();
-      // The stepper shares the top line with the pane controls; the one-line summary sits below in a narrow pane.
+      // The one-line summary shares the top line with the pane controls; the stepper ends the line below.
       const [name, time, fullscreen, next] = await Promise.all(
         [
           view.getByText("joker", { exact: true }).first(),
@@ -40,8 +40,11 @@ for (const width of [390, 1280]) {
       );
       ok(name && time && fullscreen && next);
       expect(time.y).toBeLessThan(name.y + name.height);
-      expect(Math.abs(fullscreen.y - next.y)).toBeLessThan(4);
-      if (width < 600) expect(name.y).toBeGreaterThanOrEqual(next.y + next.height);
+      expect(fullscreen.y).toBeLessThan(name.y + name.height);
+      expect(next.y).toBeGreaterThanOrEqual(name.y + name.height);
+      const pane = await view.boundingBox();
+      ok(pane);
+      expect(Math.abs(pane.x + pane.width - next.x - next.width)).toBeLessThan(4);
       await page.screenshot({ path: testInfo.outputPath("subagent-view.png") });
       await view.getByRole("button", { name: "Next subagent" }).click();
       await expect(view.getByText("2 of 4", { exact: true })).toBeVisible();
@@ -198,6 +201,8 @@ for (const width of [390, 1280]) {
       await expect(runs.nth(1)).toHaveAttribute("aria-current", "page");
       await expect(runs.nth(0)).not.toHaveAttribute("aria-current");
       await expect(view.getByText("1 of 2", { exact: true })).toBeVisible();
+      // The transcript opens scrolled, and the skills it loaded first stay on screen.
+      await expect(view.getByRole("navigation", { name: "Subagent skills" })).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: testInfo.outputPath("agent-turn.png") });
     });
     await test.step("the link survives a reload, and a new fragment moves to its turn", async () => {

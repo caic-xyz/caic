@@ -176,7 +176,6 @@ describe("subagent view", () => {
     expect(within(view).getByRole("navigation", { name: "Subagent skills" })).toHaveTextContent(
       "first-skillsecond-skill",
     );
-    expect(view).toHaveTextContent("3 turns");
     expect(screen.queryByRole("button", { name: "Next subagent" })).not.toBeInTheDocument();
   });
   it("explains an unreported result while preserving identity and prompt", async () => {

@@ -1260,6 +1260,9 @@ def emit_resumed_subagent_turn(turns: int) -> None:
         emit({"type": "text", "text": text, "source": source})
 
     lifecycle("001", "running", prompt="Migrate the session table")
+    for skill in ("code-quality", "web-frontend-quality", "ux-ui-design"):
+        path = f"/home/user/.agents/skills/{skill}/SKILL.md"
+        emit({"type": "skill_load", "skill": skill, "path": path, "source": source})
     work("\n\n".join(f"Checked migration step {step}." for step in range(1, 41)))
     emit({"type": "user_input", "text": "Progress check: reply in one line", "source": source})
     lifecycle("001", "completed", result="The table is migrated.")

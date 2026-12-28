@@ -81,7 +81,16 @@ export default function AgentDetail(props: AgentDetailProps) {
       <TaskStartDirContext.Provider value={startDir}>
         <div class={styles.container} data-testid="agent-detail">
           <TaskViewHeader taskPath={props.taskPath} label="Subagent controls">
-            {/* The stepper leads, so its buttons stay under the pointer whatever the summary's length. */}
+            <Show when={agent()} fallback={<div class={styles.heading}>Subagent</div>}>
+              {(turns) => (
+                <div class={styles.heading} title={identityTitle(turns()[0].activity)} data-testid="agent-heading">
+                  <NativeAgentSummary runs={turns()} settled={props.settled} />
+                </div>
+              )}
+            </Show>
+          </TaskViewHeader>
+          <div class={styles.body}>
+            {/* Outside the keyed transcript, so the pressed button keeps its focus and place. */}
             <Show when={agent() && props.agents.length > 1}>
               <span class={styles.stepper}>
                 <A
@@ -104,39 +113,32 @@ export default function AgentDetail(props: AgentDetailProps) {
                 </ActionButton>
               </span>
             </Show>
-            <Show when={agent()} fallback={<div class={styles.heading}>Subagent</div>}>
-              {(turns) => (
-                <div class={styles.heading} title={identityTitle(turns()[0].activity)} data-testid="agent-heading">
-                  <NativeAgentSummary runs={turns()} settled={props.settled} />
-                </div>
+            <Show
+              when={agent()?.[0].activity.id}
+              keyed
+              fallback={
+                <Show when={timeline.manifest()} fallback={<HistoryStatus cause={timeline.error()} />}>
+                  <p class={styles.notFound}>This task has no such subagent.</p>
+                </Show>
+              }
+            >
+              {(id) => (
+                <Show when={props.agentID === id && agent()}>
+                  {(turns) => (
+                    <AgentTranscript
+                      taskId={props.taskId}
+                      turns={turns()}
+                      toolKey={props.toolKey}
+                      turnKey={props.turnKey}
+                      settled={props.settled}
+                      now={props.now}
+                      answer={props.answer}
+                    />
+                  )}
+                </Show>
               )}
             </Show>
-          </TaskViewHeader>
-          <Show
-            when={agent()?.[0].activity.id}
-            keyed
-            fallback={
-              <Show when={timeline.manifest()} fallback={<HistoryStatus cause={timeline.error()} />}>
-                <p class={styles.notFound}>This task has no such subagent.</p>
-              </Show>
-            }
-          >
-            {(id) => (
-              <Show when={props.agentID === id && agent()}>
-                {(turns) => (
-                  <AgentTranscript
-                    taskId={props.taskId}
-                    turns={turns()}
-                    toolKey={props.toolKey}
-                    turnKey={props.turnKey}
-                    settled={props.settled}
-                    now={props.now}
-                    answer={props.answer}
-                  />
-                )}
-              </Show>
-            )}
-          </Show>
+          </div>
         </div>
       </TaskStartDirContext.Provider>
     </MarkdownTaskContext.Provider>
@@ -217,7 +219,7 @@ function AgentTranscript(props: {
 
   return (
     <>
-      {/* The view opens at the latest output, so the skills stay outside the scrolling transcript. */}
+      {/* The view opens at the latest output, so the skills stay outside the scrolling transcript, beside the stepper. */}
       <SkillStrip taskId={props.taskId} skills={skills()} label="Subagent skills" />
       <div
         ref={setArea}
