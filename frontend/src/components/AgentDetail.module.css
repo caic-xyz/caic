@@ -16,6 +16,14 @@
   overflow-wrap: anywhere;
 }
 
+.runBar {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
 .stepper {
   display: flex;
   flex-shrink: 0;
@@ -83,16 +91,12 @@
 }
 
 .identity {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.15rem 0.5rem;
-  margin: 1rem 0 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.75rem;
   color: var(--color-text-tertiary);
-}
-
-.identity dd {
-  margin: 0;
+  white-space: nowrap;
 }
 
 .notFound {
@@ -101,9 +105,9 @@
   color: var(--color-text-secondary);
 }
 
-/* The stepper moves under the summary, which keeps its line and Close beside it. */
+/* The stepper and identity move under the summary, which keeps its line and Close beside it. */
 @container (width <= 36rem) {
-  .stepper {
+  .runBar {
     flex-basis: 100%;
     order: 1;
   }

@@ -8,6 +8,7 @@ declare const classes: {
   readonly "notFound": string;
   readonly "position": string;
   readonly "row": string;
+  readonly "runBar": string;
   readonly "stepper": string;
   readonly "transcript": string;
 };

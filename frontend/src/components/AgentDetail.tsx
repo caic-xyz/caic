@@ -7,6 +7,8 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
 
+import type { HistoryActivity } from "@sdk/types.gen";
+
 import { activitiesByTool, commandsByTool } from "../activityIndex";
 import { inRun, type AgentRun } from "../agentRuns";
 import { groupAnchor } from "../anchorKeys";
@@ -69,27 +71,38 @@ export default function AgentDetail(props: AgentDetailProps) {
             taskPath={props.taskPath}
             label="Subagent controls"
             actions={
-              <Show when={props.run && props.runs.length > 1}>
-                <span class={styles.stepper}>
-                  <A
-                    class={styles.listLink}
-                    href={props.listHref}
-                    state={{ agentRunKey: props.run?.key } satisfies AgentListNavigationState}
-                    aria-label="All subagents"
-                    title="All subagents"
-                  >
-                    <ListIcon width={20} height={20} aria-hidden="true" />
-                  </A>
-                  <ActionButton label="Previous subagent" disabled={previous() === null} onClick={() => go(previous())}>
-                    <PreviousIcon width={20} height={20} aria-hidden="true" />
-                  </ActionButton>
-                  <span class={styles.position}>
-                    {index() + 1} of {props.runs.length}
-                  </span>
-                  <ActionButton label="Next subagent" disabled={next() === null} onClick={() => go(next())}>
-                    <NextIcon width={20} height={20} aria-hidden="true" />
-                  </ActionButton>
-                </span>
+              <Show when={props.run}>
+                {(run) => (
+                  <div class={styles.runBar}>
+                    <Show when={props.runs.length > 1}>
+                      <span class={styles.stepper}>
+                        <A
+                          class={styles.listLink}
+                          href={props.listHref}
+                          state={{ agentRunKey: run().key } satisfies AgentListNavigationState}
+                          aria-label="All subagents"
+                          title="All subagents"
+                        >
+                          <ListIcon width={20} height={20} aria-hidden="true" />
+                        </A>
+                        <ActionButton
+                          label="Previous subagent"
+                          disabled={previous() === null}
+                          onClick={() => go(previous())}
+                        >
+                          <PreviousIcon width={20} height={20} aria-hidden="true" />
+                        </ActionButton>
+                        <span class={styles.position}>
+                          {index() + 1} of {props.runs.length}
+                        </span>
+                        <ActionButton label="Next subagent" disabled={next() === null} onClick={() => go(next())}>
+                          <NextIcon width={20} height={20} aria-hidden="true" />
+                        </ActionButton>
+                      </span>
+                    </Show>
+                    <RunIdentity activity={run().activity} />
+                  </div>
+                )}
               </Show>
             }
           >
@@ -126,6 +139,20 @@ export default function AgentDetail(props: AgentDetailProps) {
         </div>
       </TaskStartDirContext.Provider>
     </MarkdownTaskContext.Provider>
+  );
+}
+
+// RunIdentity shows the harness's opaque IDs on one line. The tooltip names them and shows them in full.
+function RunIdentity(props: { activity: HistoryActivity }) {
+  const group = () => props.activity.groupID;
+  return (
+    <span
+      class={styles.identity}
+      title={`Identity: ${props.activity.id}${group() ? `\nGroup: ${group()}` : ""}`}
+      data-testid="agent-identity"
+    >
+      {[props.activity.id, group()].filter(Boolean).join(" · ")}
+    </span>
   );
 }
 
@@ -278,14 +305,6 @@ function AgentTranscript(props: {
             <Markdown text={folded()?.result || "No result reported by the harness."} />
           </section>
         </Show>
-        <dl class={styles.identity}>
-          <dt>Identity</dt>
-          <dd>{activity().id}</dd>
-          <Show when={activity().groupID}>
-            <dt>Group</dt>
-            <dd>{activity().groupID}</dd>
-          </Show>
-        </dl>
       </div>
     </div>
   );
