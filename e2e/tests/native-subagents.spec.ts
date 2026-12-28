@@ -13,7 +13,7 @@ for (const width of [390, 1280]) {
     // Cards render inline in the transcript, where each lifecycle settled.
     const cards = page.getByTestId("native-subagent-card");
     await expect(cards).toHaveCount(4);
-    await test.step("a row opens its run's view, and closing returns focus to the row", async () => {
+    await test.step("a row opens its subagent's view, and closing returns focus to the row", async () => {
       const view = page.getByTestId("agent-detail");
       const conversation = page.getByTestId("conversation-pane");
       await cards.first().focus();
@@ -21,7 +21,7 @@ for (const width of [390, 1280]) {
       await expect(page).toHaveURL(/\/agents\//);
       await expect(view.getByText("Read me before you judge me.")).toBeVisible();
       await expect(
-        view.getByRole("navigation", { name: "Skills loaded in this run" }).getByRole("link", { name: "review" }),
+        view.getByRole("navigation", { name: "Subagent skills" }).getByRole("link", { name: "review" }),
       ).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Loaded skills" })).toHaveCount(0);
       await expect(cards.first()).toHaveAttribute("aria-current", "page");
@@ -60,7 +60,7 @@ for (const width of [390, 1280]) {
       await page.keyboard.press("Escape");
       await expect(cards.first()).toBeFocused();
     });
-    await test.step("the header lists every run, and a run links back to its place in the list", async () => {
+    await test.step("the header lists every subagent, and one links back to its place in the list", async () => {
       const list = page.getByTestId("agent-list");
       const rows = list.getByTestId("native-subagent-card");
       const entry = page.getByRole("link", { name: "Subagents: 4", exact: true });
@@ -161,6 +161,90 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveURL(
       /\/view\?path=%2Ftmp%2Fclaude-1000%2F-workspace%2Ftest-session%2Ftasks%2Fbchk7x2qa\.output$/,
     );
+  });
+}
+
+for (const width of [390, 1280]) {
+  test(`a resumed subagent is one conversation whose links name a turn at ${width}px`, async ({
+    page,
+    api,
+    uniquePrompt,
+  }, testInfo) => {
+    await resizeViewport(page, { width, height: 900 });
+    const id = await createTaskAPI(api, uniquePrompt("FAKE_RESUMED_SUBAGENT"));
+    await waitForTaskState(api, id, "waiting");
+    await page.goto(`/task/@${id}`);
+    const cards = page.getByTestId("conversation-pane").getByTestId("native-subagent-card");
+    const runs = page.getByTestId("conversation-pane").locator('[data-native-id="migrator"]');
+    const view = page.getByTestId("agent-detail");
+    const transcript = view.getByRole("region", { name: "Subagent transcript" });
+    const turns = view.getByTestId("agent-turn");
+    // offset is how far below the top of the transcript a turn starts.
+    const offset = async (turn: number) => {
+      const [top, box] = await Promise.all([
+        transcript.evaluate((el) => el.getBoundingClientRect().top),
+        turns.nth(turn).evaluate((el) => el.getBoundingClientRect().top),
+      ]);
+      return Math.abs(box - top);
+    };
+    await expect(cards).toHaveCount(4);
+    await test.step("a row opens the conversation at its turn", async () => {
+      await runs.nth(1).click();
+      await expect(page).toHaveURL(/\/agents\/migrator#run-002$/);
+      await expect(turns).toHaveCount(3);
+      await expect.poll(() => offset(1)).toBeLessThan(20);
+      await expect(runs.nth(1)).toHaveAttribute("aria-current", "page");
+      await expect(runs.nth(0)).not.toHaveAttribute("aria-current");
+      await expect(view.getByText("1 of 2", { exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("agent-turn.png") });
+    });
+    await test.step("the link survives a reload, and a new fragment moves to its turn", async () => {
+      await page.reload();
+      await expect.poll(() => offset(1)).toBeLessThan(20);
+      await page.goto(`/task/@${id}/agents/migrator#run-001`);
+      await expect.poll(() => offset(0)).toBeLessThan(20);
+      await expect(runs.nth(0)).toHaveAttribute("aria-current", "page");
+      await page.screenshot({ path: testInfo.outputPath("agent-first-turn.png") });
+      // Scrolling releases the turn: resizing the window no longer returns to it.
+      await transcript.hover();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(() => offset(0)).toBeGreaterThan(300);
+      await resizeViewport(page, { width, height: 860 });
+      await expect.poll(() => offset(0)).toBeGreaterThan(300);
+    });
+    await test.step("the conversation holds the queued message and the run without a prompt", async () => {
+      await expect(view.getByText("Progress check: reply in one line")).toHaveCount(1);
+      await expect(transcript.getByText("Migrate the session table")).toHaveCount(1);
+      await expect(view.getByText("Resumed without a prompt")).toHaveCount(1);
+    });
+    await test.step("the past turns that no link named stay collapsed", async () => {
+      // The view opened turn 2 for the earlier link.
+      await page.reload();
+      const second = turns.nth(1).getByRole("button", { name: /^Turn/ });
+      await expect(second).toHaveAttribute("aria-expanded", "false");
+      await expect(second).toContainText("Add a rollback");
+      await expect(view.getByText("Checked rollback step 1.", { exact: true })).toHaveCount(0);
+      await second.click();
+      await expect(view.getByText("Checked rollback step 1.", { exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("agent-turn-expanded.png") });
+    });
+    await test.step("the arrows and the list step between subagents", async () => {
+      await view.getByRole("button", { name: "Next subagent" }).click();
+      await expect(view.getByText("No findings.")).toBeVisible();
+      await expect(turns).toHaveCount(1);
+      await view.getByRole("link", { name: "All subagents" }).click();
+      const rows = page.getByTestId("agent-list").getByTestId("native-subagent-card");
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(1)).toBeFocused();
+      await expect(rows.nth(0)).toContainText("3 turns");
+      await page.screenshot({ path: testInfo.outputPath("agent-list-turns.png") });
+      // The list names no turn, so the view opens at the latest output.
+      await rows.nth(0).click();
+      await expect(page).toHaveURL(/\/agents\/migrator$/);
+      await expect(view.getByText("The background tests pass.")).toBeInViewport();
+      await page.screenshot({ path: testInfo.outputPath("agent-latest.png") });
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 

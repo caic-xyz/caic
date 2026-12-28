@@ -3,7 +3,14 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import { agentIdFromParam, agentToolPath, taskAgentPath, taskIdFromParam, taskPathForTask } from "./taskPath";
+import {
+  agentIdFromParam,
+  agentToolPath,
+  runIDFromHash,
+  taskAgentPath,
+  taskIdFromParam,
+  taskPathForTask,
+} from "./taskPath";
 
 describe("taskPathForTask", () => {
   it("builds a task URL from its repository, branch, and title", () => {
@@ -44,13 +51,14 @@ describe("taskAgentPath", () => {
     expect(agentIdFromParam("%")).toBeNull();
   });
 
-  it("adds the run and the tool call to reveal as separate query values", () => {
+  it("names the turn in the fragment, after the tool call to reveal", () => {
     const toolKey = '["child","","turn","","a&b"]';
     for (const runID of [null, "00&2"]) {
       const url = new URL(agentToolPath(taskAgentPath("/task/@abc", "child", runID), toolKey), "http://localhost");
       expect(url.pathname).toBe("/task/@abc/agents/child");
-      expect(url.searchParams.get("run")).toBe(runID);
+      expect(runIDFromHash(url.hash)).toBe(runID);
       expect(url.searchParams.get("tool")).toBe(toolKey);
     }
+    for (const hash of ["", "#run-", "#run-%", "#other"]) expect(runIDFromHash(hash)).toBeNull();
   });
 });

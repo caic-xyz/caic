@@ -23,12 +23,14 @@ export default function TurnRow(props: {
   turn: Turn;
   turnKey: string;
   expanded: boolean;
+  // opening says how a turn that no input started began.
+  opening?: string | null;
   timing: HistoryTurn | null | undefined;
   turnAgentTime: (turn: number) => AgentTime | null;
   onToggle: (event: MouseEvent) => void;
 }) {
   const summary = () => turnSummary(props.turn);
-  const prompt = () => (props.expanded ? null : turnPrompt(props.turn));
+  const prompt = () => (props.expanded ? null : (props.opening ?? turnPrompt(props.turn)));
   const agentTime = () => (props.timing ? props.turnAgentTime(props.timing.number) : null);
   return (
     <div

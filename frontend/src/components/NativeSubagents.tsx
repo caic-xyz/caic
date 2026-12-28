@@ -1,9 +1,9 @@
-// Subagent rows link to each run's view: scope and status icons, name, model and effort, duration, and start time in the list.
+// Subagent rows link to a run's turn or to a whole agent: scope and status icons, name, turn count, model and effort, duration, and start time in the list.
 
 import { createMemo, createSignal, Show, type JSX } from "solid-js";
 
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
-import type { AgentRun } from "../agentRuns";
+import { latestRun, runSpan, type AgentTurns } from "../agentRuns";
 import Duration from "./Duration";
 import StatusIcon, { type StatusIconState } from "./StatusIcon";
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
@@ -45,20 +45,40 @@ export function NativeActivityStatus(props: { activity: Pick<HistoryActivity, "s
   );
 }
 
-// NativeAgentSummary identifies one run: its scope, name, lifecycle status,
-// reported model and effort, and duration.
-export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
-  const activity = () => props.run.activity;
+// RunsDuration is the time that an agent's runs worked, without the pauses between them.
+function RunsDuration(props: { runs: AgentTurns; settled: boolean }) {
+  const activity = () => latestRun(props.runs).activity;
+  const earlier = createMemo(() =>
+    props.runs.slice(0, -1).reduce((sum, run) => {
+      const span = runSpan(run, true, 0);
+      return sum + (span ? span.end - span.start : 0);
+    }, 0),
+  );
   const duration = createLiveDuration(
     () => {
-      return activity().startedAt?.getTime() ?? null;
+      const start = activity().startedAt?.getTime();
+      return start === undefined ? null : start - earlier();
     },
     () => {
       const { startedAt, endedAt } = activity();
-      return startedAt && endedAt ? Math.max(0, endedAt.getTime() - startedAt.getTime()) : null;
+      return startedAt && endedAt ? earlier() + Math.max(0, endedAt.getTime() - startedAt.getTime()) : null;
     },
     () => !props.settled && activity().status === "running",
   );
+  return (
+    <Show when={duration() !== null}>
+      <Duration class={styles.duration} data-testid="native-subagent-duration">
+        {formatTimingDuration(duration() ?? 0)}
+      </Duration>
+    </Show>
+  );
+}
+
+// NativeAgentSummary identifies one run or all runs of an agent: its scope,
+// name, latest lifecycle status, turn count, reported model and effort, and
+// duration.
+export function NativeAgentSummary(props: { runs: AgentTurns; settled: boolean }) {
+  const activity = () => latestRun(props.runs).activity;
   return (
     <span class={styles.summaryContent}>
       <Clipped class={styles.label} title={activity().label || "Unnamed"}>
@@ -71,6 +91,9 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
         {activity().label || "Unnamed"}
       </Clipped>
       <NativeActivityStatus activity={activity()} settled={props.settled} />
+      <Show when={props.runs.length > 1}>
+        <span class={styles.turns}>{props.runs.length} turns</span>
+      </Show>
       <Show when={nativeModelEffort(activity())}>
         {(value) => (
           <Clipped class={styles.model} title={value().full} partial={value().prefixed}>
@@ -78,11 +101,7 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
           </Clipped>
         )}
       </Show>
-      <Show when={duration() !== null}>
-        <Duration class={styles.duration} data-testid="native-subagent-duration">
-          {formatTimingDuration(duration() ?? 0)}
-        </Duration>
-      </Show>
+      <RunsDuration runs={props.runs} settled={props.settled} />
     </span>
   );
 }
@@ -104,49 +123,52 @@ function Clipped(props: { class: string; title: string; partial?: boolean; child
   );
 }
 
-// NativeAgents renders the rows anchored to one transcript item, each a link to
-// its run's view. It renders nothing when the item has no anchored run.
+// NativeAgents renders one linked row per item of rows, which holds the runs
+// that the row stands for: one run in the conversation, or all runs of an agent
+// in the list. It renders nothing without rows.
 export default function NativeAgents(props: {
-  runs: AgentRun[];
+  rows: readonly AgentTurns[];
   settled: boolean;
-  href: (run: AgentRun) => string;
-  // openKey is the key of the run whose view is open beside the conversation.
+  href: (turns: AgentTurns) => string;
+  // openKey is the key of the run whose turn is open beside the conversation.
   openKey: string | null;
-  // startTimes leads each row with the time its run started.
+  // startTimes leads each row with the time its first run started.
   startTimes?: boolean;
 }) {
   // The rows share one format, so their times compare: with the date unless every run started today.
   const startFormat = createMemo((): Intl.DateTimeFormatOptions => {
     const today = new Date().toDateString();
-    const dated = props.runs.some(({ activity }) => activity.startedAt && activity.startedAt.toDateString() !== today);
+    const dated = props.rows.some(
+      ([{ activity }]) => activity.startedAt && activity.startedAt.toDateString() !== today,
+    );
     return { hour: "numeric", minute: "2-digit", ...(dated ? { month: "short", day: "numeric" } : {}) };
   });
   return (
-    <Show when={props.runs.length > 0}>
+    <Show when={props.rows.length > 0}>
       <div class={styles.anchored} data-testid="native-subagents">
-        <Keyed each={props.runs} by={(run) => run.key}>
-          {(run, key) => (
+        <Keyed each={props.rows} by={([first]) => first.key}>
+          {(turns, key) => (
             // Not A: it would mark every run of a resumed agent, whose
-            // links differ only in their query.
+            // links differ only in their fragment.
             <a
               link
               class={styles.card}
-              href={props.href(run())}
+              href={props.href(turns())}
               aria-current={props.openKey === key ? "page" : undefined}
               data-testid="native-subagent-card"
-              data-native-id={run().activity.id}
+              data-native-id={turns()[0].activity.id}
               data-native-run={key}
-              data-started-at={run().activity.startedAt?.getTime()}
-              data-background={run().activity.background ? "true" : undefined}
+              data-started-at={turns()[0].activity.startedAt?.getTime()}
+              data-background={turns()[0].activity.background ? "true" : undefined}
             >
-              <Show when={props.startTimes && run().activity.startedAt}>
+              <Show when={props.startTimes && turns()[0].activity.startedAt}>
                 {(start) => (
                   <time class={styles.start} dateTime={start().toISOString()} title={`Started ${formatTime(start())}`}>
                     {start().toLocaleString(navigator.language, startFormat())}
                   </time>
                 )}
               </Show>
-              <NativeAgentSummary run={run()} settled={props.settled} />
+              <NativeAgentSummary runs={turns()} settled={props.settled} />
               <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
             </a>
           )}

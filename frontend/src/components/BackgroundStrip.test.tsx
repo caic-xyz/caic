@@ -17,14 +17,13 @@ const watch: BackgroundItem = {
   startedAt: null,
   toolKey: "k",
   ownerAgentID: null,
-  runID: null,
 };
 
 describe("BackgroundStrip", () => {
   it("names each chip, reveals its item on activation, and disappears when idle", async () => {
     const [items, setItems] = createSignal<BackgroundItem[]>([watch]);
     const onReveal = vi.fn();
-    render(() => <BackgroundStrip items={items()} agentHref={() => ""} openKey={null} onReveal={onReveal} />);
+    render(() => <BackgroundStrip items={items()} agentHref={() => ""} openID={null} onReveal={onReveal} />);
     const chip = screen.getByRole("button", { name: "Watch results" });
     chip.focus();
     expect(chip).toHaveAccessibleDescription("Watch: results");
@@ -35,7 +34,7 @@ describe("BackgroundStrip", () => {
   });
 
   it("links an agent chip to its view, names it by its kind, and says a label equal to the kind once", () => {
-    const agent = { kind: "agent", id: "a", startedAt: null, toolKey: null, ownerAgentID: null, runID: null } as const;
+    const agent = { kind: "agent", id: "a", startedAt: null, toolKey: null, ownerAgentID: null } as const;
     render(() => (
       <BackgroundStrip
         items={[
@@ -43,7 +42,7 @@ describe("BackgroundStrip", () => {
           { ...agent, id: "b", kindName: "worker", label: "worker" },
         ]}
         agentHref={(item) => `/agents/${item.id}`}
-        openKey="b"
+        openID="b"
         onReveal={vi.fn()}
       />
     ));

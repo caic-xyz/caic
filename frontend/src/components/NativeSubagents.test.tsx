@@ -1,4 +1,4 @@
-// Tests subagent rows: links to each run, the open run's mark, scope icons, reported model and effort, and status text.
+// Tests subagent rows: links to each run or whole agent, the open run's mark, scope icons, reported model and effort, and status text.
 import { defined, historyManifest } from "@tests/history";
 import { afterEach, describe, it } from "node:test";
 import { render, screen, cleanup, fireEvent, within } from "@solidjs/testing-library";
@@ -28,9 +28,9 @@ describe("subagent rows", () => {
     };
     render(() => (
       <NativeAgents
-        runs={[...agentRuns(activity)]}
+        rows={agentRuns(activity).map((run) => [run])}
         settled
-        href={(run) => `/agents/${run.activity.runID}`}
+        href={([run]) => `/agents/${run.activity.runID}`}
         openKey="child:002"
       />
     ));
@@ -38,6 +38,14 @@ describe("subagent rows", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["/agents/001", "/agents/002"]);
     expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, "page"]);
     expect(screen.getAllByTestId("native-subagent-duration").map((el) => el.textContent)).toEqual(["0:02", "0:03"]);
+    cleanup();
+    const [first, second] = agentRuns(activity);
+    render(() => (
+      <NativeAgents rows={[[defined(first), defined(second)]]} settled href={() => "/agents/child"} openKey={null} />
+    ));
+    // One row for the agent leaves out the pause between its runs.
+    expect(screen.getByRole("link")).toHaveTextContent("2 turns");
+    expect(screen.getByTestId("native-subagent-duration").textContent).toEqual("0:05");
   });
   it("prefixes agents and batches with named icons", () => {
     for (const [scope, name] of [
@@ -54,7 +62,7 @@ describe("subagent rows", () => {
         },
       };
       const activity = defined(historyManifest([event], "").metadata.activities?.[0]);
-      render(() => <NativeAgents runs={[latestRun(activity)]} settled={false} href={() => "/"} openKey={null} />);
+      render(() => <NativeAgents rows={[[latestRun(activity)]]} settled={false} href={() => "/"} openKey={null} />);
       const card = screen.getByTestId("native-subagent-card");
       expect(within(card).getByRole("img", { name })).toBeInTheDocument();
       expect(card).toHaveTextContent("Review");
@@ -91,7 +99,7 @@ describe("subagent rows", () => {
         },
       ];
       const activity = defined(historyManifest(events, "").metadata.activities?.[0]);
-      render(() => <NativeAgents runs={[latestRun(activity)]} settled={false} href={() => "/"} openKey={null} />);
+      render(() => <NativeAgents rows={[[latestRun(activity)]]} settled={false} href={() => "/"} openKey={null} />);
       const card = screen.getByTestId("native-subagent-card");
       if (text === null) {
         expect(card).not.toHaveTextContent("gpt-");

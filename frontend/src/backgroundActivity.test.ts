@@ -99,7 +99,7 @@ describe("activeBackgroundItems", () => {
     ],
     activities: [
       activity("fg", { label: "foreground" }),
-      activity("bg", { label: "review", background: true, startedAt, runID: "2" }),
+      activity("bg", { label: "review", background: true, startedAt }),
       activity("bg-done", { background: true, status: "completed" }),
     ],
   };
@@ -114,7 +114,6 @@ describe("activeBackgroundItems", () => {
         startedAt: startedAt.getTime(),
         toolKey: toolIdentity({ agentID: "child" }, "toolu_c"),
         ownerAgentID: "child",
-        runID: null,
       },
       {
         kind: "command",
@@ -124,7 +123,6 @@ describe("activeBackgroundItems", () => {
         startedAt: startedAt.getTime(),
         toolKey: null,
         ownerAgentID: null,
-        runID: null,
       },
       {
         kind: "agent",
@@ -134,7 +132,6 @@ describe("activeBackgroundItems", () => {
         startedAt: startedAt.getTime(),
         toolKey: null,
         ownerAgentID: null,
-        runID: "2",
       },
       {
         kind: "watch",
@@ -144,7 +141,6 @@ describe("activeBackgroundItems", () => {
         startedAt: startedAt.getTime(),
         toolKey: toolIdentity(undefined, "toolu_w"),
         ownerAgentID: null,
-        runID: null,
       },
     ]);
   });

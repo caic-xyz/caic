@@ -1,13 +1,13 @@
-// AgentPage is the /task/:taskId/agents/:agentId route for one subagent run.
+// AgentPage is the /task/:taskId/agents/:agentId route for one subagent, whose fragment names the turn to show.
 
 import { createMemo, Show } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
-import { runsInRowOrder } from "../agentRuns";
+import { agentsInRowOrder, runsInRowOrder } from "../agentRuns";
 import { useAppState } from "../AppState";
 import AgentDetail from "../components/AgentDetail";
 import { DetailPane } from "../components/Layout";
-import { useAgentRunHref, useOpenAgentRun } from "../openAgent";
+import { useAgentHref, useOpenAgentRun } from "../openAgent";
 import { taskAgentsPath } from "../taskPath";
 import { liveTaskStates } from "../taskStates";
 import { useTaskTimeline } from "../TaskTimelineContext";
@@ -20,8 +20,9 @@ export default function AgentPage() {
   const timeline = useTaskTimeline();
   const [query] = useSearchParams<{ tool?: string }>();
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
-  const run = useOpenAgentRun(runs);
-  const href = useAgentRunHref();
+  const agents = createMemo(() => agentsInRowOrder(runs()));
+  const open = useOpenAgentRun(runs);
+  const href = useAgentHref();
   const listHref = () => `${taskAgentsPath(route.path())}${view.mode() === "fullscreen" ? "?fullscreen=1" : ""}`;
   return (
     <Show when={route.id()} keyed>
@@ -30,11 +31,12 @@ export default function AgentPage() {
           <AgentDetail
             taskId={taskId}
             taskPath={route.path()}
-            run={run()}
-            runs={runs()}
-            href={href}
+            agentID={open()?.run.activity.id ?? null}
+            agents={agents()}
+            href={(id) => href(id, null)}
             listHref={listHref()}
             toolKey={query.tool ?? null}
+            turnKey={open()?.linked ? (open()?.run.key ?? null) : null}
             settled={!liveTaskStates.has(s.taskById(taskId)?.state ?? "pending")}
             now={s.now()}
             answer={s.answerControls(taskId)}

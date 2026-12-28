@@ -139,6 +139,12 @@ func parseMessage(line []byte) ([]agent.Message, error) {
 			return nil, err
 		}
 		return []agent.Message{&m}, nil
+	case "user_input":
+		var m agent.UserInputMessage
+		if err := json.Unmarshal(line, &m); err != nil {
+			return nil, err
+		}
+		return []agent.Message{&m}, nil
 	case "native_subagent":
 		var m agent.NativeSubagentMessage
 		if err := json.Unmarshal(line, &m); err != nil {

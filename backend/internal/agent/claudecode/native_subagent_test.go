@@ -53,6 +53,68 @@ func TestNativeSubagentSendMessageResume(t *testing.T) {
 	}
 }
 
+func TestNativeSubagentSelfStartedRun(t *testing.T) {
+	t.Parallel()
+	// Claude Code resumed a settled agent by itself: the new run repeats the
+	// spawning tool use without a prompt.
+	got := agenttest.ParseNativeSubagents(t, New().NewWire(),
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Implement","prompt":"Implement it","subagent_type":"general-purpose","run_in_background":true}}]}}`,
+		`{"type":"system","subtype":"task_started","task_id":"child","run_id":"001","tool_use_id":"spawn","is_backgrounded":true,"task_type":"local_agent"}`,
+		`{"type":"system","subtype":"task_notification","task_id":"child","run_id":"001","tool_use_id":"spawn","status":"completed","summary":"Done"}`,
+		`{"type":"system","subtype":"task_started","task_id":"child","run_id":"002","tool_use_id":"spawn","is_backgrounded":true,"task_type":"local_agent"}`,
+		`{"type":"system","subtype":"task_notification","task_id":"child","run_id":"002","tool_use_id":"spawn","status":"completed","summary":"Checks passed"}`,
+	)
+	for _, s := range got {
+		if want := map[string]string{"001": "Implement it", "002": ""}[s.RunID]; s.Prompt != want {
+			t.Errorf("run %s prompt = %q, want %q", s.RunID, s.Prompt, want)
+		}
+	}
+	cards, _ := agenttest.FoldNativeSubagents(got)
+	if len(cards) != 1 || cards[0].RunID != "002" || cards[0].Result != "Checks passed" {
+		t.Fatalf("cards = %#v, want the settled second run", cards)
+	}
+}
+
+func TestNativeSubagentQueuedMessage(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, input, result string
+		want                []string
+	}{
+		{"queued", `{"to":"child","message":"Progress?"}`, `{"success":true,"queuedForAgent":true}`, []string{"Progress?"}},
+		{"resumed", `{"to":"child","message":"Go on"}`, `{"success":true,"resumedAgentId":"child"}`, nil},
+		{"unknown recipient", `{"to":"teammate","message":"Hello"}`, `{"success":true,"queuedForAgent":true}`, nil},
+		{"protocol message", `{"to":"child","message":{"type":"shutdown_request"}}`, `{"success":true,"queuedForAgent":true}`, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			w := New().NewWire()
+			var got []string
+			for _, line := range []string{
+				`{"type":"system","subtype":"task_started","task_id":"child","run_id":"001","tool_use_id":"spawn","is_backgrounded":true,"task_type":"local_agent"}`,
+				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"send","name":"SendMessage","input":` + test.input + `}]}}`,
+				`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"send","type":"tool_result","content":[{"type":"text","text":"ok"}]}]},"tool_use_result":` + test.result + `}`,
+			} {
+				messages, err := w.ParseOutput([]byte(line))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, m := range messages {
+					if input, ok := m.(*agent.UserInputMessage); ok {
+						if input.Source.AgentID != "claude:task:child" {
+							t.Errorf("source = %#v, want the recipient", input.Source)
+						}
+						got = append(got, input.Text)
+					}
+				}
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("input = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 // TestNativeSubagentJokeEvidence replays the Claude 2.1.346 recording of the
 // standardized delegation request ("Use a native subagent to tell a joke about
 // README.md...") through the live wire parser and task-log replay. The

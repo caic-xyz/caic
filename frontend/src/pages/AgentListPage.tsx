@@ -1,13 +1,13 @@
-// AgentListPage is the /task/:taskId/agents route, which lists every subagent run of the task.
+// AgentListPage is the /task/:taskId/agents route, which lists every subagent of the task.
 
 import { createMemo } from "solid-js";
 import { useLocation } from "@solidjs/router";
 
-import { runsInRowOrder } from "../agentRuns";
+import { agentsInRowOrder, runsInRowOrder } from "../agentRuns";
 import { useAppState } from "../AppState";
 import AgentList from "../components/AgentList";
 import { DetailPane } from "../components/Layout";
-import { useAgentRunHref, type AgentListNavigationState } from "../openAgent";
+import { useAgentHref, type AgentListNavigationState } from "../openAgent";
 import { liveTaskStates } from "../taskStates";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { useTaskRoute } from "../taskView";
@@ -17,14 +17,15 @@ export default function AgentListPage() {
   const route = useTaskRoute();
   const timeline = useTaskTimeline();
   const location = useLocation<AgentListNavigationState>();
-  const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
+  const agents = createMemo(() => agentsInRowOrder(runsInRowOrder(timeline.manifest())));
+  const href = useAgentHref();
   return (
     <DetailPane>
       <AgentList
         taskPath={route.path()}
-        runs={runs()}
-        href={useAgentRunHref()}
-        returnKey={location.state?.agentRunKey ?? null}
+        agents={agents()}
+        href={([{ activity }]) => href(activity.id, null)}
+        returnID={location.state?.agentID ?? null}
         settled={!liveTaskStates.has(s.taskById(route.id())?.state ?? "pending")}
       />
     </DetailPane>

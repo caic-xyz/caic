@@ -1,4 +1,4 @@
-// SkillStrip renders loaded skill links for a task context, archived section, or subagent run.
+// SkillStrip renders loaded skill links for a task context, archived section, or subagent.
 
 import { Show } from "solid-js";
 import { A } from "@solidjs/router";

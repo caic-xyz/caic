@@ -1,8 +1,9 @@
-// Splits native subagents into their runs and reads the background work that the server places in each turn's row.
+// Splits native subagents into their runs, groups the runs by agent, and reads the background work that the server places in each turn's row.
 
 import type { EventMessage, HistoryActivity, HistoryManifest, HistoryTurn } from "@sdk/types.gen";
 
-// AgentRun is one run of a native subagent, shown as one card. Immutable.
+// AgentRun is one run of a native subagent: one row in the conversation and one
+// turn in the agent's view. Immutable.
 export interface AgentRun {
   // key identifies the run across manifests, including once a later run replaces it.
   key: string;
@@ -59,6 +60,26 @@ export function runsInRowOrder(manifest: Pick<HistoryManifest, "metadata" | "sec
   return (manifest?.metadata.activities ?? [])
     .flatMap(agentRuns)
     .sort((a, b) => context(a) - context(b) || a.activity.anchorAt.getTime() - b.activity.anchorAt.getTime());
+}
+
+// AgentTurns holds the runs of one agent, oldest first.
+export type AgentTurns = readonly [AgentRun, ...AgentRun[]];
+
+// agentsInRowOrder groups runs from runsInRowOrder by agent, in the order of
+// each agent's first row.
+export function agentsInRowOrder(runs: readonly AgentRun[]): AgentTurns[] {
+  const agents = new Map<string, [AgentRun, ...AgentRun[]]>();
+  for (const run of runs) {
+    const turns = agents.get(run.activity.id);
+    if (turns) turns.push(run);
+    else agents.set(run.activity.id, [run]);
+  }
+  return [...agents.values()];
+}
+
+// latestRun is an agent's current run, or its last one.
+export function latestRun(turns: AgentTurns): AgentRun {
+  return turns.at(-1) ?? turns[0];
 }
 
 // runAt is the agent's run that was current at a time in epoch milliseconds, or

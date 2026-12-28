@@ -12,7 +12,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import type { EventMessage, HistoryEvent, TaskPlan } from "@sdk/types.gen";
 import { APIError, type HistoryEventsHandlers } from "@sdk/api.gen";
 
-import { runsInRowOrder } from "../agentRuns";
+import { agentsInRowOrder, runsInRowOrder } from "../agentRuns";
 import { useOpenAgentRun } from "../openAgent";
 import AgentDetail from "./AgentDetail";
 import TaskDetail from "./TaskDetail";
@@ -153,17 +153,18 @@ const baseProps = {
 function OpenAgent(props: { taskId: string }) {
   const timeline = useTaskTimeline();
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
-  const run = useOpenAgentRun(runs);
+  const open = useOpenAgentRun(runs);
   return (
-    <Show when={run()}>
+    <Show when={open()}>
       <AgentDetail
         taskId={props.taskId}
         taskPath="/task/@abc+test-task"
-        run={run()}
-        runs={runs()}
+        agentID={open()?.run.activity.id ?? null}
+        agents={agentsInRowOrder(runs())}
         href={() => ""}
         listHref="/task/@abc+test-task/agents"
         toolKey={null}
+        turnKey={null}
         settled={false}
         now={baseProps.now}
         answer={baseProps.answer}
@@ -896,9 +897,7 @@ describe("TaskDetail", () => {
     expect(
       within(screen.getByRole("navigation", { name: "Loaded skills" })).getByText("root-skill"),
     ).toBeInTheDocument();
-    expect(within(agent).getByRole("navigation", { name: "Skills loaded in this run" })).toHaveTextContent(
-      "child-skill",
-    );
+    expect(within(agent).getByRole("navigation", { name: "Subagent skills" })).toHaveTextContent("child-skill");
     const progress = screen.getByText("Todos 0/1").closest("details");
     expect(progress?.textContent).toContain("Root todo");
     expect(progress?.textContent).not.toContain("Child todo");

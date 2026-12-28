@@ -6,6 +6,7 @@ declare const classes: {
   readonly "identity": string;
   readonly "listLink": string;
   readonly "notFound": string;
+  readonly "note": string;
   readonly "position": string;
   readonly "row": string;
   readonly "runBar": string;

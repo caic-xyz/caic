@@ -28,7 +28,7 @@
   outline: 2px solid var(--color-primary);
 }
 
-/* The run whose view is open. The inline bar keeps it distinct from hover and focus. */
+/* The run whose turn is open. The inline bar keeps it distinct from hover and focus. */
 .card[aria-current="page"] {
   border-color: var(--color-primary);
   box-shadow: inset 3px 0 0 var(--color-primary);
@@ -58,6 +58,12 @@
 
 .label {
   min-width: 0;
+}
+
+.turns {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-tertiary);
 }
 
 .scopeIcon {

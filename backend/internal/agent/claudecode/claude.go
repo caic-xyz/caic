@@ -242,7 +242,8 @@ func newWireFormat() *wireFormat {
 			tasks:   make(map[string]agent.NativeSubagent),
 			byTool:  make(map[delegationKey]string),
 			tools:   make(map[delegationKey]agent.NativeSubagent),
-			resumes: make(map[delegationKey]struct{}),
+			resumed: make(map[string]struct{}),
+			sends:   make(map[delegationKey]sentMessage),
 		},
 		backgroundCommands: backgroundCommands{known: make(map[string]struct{}), monitors: make(map[delegationKey]struct{})},
 		turnQueue:          turnQueue{queued: make(map[string]string), childTools: make(map[string]struct{})},
@@ -425,6 +426,11 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		w.retireQuestion(record.cancelRequestID)
 	}
 	msgs = w.apply(&record.source, record.reasoningEstimate, msgs, line)
+	queued, err := w.nativeSubagents.queuedInput(&record)
+	if err != nil {
+		return nil, err
+	}
+	msgs = append(msgs, queued...)
 	loads := w.releaseLoads(&record)
 	var boundary *agent.SystemMessage
 	out := msgs[:0]

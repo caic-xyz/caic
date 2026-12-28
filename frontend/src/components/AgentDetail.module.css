@@ -1,4 +1,4 @@
-/* Styles for one subagent run's view: header summary, run stepper, and scrolling transcript. */
+/* Styles for one subagent's view: header summary, stepper, and scrolling transcript with a turn per run. */
 
 .container {
   display: flex;
@@ -73,15 +73,13 @@
   display: flow-root;
 }
 
-.content h4 {
-  margin: 0.6rem 0 0.3rem;
+.note {
+  margin: 0.3rem 0;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
 }
 
-.content > section:first-child > h4 {
-  margin-top: 0;
-}
-
-/* A run can hold a thousand rows with a screenful in view: skip layout and paint
+/* A transcript can hold a thousand rows with a screenful in view: skip layout and paint
    for the others. The estimate is one collapsed tool call or line of text; a row
    keeps its real height once shown. */
 .row {

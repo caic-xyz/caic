@@ -7,11 +7,11 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.module.css`: Shared compact toolbar actions with selection, focus, and disabled feedback.
 - `ActionButton.test.tsx`: Tests toolbar action naming, keyboard activation, pressed state, disabled behavior, and safe form use.
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
-- `AgentDetail.module.css`: Styles for one subagent run's view: header summary, run stepper, and scrolling transcript.
-- `AgentDetail.test.tsx`: Tests one subagent run's view: per-run content, live suffixes, cancellation, result echoes, and the revealed tool call.
-- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its loaded skills, prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
-- `AgentList.module.css`: Styles for the list of a task's subagent runs.
-- `AgentList.tsx`: AgentList lists every subagent run of a task in the order of its conversation rows, including runs inside collapsed contexts.
+- `AgentDetail.module.css`: Styles for one subagent's view: header summary, stepper, and scrolling transcript with a turn per run.
+- `AgentDetail.test.tsx`: Tests one subagent's view: a turn per run, live suffixes, cancellation, result echoes, and the revealed tool call.
+- `AgentDetail.tsx`: AgentDetail shows one subagent beside the conversation as a single transcript with a turn per run: its loaded skills, then each run's prompt, live output, and result, with past turns collapsed as in the conversation, with steps to the task's other subagents and a link to their list.
+- `AgentList.module.css`: Styles for the list of a task's subagents.
+- `AgentList.tsx`: AgentList lists every subagent of a task in the order of its first conversation row, including those inside collapsed contexts.
 - `AgentTimeLabel.module.css`: Styles for the subagent count and time on collapsible transcript rows.
 - `AgentTimeLabel.tsx`: AgentTimeLabel shows on a turn's or context's row how many subagents ran and the time background work adds to its turn time.
 - `Alert.module.css`: One error style: a tinted danger box whose message wraps and whose actions reflow below it when narrow.
@@ -111,8 +111,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `NamedIcon.module.css`: Named symbol drawn larger than the surrounding text but laid out as 1em, so it never changes a row's height.
 - `NamedIcon.tsx`: Material Symbol named for assistive technology and on hover, sized to the surrounding transcript text.
 - `NativeSubagents.module.css`: Subagent rows, the run summary they share with its view, and state badges.
-- `NativeSubagents.test.tsx`: Tests subagent rows: links to each run, the open run's mark, scope icons, reported model and effort, and status text.
-- `NativeSubagents.tsx`: Subagent rows link to each run's view: scope and status icons, name, model and effort, duration, and start time in the list.
+- `NativeSubagents.test.tsx`: Tests subagent rows: links to each run or whole agent, the open run's mark, scope icons, reported model and effort, and status text.
+- `NativeSubagents.tsx`: Subagent rows link to a run's turn or to a whole agent: scope and status icons, name, turn count, model and effort, duration, and start time in the list.
 - `PageNotice.module.css`: Page or pane notice: title, detail, and actions in one readable column.
 - `PageNotice.tsx`: Fills a page or pane that cannot show its content: what happened, then what to do.
 - `PdfPreview.module.css`: Styles for responsive PDF page navigation, zoom, canvas, and selectable text.
@@ -155,7 +155,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `SetupHistory.test.tsx`: Tests SetupHistory open-by-default log loading and retry recovery on failed setup reads.
 - `SetupHistory.tsx`: SetupHistory lazily discloses container setup logs and collapses automatically once the agent starts.
 - `SkillStrip.module.css`: Loaded skill strip and links for task contexts, archived sessions, and subagent runs.
-- `SkillStrip.tsx`: SkillStrip renders loaded skill links for a task context, archived section, or subagent run.
+- `SkillStrip.tsx`: SkillStrip renders loaded skill links for a task context, archived section, or subagent.
 - `StatsCharts.module.css`: Styles for compact task resource, token, and tool-time charts.
 - `StatsCharts.tsx`: Shared resource history charts plus the task's per-turn token lanes and its tool-time breakdown.
 - `StatsIcon.module.css`: Styles for the compact task Performance route link.

@@ -45,7 +45,7 @@ const baseProps: TaskDetailHeaderProps = {
   stoppedDiskUsedBytes: -1,
   now: Date.parse("2026-07-08T12:00:00Z"),
   repoStates: pushedRepoStates,
-  agentRuns: [],
+  agents: [],
   fullscreen: false,
   onPurge: () => {},
   onClose: () => {},
@@ -112,17 +112,17 @@ describe("TaskDetailHeader", () => {
     expect(screen.getByRole("link", { name: "Task performance" })).toHaveAttribute("href", "/task/@abc+test-task/perf");
   });
 
-  it("links to the subagent list, or straight to the only run", async () => {
+  it("links to the subagent list, or straight to the only subagent", async () => {
     const run = (id: string): AgentRun => ({
       key: id,
       activity: { id, status: "completed", sectionID: "1", anchorAt: new Date(0) } as HistoryActivity,
       from: null,
       until: null,
     });
-    const view = await renderHeader({ agentRuns: [run("a"), run("b")] });
+    const view = await renderHeader({ agents: [[run("a")], [run("b")]] });
     expect(screen.getByRole("link", { name: "Subagents: 2" })).toHaveAttribute("href", "/task/@abc+test-task/agents");
     view.unmount();
-    await renderHeader({ agentRuns: [run("a")] });
+    await renderHeader({ agents: [[run("a")]] });
     expect(screen.getByRole("link", { name: "Subagents: 1" })).toHaveAttribute("href", "/task/@abc+test-task/agents/a");
   });
 

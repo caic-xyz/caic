@@ -11,7 +11,11 @@ interface Anchor {
   width: number;
 }
 
-type ReadingIntent = { kind: "following"; anchor: Anchor | null } | { kind: "reading"; anchor: Anchor };
+// A pinned target stays at the top while content around it renders, until the reader moves.
+type ReadingIntent =
+  | { kind: "following"; anchor: Anchor | null }
+  | { kind: "reading"; anchor: Anchor }
+  | { kind: "pinned"; anchor: Anchor; target: HTMLElement };
 interface Correction {
   disclosure: Anchor | null;
   // A replacement can span a hidden pane. Preserve both fallback reasons if
@@ -71,6 +75,13 @@ export function createHistoryScroll(
     writtenTop = el.scrollTop;
   }
 
+  function writePin(el: HTMLElement, target: HTMLElement) {
+    // Keep the area's padding above the target, as at the top of the content.
+    const inset = el.clientTop + (parseFloat(getComputedStyle(el).paddingTop) || 0);
+    write(el, el.scrollTop + target.getBoundingClientRect().top - el.getBoundingClientRect().top - inset);
+    intent = { kind: "pinned", anchor: viewportAnchor(el), target };
+  }
+
   function cancelFrame() {
     if (frame !== null) cancelAnimationFrame(frame.id);
     frame = null;
@@ -110,6 +121,11 @@ export function createHistoryScroll(
         // that brings the pane back instead of letting it wait for an unrelated
         // later frame.
         correctLayout("restore");
+        return;
+      }
+      if (intent.kind === "pinned" && !correction?.disclosure && el.contains(intent.target)) {
+        writePin(el, intent.target);
+        correction = null;
         return;
       }
       const saved = intent.anchor;
@@ -168,6 +184,7 @@ export function createHistoryScroll(
     // input may override a pending layout correction or initial tail placement.
     const input = () => {
       scrollInput = true;
+      if (intent.kind === "pinned") intent = { kind: "reading", anchor: anchor(el) };
     };
     const keyInput = (event: KeyboardEvent) => {
       if (event.target !== el && event.target !== container?.parentElement) return;
@@ -234,6 +251,15 @@ export function createHistoryScroll(
 
   return {
     reveal,
+    // pin puts a target at the top, as following a link to it does, once the area is in layout.
+    pin(target: HTMLElement) {
+      const el = area();
+      if (!el?.contains(target)) return;
+      correction = null;
+      scrollInput = false;
+      intent = { kind: "pinned", anchor: viewportAnchor(el), target };
+      schedule();
+    },
     // openToolCall handles a click that opens a tool call's disclosure and keeps the opened call in view.
     openToolCall(event: MouseEvent) {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
@@ -280,10 +306,8 @@ export function createHistoryScroll(
     scrollInput = false;
     if (!fromInput && writtenTop !== null && Math.abs(el.scrollTop - writtenTop) < 1) {
       writtenTop = null;
-      intent =
-        intent.kind === "following"
-          ? { kind: "following", anchor: viewportAnchor(el) }
-          : { kind: "reading", anchor: anchor(el) };
+      if (intent.kind === "reading") intent = { kind: "reading", anchor: anchor(el) };
+      else intent = { ...intent, anchor: viewportAnchor(el) };
       return;
     }
     writtenTop = null;

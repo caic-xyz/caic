@@ -18,6 +18,7 @@ import type { AnswerControls } from "../answerDraft";
 import { formatMoney, formatTokens } from "../formatting";
 import { rateLimitPercentage, type EmbeddedThinking, type MessageGroup } from "../grouping";
 import { errorMessage } from "../errors";
+import { formatTotalDuration } from "../timing";
 import { inputImageViewURL } from "../runtimePath";
 import AskQuestionCard from "./AskQuestionCard";
 import { TurnDurationLink } from "./InvocationDurations";
@@ -25,6 +26,7 @@ import Markdown, { MarkdownRawToolbar } from "./Markdown";
 import ThinkingCard from "./ThinkingCard";
 import TimingIcon from "./TimingIcon";
 import { toolGroupWork, ToolMessageGroup, toolResultText } from "./ToolCallCard";
+import Duration from "./Duration";
 import FailureBox from "./FailureBox";
 import WidgetCard from "./WidgetCard";
 import styles from "./TranscriptGroup.module.css";
@@ -363,7 +365,14 @@ function ResultCard(props: { result: EventResult; turnTiming?: HistoryTurn }) {
           <Show when={bodyText()}>
             {(value) => <MarkdownRawToolbar text={value()} raw={raw()} onToggle={() => setRaw(!raw())} />}
           </Show>
-          <Show when={props.turnTiming}>
+          <Show
+            when={props.turnTiming}
+            fallback={
+              <Show when={result().duration > 0}>
+                <Duration>{formatTotalDuration(result().duration * 1000)}</Duration>
+              </Show>
+            }
+          >
             {(turn) => (
               <span data-testid="turn-duration">
                 <TurnDurationLink turn={turn()} />

@@ -13,7 +13,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `generate.go`: Generate directives for recording golden-file test traces.
 - `metadata.go`: Projects payload-free Claude input/activity timing, session metadata, and ordered token accounting.
 - `metadata_test.go`: Tests Claude token-accounting normalization and subagent compaction inference, shared by inventory and live parsing.
-- `native_subagent.go`: Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
+- `native_subagent.go`: Resolves Claude native ownership, correlates Agent invocations with task updates, attributes messages queued for a running subagent, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
 - `native_subagent_test.go`: Tests native Claude lifecycle correlation, detached shell folding, queued turns, and snapshot retirement from recorded evidence.
 - `parse.go`: Claude Code output parsing preserves delegation ownership across content, tools, usage, and controls.
 - `parse_test.go`: Tests and benchmarks for the Claude Code wire-format message parser, including delegation ownership.

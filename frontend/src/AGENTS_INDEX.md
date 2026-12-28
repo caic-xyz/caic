@@ -18,7 +18,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `VoiceTaskFocus.tsx`: Registers voice task focus and navigates to the active conversation's selected task.
 - `activityIndex.ts`: Correlates canonical subagents and detached commands with the tool calls that launched them.
 - `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
-- `agentRuns.ts`: Splits native subagents into their runs and reads the background work that the server places in each turn's row.
+- `agentRuns.ts`: Splits native subagents into their runs, groups the runs by agent, and reads the background work that the server places in each turn's row.
 - `agentUsageLoad.test.ts`: Tests the subagent usage loader: first read, spaced refreshes, kept totals after a failure, and no requests without runs.
 - `agentUsageLoad.ts`: Loads the token and cost totals of a task's subagent runs and refreshes them as the task changes.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
@@ -91,7 +91,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `newBuild.test.ts`: Tests which responses report a new frontend build.
 - `newBuild.ts`: Sends the frontend's requests and tracks whether the server serves another frontend build than the one this page runs.
-- `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
+- `openAgent.ts`: Resolves the subagent and turn that the task's /agents/:agentId route shows, and links to them.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `promptClient.ts`: Submits a prompt and its images as one request through the generated API client.

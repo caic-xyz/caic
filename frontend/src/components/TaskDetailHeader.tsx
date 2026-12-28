@@ -10,7 +10,7 @@ import ProcessesIcon from "@material-symbols/svg-400/outlined/account_tree.svg?s
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
 import type { CIStatus, DiffFileStat, ForgeCheck, GitRepositoryState, UnmappedRepository } from "@sdk/types.gen";
 
-import type { AgentRun } from "../agentRuns";
+import type { AgentTurns } from "../agentRuns";
 import { api } from "../api";
 import { runtimeAvailable } from "../taskStates";
 import { prefetchTaskDiff } from "../diffCache";
@@ -113,8 +113,8 @@ interface TaskDetailHeaderProps {
   vncPort?: number;
   sudoPassword?: string;
   inPlanMode?: boolean;
-  // agentRuns lists the task's subagent runs, including those in collapsed contexts.
-  agentRuns: readonly AgentRun[];
+  // agents lists the task's subagents, including those in collapsed contexts.
+  agents: readonly AgentTurns[];
   now: number;
   fullscreen: boolean;
   toggleFullscreen?: () => void;
@@ -128,12 +128,10 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const sidebarOpen = useContext(SidebarOpenContext);
   const taskPath = () => route.path();
   const timeline = useTaskTimeline();
-  // A list of one run would only repeat the click.
+  // A list of one agent would only repeat the click.
   const agentsHref = () => {
-    const [run, ...others] = props.agentRuns;
-    return run && !others.length
-      ? taskAgentPath(taskPath(), run.activity.id, run.activity.runID || null)
-      : taskAgentsPath(taskPath());
+    const [agent, ...others] = props.agents;
+    return agent && !others.length ? taskAgentPath(taskPath(), agent[0].activity.id, null) : taskAgentsPath(taskPath());
   };
   const [passwordCopyError, setPasswordCopyError] = createSignal<ErrorMessage | null>(null);
   const [fixingPR, setFixingPR] = createSignal(false);
@@ -493,15 +491,15 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             <ProcessesIcon width="13" height="13" aria-hidden="true" />
           </A>
         </Show>
-        <Show when={props.agentRuns.length > 0}>
+        <Show when={props.agents.length > 0}>
           <A
             class={`${styles.glyphLink} ${styles.agentsLink}`}
             href={agentsHref()}
-            aria-label={`Subagents: ${props.agentRuns.length}`}
+            aria-label={`Subagents: ${props.agents.length}`}
             title="Subagents"
           >
             <AgentIcon width="13" height="13" aria-hidden="true" />
-            {props.agentRuns.length}
+            {props.agents.length}
           </A>
         </Show>
         <Show when={runtimeAvailable(props.taskState) && (props.vncPort ?? 0) > 0}>

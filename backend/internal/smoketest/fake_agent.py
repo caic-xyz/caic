@@ -1224,6 +1224,43 @@ def emit_native_subagents_turn(turns: int) -> None:
     emit_result(turns, "Native activity finished")
 
 
+def emit_resumed_subagent_turn(turns: int) -> None:
+    """Run one agent three times: from its prompt, from a message, and by itself.
+
+    The first run is long enough to scroll and receives a message while it works.
+    """
+    emit_text("Delegating the migration to one agent, beside a short review.")
+    source = {"agentID": "migrator"}
+
+    def lifecycle(run: str, status: str, **fields: str) -> None:
+        emit(
+            {
+                "type": "native_subagent",
+                "subagent": {"id": "migrator", "run_id": run, "label": "migrator", "status": status, **fields},
+            }
+        )
+
+    def work(text: str) -> None:
+        emit({"type": "text", "text": text, "source": source})
+
+    lifecycle("001", "running", prompt="Migrate the session table")
+    work("\n\n".join(f"Checked migration step {step}." for step in range(1, 41)))
+    emit({"type": "user_input", "text": "Progress check: reply in one line", "source": source})
+    lifecycle("001", "completed", result="The table is migrated.")
+    emit({"type": "native_subagent", "subagent": {"id": "reviewer", "label": "reviewer", "status": "running"}})
+    emit({"type": "native_subagent", "subagent": {"id": "reviewer", "status": "completed", "result": "No findings."}})
+    time.sleep(0.05)
+    lifecycle("002", "running", prompt="Add a rollback")
+    work("\n\n".join(f"Checked rollback step {step}." for step in range(1, 41)))
+    lifecycle("002", "completed", result="The rollback works.")
+    time.sleep(0.05)
+    lifecycle("003", "running")
+    work("\n\n".join(f"Checked test {step}." for step in range(1, 41)))
+    lifecycle("003", "completed", result="The background tests pass.")
+    emit_text("The migration is complete.")
+    emit_result(turns, "Migration finished")
+
+
 def gate(command: str) -> bool:
     line = sys.stdin.readline()
     if not line or "\x00" in line:
@@ -1477,6 +1514,9 @@ def main() -> None:
             continue
         if line.startswith("FAKE_NATIVE_SUBAGENTS"):
             emit_native_subagents_turn(turns)
+            continue
+        if line.startswith("FAKE_RESUMED_SUBAGENT"):
+            emit_resumed_subagent_turn(turns)
             continue
         if line.startswith("FAKE_BACKGROUND_WATCH_ONLY"):
             emit_background_watch_only_turn(turns)

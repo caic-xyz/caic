@@ -1,4 +1,4 @@
-// Tests one subagent run's view: per-run content, live suffixes, cancellation, result echoes, and the revealed tool call.
+// Tests one subagent's view: a turn per run, live suffixes, cancellation, result echoes, and the revealed tool call.
 import { defined, fixtureHistoryResponse, historyManifest, historyResponse } from "@tests/history";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,7 +10,7 @@ import { FakeEventSource } from "@tests/eventSource";
 import { taskRoutes } from "@tests/taskRoute";
 import type { HistoryActivity, HistoryEvent } from "@sdk/types.gen";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
-import { agentRuns } from "../agentRuns";
+import { agentRuns, agentsInRowOrder } from "../agentRuns";
 import { toolIdentity } from "../grouping";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { api } from "../api";
@@ -26,6 +26,7 @@ const detailProps = {
   href: () => "/task/@task/agents/child",
   listHref: "/task/@task/agents",
   toolKey: null,
+  turnKey: null,
   settled: false,
   now: 0,
   answer: { draft: () => null, setDraft: () => {}, send: () => {} },
@@ -63,8 +64,8 @@ function actorFixture(events: HistoryEvent[]) {
             <AgentDetail
               {...detailProps}
               toolKey={toolKey()}
-              run={agentRuns(activity()).at(-1)}
-              runs={agentRuns(activity())}
+              agentID="child"
+              agents={agentsInRowOrder(agentRuns(activity()))}
             />
           </Show>
         </TaskTimelineProvider>
@@ -85,7 +86,7 @@ function actorFixture(events: HistoryEvent[]) {
   return { view, setOpen, setToolKey, requests, advance, checkpoint, publish };
 }
 describe("subagent view", () => {
-  it("shows each run of a resumed agent with its own prompt, transcript, and result", async () => {
+  it("shows the runs of a resumed agent as turns of one transcript", async () => {
     const run = (recordID: number, runID: string, status: "running" | "completed", text: string): HistoryEvent => ({
       recordID,
       index: 0,
@@ -115,11 +116,19 @@ describe("subagent view", () => {
       run(1, "001", "running", "first prompt"),
       said(2, "first work"),
       loaded(3, "first-skill"),
+      {
+        recordID: 3,
+        index: 1,
+        message: { kind: "userInput", ts: 3500, source: { agentID: "child" }, userInput: { text: "queued message" } },
+      } satisfies HistoryEvent,
       run(4, "001", "completed", "first result"),
       run(5, "002", "running", "second prompt"),
       said(6, "second work"),
       loaded(7, "second-skill"),
       run(8, "002", "completed", "second result"),
+      run(9, "003", "running", ""),
+      said(10, "third work"),
+      run(11, "003", "completed", "third work"),
     ];
     vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
@@ -130,35 +139,45 @@ describe("subagent view", () => {
       runs: [
         { runID: "001", sectionID: "1", status: "completed", startedAt: new Date(1000), endedAt: new Date(4000) },
         { runID: "002", sectionID: "1", status: "completed", startedAt: new Date(5000), endedAt: new Date(8000) },
+        { runID: "003", sectionID: "1", status: "completed", startedAt: new Date(9000), endedAt: new Date(11000) },
       ],
     };
-    const [current, setCurrent] = createSignal(0);
     render(() => (
       <Router>
         {taskRoutes(() => (
           <TaskTimelineProvider taskId="task">
-            <AgentDetail {...detailProps} settled run={agentRuns(activity)[current()]} runs={agentRuns(activity)} />
+            <AgentDetail {...detailProps} settled agentID="child" agents={agentsInRowOrder(agentRuns(activity))} />
           </TaskTimelineProvider>
         ))}
       </Router>
     ));
-    for (const [i, own, other] of [
-      [0, "first", "second"],
-      [1, "second", "first"],
-    ] as const) {
-      setCurrent(i);
-      const view = screen.getByTestId("agent-detail");
-      await waitFor(() => expect(view).toHaveTextContent(`${own} work`));
-      expect(view).toHaveTextContent(`${own} prompt`);
-      expect(view).toHaveTextContent(`${own} result`);
-      expect(within(view).getByRole("navigation", { name: "Skills loaded in this run" })).toHaveTextContent(
-        `${own}-skill`,
-      );
-      expect(view).not.toHaveTextContent(other);
-      expect(view).toHaveTextContent(`${i + 1} of 2`);
-      expect(screen.getByRole("button", { name: "Previous subagent" }).hasAttribute("disabled")).toBe(i === 0);
-      expect(screen.getByRole("button", { name: "Next subagent" }).hasAttribute("disabled")).toBe(i === 1);
-    }
+    const view = screen.getByTestId("agent-detail");
+    await waitFor(() => expect(view).toHaveTextContent("third work"));
+    const [first, second, third] = within(view)
+      .getAllByTestId("agent-turn")
+      .map((el) => within(el));
+    if (!first || !second || !third) throw new Error("Missing turn");
+    // Past turns collapse to what started them, and the latest one shows its work once, in its result card.
+    expect(first.getByRole("button")).toHaveTextContent("first prompt · no tool calls");
+    expect(second.getByRole("button")).toHaveTextContent("second prompt · no tool calls");
+    expect(view).not.toHaveTextContent("first work");
+    expect(third.queryByRole("button", { name: /^Turn/ })).not.toBeInTheDocument();
+    expect(third.getByText("Resumed without a prompt")).toBeInTheDocument();
+    expect(third.getByText("Done")).toBeInTheDocument();
+    expect(third.getAllByText("third work")).toHaveLength(1);
+    first.getByRole("button").click();
+    const shown = view.textContent ?? "";
+    const order = ["first prompt", "first work", "queued message", "Done", "first result", "second prompt"].map(
+      (part) => shown.indexOf(part),
+    );
+    expect(order.every((at, i) => at > (order[i - 1] ?? -1))).toBe(true);
+    // The header counts work, not the pauses between the runs.
+    expect(within(view).getByTestId("native-subagent-duration").textContent).toEqual("0:08");
+    expect(within(view).getByRole("navigation", { name: "Subagent skills" })).toHaveTextContent(
+      "first-skillsecond-skill",
+    );
+    expect(view).toHaveTextContent("3 turns");
+    expect(screen.queryByRole("button", { name: "Next subagent" })).not.toBeInTheDocument();
   });
   it("explains an unreported result while preserving identity and prompt", async () => {
     actorFixture([lifecycle(1, "unknown", "")]);
@@ -310,7 +329,7 @@ describe("subagent view", () => {
     await screen.findByText("Finished research");
     fixture.view.unmount();
   });
-  it("keeps distinct lifecycle results and suppresses only a completed transcript echo", async () => {
+  it("shows a result that repeats the last message once, in the result card", async () => {
     const fixture = actorFixture([
       lifecycle(1, "completed", "Final answer"),
       {
@@ -321,7 +340,7 @@ describe("subagent view", () => {
     ]);
     await screen.findByText("Final answer");
     expect(screen.getAllByText("Final answer")).toHaveLength(1);
-    expect(screen.queryByRole("heading", { name: "Result" })).not.toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
     fixture.view.unmount();
   });
   it("cancels a gated actor read when closed and ignores its late body", async () => {

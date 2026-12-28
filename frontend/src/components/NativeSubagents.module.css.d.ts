@@ -13,5 +13,6 @@ declare const classes: {
   readonly "statusIcon": string;
   readonly "summaryContent": string;
   readonly "toolChip": string;
+  readonly "turns": string;
 };
 export default classes;

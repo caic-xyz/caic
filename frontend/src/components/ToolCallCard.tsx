@@ -46,7 +46,8 @@ import {
   type ToolCall,
 } from "../grouping";
 import { createLiveDuration } from "../liveDuration";
-import { useAgentHref } from "../openAgent";
+import { runAt } from "../agentRuns";
+import { useAgentRunHref } from "../openAgent";
 import { taskViewURL } from "../runtimePath";
 import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { formatTimingDuration } from "../timing";
@@ -77,13 +78,24 @@ function toolCallRunning(call: ToolCall, command: HistoryBackgroundCommand | und
   return command ? command.status === "running" && !commandSettled(command, settled) : !call.done;
 }
 
-// AgentLink opens the view of the agent that a call acts on.
-function AgentLink(props: { item: BackgroundItem }) {
-  const href = useAgentHref();
+// AgentLink opens the view of the agent that a call acts on, at the turn that
+// was current once the call returned: a message that resumes an agent starts it.
+function AgentLink(props: { item: BackgroundItem; call: ToolCall }) {
+  const href = useAgentRunHref();
+  const timeline = useTaskTimeline();
+  const run = () => {
+    const activity = timeline.manifest()?.metadata.activities?.find(({ id }) => id === props.item.id);
+    const { startedAt, durationMs } = props.call;
+    return activity && runAt(activity, startedAt ? startedAt + (durationMs ?? 0) : null);
+  };
   return (
-    <a link class={styles.toolDetailLink} href={href(props.item.id, props.item.runID)}>
-      {backgroundItemTitle(props.item.kindName, props.item.label)}
-    </a>
+    <Show when={run()} fallback={backgroundItemTitle(props.item.kindName, props.item.label)}>
+      {(value) => (
+        <a link class={styles.toolDetailLink} href={href(value())}>
+          {backgroundItemTitle(props.item.kindName, props.item.label)}
+        </a>
+      )}
+    </Show>
   );
 }
 
@@ -487,7 +499,7 @@ function ToolCallCard(props: {
                         {(item) => (
                           <>
                             <Show when={item().kind === "agent"} fallback={<RevealLink item={item()} />}>
-                              <AgentLink item={item()} />
+                              <AgentLink item={item()} call={props.call} />
                             </Show>
                             <Show when={message()}> · {message()}</Show>
                           </>

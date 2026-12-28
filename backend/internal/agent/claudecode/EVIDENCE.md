@@ -60,6 +60,16 @@ declares `resolvedModel` and `modelsUsed` but no effort.
 `task_id`, a newer `run_id`, and the SendMessage `tool_use_id`. Its tool
 result (`tool_use_result.resumedAgentId`) only acknowledges the resumption.
 
+`SendMessage` to a running agent queues the message for its next tool round:
+the result reports `tool_use_result.queuedForAgent: true` and the recipient in
+`pin.id`, which equals the call's `to`. In 300 task logs, all 60 queued
+messages named their recipient this way, none started a run under its own tool
+use, and the agent's stream did not repeat the text of those traced.
+
+Claude Code also resumes a settled agent without `SendMessage`. The new
+`task_started` has a newer `run_id`, repeats the tool use of the earlier run,
+and has no `prompt`.
+
 ## Background tasks and self-started turns
 
 A sanitized v3 task record proves the observable lifecycle:

@@ -42,7 +42,14 @@ import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 
 import { activitiesByTool, commandsByTool } from "../activityIndex";
-import { runAt, runsInRowOrder, sumAgentTime, turnAgentTime as readAgentTime, type AgentRun } from "../agentRuns";
+import {
+  agentsInRowOrder,
+  runAt,
+  runsInRowOrder,
+  sumAgentTime,
+  turnAgentTime as readAgentTime,
+  type AgentRun,
+} from "../agentRuns";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
@@ -195,6 +202,7 @@ export default function TaskDetail(props: Props) {
       .map((section) => section.id),
   );
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
+  const taskAgents = createMemo(() => agentsInRowOrder(runs()));
   const openRun = useOpenAgentRun(runs);
   const agentHref = useAgentHref();
   const runHref = useAgentRunHref();
@@ -851,7 +859,7 @@ export default function TaskDetail(props: Props) {
     if (target.ownerAgentID !== null && target.toolKey !== null) {
       const owner = metadata()?.activities?.find((activity) => activity.id === target.ownerAgentID);
       const run = owner && runAt(owner, target.at);
-      navigate(agentToolPath(agentHref(target.ownerAgentID, run?.activity.runID || null), target.toolKey));
+      navigate(agentToolPath(run ? runHref(run) : agentHref(target.ownerAgentID, null), target.toolKey));
       return;
     }
     const covered = !conversationVisible();
@@ -1016,7 +1024,14 @@ export default function TaskDetail(props: Props) {
   };
   const renderArchivedRuns = (id: string) => {
     const archived = () => runs().filter(({ activity }) => activity.status !== "running" && activity.sectionID === id);
-    return <NativeAgents runs={archived()} settled={nativeSettled()} href={runHref} openKey={openRun()?.key ?? null} />;
+    return (
+      <NativeAgents
+        rows={archived().map((run) => [run])}
+        settled={nativeSettled()}
+        href={([run]) => runHref(run)}
+        openKey={openRun()?.run.key ?? null}
+      />
+    );
   };
   const agentTimes = createMemo(
     () => new Map((metadata()?.turns ?? []).map((turn) => [turn.number, readAgentTime(turn, nativeSettled())])),
@@ -1040,7 +1055,7 @@ export default function TaskDetail(props: Props) {
         <div class={styles.container}>
           <TaskDetailHeader
             taskId={props.taskId}
-            agentRuns={runs()}
+            agents={taskAgents()}
             taskState={props.taskState}
             isActive={isActive()}
             cpuThrottled={props.cpuThrottled}
@@ -1197,14 +1212,14 @@ export default function TaskDetail(props: Props) {
                       </Match>
                       <Match when={item().kind === "native"}>
                         <NativeAgents
-                          runs={
+                          rows={
                             item().kind === "native"
-                              ? [(item() as Extract<TranscriptItem, { kind: "native" }>).run]
+                              ? [[(item() as Extract<TranscriptItem, { kind: "native" }>).run]]
                               : []
                           }
                           settled={nativeSettled()}
-                          href={runHref}
-                          openKey={openRun()?.key ?? null}
+                          href={([run]) => runHref(run)}
+                          openKey={openRun()?.run.key ?? null}
                         />
                       </Match>
                       {/* Session boundary: init, compaction, or clear rendered as a separator. */}
@@ -1371,8 +1386,8 @@ export default function TaskDetail(props: Props) {
               <Show when={!refusal()}>{actionErrorLine(styles.actionAlert)}</Show>
               <BackgroundStrip
                 items={backgroundItems()}
-                agentHref={(item) => agentHref(item.id, item.runID)}
-                openKey={openRun()?.key ?? null}
+                agentHref={(item) => agentHref(item.id, null)}
+                openID={openRun()?.run.activity.id ?? null}
                 onReveal={revealBackground}
               />
               <PromptInput

@@ -1,4 +1,4 @@
-// Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
+// Resolves Claude native ownership, correlates Agent invocations with task updates, attributes messages queued for a running subagent, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
 
 package claudecode
 
@@ -42,7 +42,10 @@ const (
 // task record keyed by the task ID would look like a different agent.
 // A SendMessage call that resumes a settled agent starts a new run whose task
 // records name the SendMessage tool use, so its correlation also enters byTool.
-// Its tool result only acknowledges the resumption and must not settle the run.
+// Its tool result only acknowledges the message and must not settle the run.
+// Claude Code also resumes an agent by itself, such as when its background
+// command ends; that run's records repeat the tool use of an earlier run and
+// carry no prompt.
 // Its correlation maps are allocated with the wire, created once per session,
 // instead of by the first record that uses them.
 type nativeSubagents struct {
@@ -50,7 +53,8 @@ type nativeSubagents struct {
 	tasks    map[string]agent.NativeSubagent        // canonical task ID → card
 	byTool   map[delegationKey]string               // session/delegation → canonical task ID; empty means ambiguous
 	tools    map[delegationKey]agent.NativeSubagent // session/delegation → invocation metadata
-	resumes  map[delegationKey]struct{}             // session/SendMessage tool use → acknowledges a resumption
+	resumed  map[string]struct{}                    // canonical task IDs past their first run, which the Agent prompt no longer describes
+	sends    map[delegationKey]sentMessage          // session/SendMessage tool use → its message
 }
 
 // parse folds one decoded line: a delegation tool use records the metadata that
@@ -108,7 +112,10 @@ func (n *nativeSubagents) parseToolUses(messages []agent.Message, sessionID stri
 			continue
 		}
 		if use.Name == agent.ToolSendMessage {
-			n.resumes[delegationKey{sessionID: sessionID, toolUseID: use.ToolUseID}] = struct{}{}
+			// A teammate protocol message is an object, which no transcript shows.
+			to, _ := agent.JSONString(use.Input, "to")
+			text, _ := agent.JSONString(use.Input, "message")
+			n.sends[delegationKey{sessionID: sessionID, toolUseID: use.ToolUseID}] = sentMessage{to: to, text: text}
 			continue
 		}
 		if use.Name != agent.ToolAgent {
@@ -160,8 +167,11 @@ func (n *nativeSubagents) parseTask(ev *claudecode.OutputSystemMsg, sessionID st
 			return nil, nil
 		}
 		if ev.RunID != s.RunID {
-			// A resumed run carries its own prompt in its task_started record.
+			// A resumed run carries its own prompt, if any, in its task_started record.
 			s.Prompt = ""
+			if s.RunID != "" {
+				n.resumed[canonicalID] = struct{}{}
+			}
 		}
 		s.RunID = ev.RunID
 	}
@@ -181,7 +191,7 @@ func (n *nativeSubagents) parseTask(ev *claudecode.OutputSystemMsg, sessionID st
 		if s.Kind == "" {
 			s.Kind = tool.Kind
 		}
-		if s.Prompt == "" {
+		if _, resumed := n.resumed[canonicalID]; !resumed && s.Prompt == "" {
 			s.Prompt = tool.Prompt
 		}
 		if s.Effort == "" {
@@ -301,7 +311,7 @@ func (n *nativeSubagents) parseToolResult(ev *claudecode.OutputUserMsg, sessionI
 		if !known || canonicalID == "" {
 			continue
 		}
-		if _, resume := n.resumes[key]; resume {
+		if _, send := n.sends[key]; send {
 			continue
 		}
 		s := n.tasks[canonicalID]
@@ -339,6 +349,44 @@ func (n *nativeSubagents) parseToolResult(ev *claudecode.OutputUserMsg, sessionI
 		out = append(out, n.timeline.Observe(&s)...)
 	}
 	return out, nil
+}
+
+// queuedInput returns the message that a SendMessage result reports as queued
+// for a running agent, as input of that agent. The agent's own stream never
+// repeats it, and it starts no run whose prompt could carry it.
+func (n *nativeSubagents) queuedInput(record *decodedLine) ([]agent.Message, error) {
+	if record.user == nil || len(record.user.ToolUseResult) == 0 || record.user.ToolUseResult[0] != '{' {
+		return nil, nil
+	}
+	for i := range record.user.Message.Content.Blocks {
+		b := &record.user.Message.Content.Blocks[i]
+		if b.Type != "tool_result" {
+			continue
+		}
+		sent, ok := n.sends[delegationKey{sessionID: record.source.ThreadID, toolUseID: b.ToolUseID}]
+		if !ok || sent.text == "" {
+			continue
+		}
+		var ack struct {
+			QueuedForAgent bool `json:"queuedForAgent"`
+		}
+		if err := json.Unmarshal(record.user.ToolUseResult, &ack); err != nil {
+			return nil, err
+		}
+		card, known := n.tasks[claudeAgentIdentity(sent.to)]
+		if !ack.QueuedForAgent || !known {
+			continue
+		}
+		source := taskslogv4.MessageSource{ThreadID: record.source.ThreadID, AgentID: card.ID, DelegationToolUseID: card.ToolUseID}
+		return []agent.Message{&agent.UserInputMessage{Source: source, Text: sent.text}}, nil
+	}
+	return nil, nil
+}
+
+// sentMessage is what a SendMessage call says to an agent.
+type sentMessage struct {
+	to   string // task ID, or a teammate's name
+	text string // empty when the message is not text
 }
 
 // claudeSubagentStatus maps the protocol's reported task status onto the
