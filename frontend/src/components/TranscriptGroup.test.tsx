@@ -107,7 +107,10 @@ describe("SessionBoundaryItem", () => {
       />
     ));
 
-    expect(screen.getByText("Session started · gemini-3.8-flash-high")).toHaveAttribute("title", "Session session-one");
+    expect(screen.getByText("Session started · 3.8-flash-high")).toHaveAttribute(
+      "title",
+      "Session session-one\ngemini-3.8-flash-high",
+    );
   });
 
   it("reports the harness context size on a compaction boundary", () => {

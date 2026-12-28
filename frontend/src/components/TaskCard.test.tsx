@@ -275,8 +275,8 @@ describe("TaskCard", () => {
   it("shortens provider-qualified models and exposes the full name on hover", () => {
     renderCard(() => <TaskCard {...props({ harness: "pi", model: "openai-codex/gpt-6.1-sol", effort: "medium" })} />);
 
-    const model = screen.getByText("gpt-6.1-sol");
-    expect(model.closest("div")).toHaveTextContent("pi · gpt-6.1-sol · medium");
+    const model = screen.getByText("6.1-sol");
+    expect(model.closest("div")).toHaveTextContent("pi · 6.1-sol · medium");
     expect(screen.queryByText("openai-codex/gpt-6.1-sol")).not.toBeInTheDocument();
     const trigger = model.parentElement;
     if (!trigger) throw new Error("Missing model tooltip trigger");
@@ -350,8 +350,8 @@ describe("TaskCard", () => {
   });
 
   it("keeps unqualified model names unchanged", () => {
-    renderCard(() => <TaskCard {...props({ model: "gpt-6.2-sol" })} />);
-    expect(screen.getByText("gpt-6.2-sol")).toBeInTheDocument();
+    renderCard(() => <TaskCard {...props({ model: "deepseek-flash" })} />);
+    expect(screen.getByText("deepseek-flash")).toBeInTheDocument();
   });
 
   for (const harness of ["claude", "codex", "antigravity", "pi", undefined]) {

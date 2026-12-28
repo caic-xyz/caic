@@ -2519,7 +2519,7 @@ describe("App repo chips: No repository", () => {
     expect(effort()).toHaveValue("high");
 
     await user.click(model);
-    await user.click(await screen.findByRole("option", { name: "gpt-5-mini" }));
+    await user.click(await screen.findByRole("option", { name: "5-mini" }));
     expect(effort()).toHaveValue("minimal");
 
     await user.selectOptions(effort(), "low");
@@ -2528,7 +2528,7 @@ describe("App repo chips: No repository", () => {
     expect(effort()).toHaveValue("high");
 
     await user.click(model);
-    await user.click(await screen.findByRole("option", { name: "gpt-5-mini" }));
+    await user.click(await screen.findByRole("option", { name: "5-mini" }));
     expect(effort()).toHaveValue("low");
 
     await user.selectOptions(harness, "claude");
@@ -2536,7 +2536,7 @@ describe("App repo chips: No repository", () => {
     expect(effort()).toHaveValue("max");
 
     await user.selectOptions(harness, "codex");
-    expect(model).toHaveTextContent("gpt-5-mini");
+    expect(model).toHaveTextContent("5-mini");
     expect(effort()).toHaveValue("low");
 
     await user.selectOptions(harness, "claude");

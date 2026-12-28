@@ -386,10 +386,10 @@ test("generate documentation screenshots", async ({ page, api }) => {
     timeout: 10_000,
   });
   const showcase = [
-    { id: id1, modelLabel: "gpt-6.1-sol", effort: "high", state: "waiting" },
+    { id: id1, modelLabel: "6.1-sol", effort: "high", state: "waiting" },
     { id: id3, modelLabel: "opus-5.5", effort: "high", state: "asking" },
     { id: id4, modelLabel: "deepseek-flashh", effort: "medium", state: "waiting" },
-    { id: id2, modelLabel: "gemini-3.8-flash-high", effort: "", state: "running" },
+    { id: id2, modelLabel: "3.8-flash-high", effort: "", state: "running" },
   ];
   await expect
     .poll(() =>
@@ -550,7 +550,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const runningCard = page.locator(`[data-task-id="${id2}"]`);
   await runningCard.click();
   await expect(runningCard).toContainText("running");
-  await expect(page.getByText(/^Session started · gemini-3\.8-flash-high$/)).toBeVisible();
+  await expect(page.getByText(/^Session started · 3\.8-flash-high$/)).toBeVisible();
   await expect(
     page.getByText("Checking the API middleware, applying rate limits, and running the focused regression tests.", {
       exact: true,

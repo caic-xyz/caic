@@ -11,7 +11,7 @@ import {
 } from "@sdk/types.gen";
 
 // modelName splits a model ID into the name that labels show, without a
-// provider prefix such as "openai/" or the "claude-" family prefix, and whether
+// provider prefix such as "openai/" or a family prefix such as "claude-", and whether
 // the ID had either. Only the task info pane shows whole IDs.
 export function modelName(model: string): { short: string; prefixed: boolean } {
   const short = modelChoice(model.slice(model.lastIndexOf("/") + 1));
@@ -19,9 +19,10 @@ export function modelName(model: string): { short: string; prefixed: boolean } {
 }
 
 // modelChoice names a model in a list to choose from, where the provider prefix
-// stays because it tells choices apart.
+// stays because it tells choices apart. "gpt-" and "gemini-" stay before a
+// bare version, because "5.5" alone names no model.
 export function modelChoice(model: string): string {
-  return model.replace(/^claude-(?=.)/, "");
+  return model.replace(/^(?:claude-(?=.)|(?:gpt|gemini)-(?=.*[a-z]))/, "");
 }
 
 // countLabel pairs a count with its noun, pluralized with "s".

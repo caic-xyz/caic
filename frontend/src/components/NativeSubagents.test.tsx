@@ -73,10 +73,10 @@ describe("subagent rows", () => {
     const long = "ft:gpt-6.2-sol:example-org:regression-review-with-a-very-long-suffix:9f3c2a1b";
     // [reported, visible text, rendered width (scroll, client), title on hover]
     for (const [reported, text, width, title] of [
+      [{ model: "gpt-6.2-sol", effort: "medium" }, "6.2-sol · medium", [120, 120], "gpt-6.2-sol · medium"],
       // Fully visible without a prefix: a title would only repeat the text.
-      [{ model: "gpt-6.2-sol", effort: "medium" }, "gpt-6.2-sol · medium", [120, 120], null],
-      [{ model: "gpt-6.2-sol" }, "gpt-6.2-sol", [80, 80], null],
-      [{ model: "openai/gpt-6.2-sol", effort: "high" }, "gpt-6.2-sol · high", [110, 110], "openai/gpt-6.2-sol · high"],
+      [{ model: "deepseek-flash" }, "deepseek-flash", [80, 80], null],
+      [{ model: "openai/gpt-6.2-sol", effort: "high" }, "6.2-sol · high", [110, 110], "openai/gpt-6.2-sol · high"],
       // An ellipsis hides the end of the ID.
       [{ model: long }, long, [520, 240], long],
       [{}, null, [0, 0], null],
@@ -102,7 +102,7 @@ describe("subagent rows", () => {
       render(() => <NativeAgents rows={[[latestRun(activity)]]} settled={false} href={() => "/"} openKey={null} />);
       const card = screen.getByTestId("native-subagent-card");
       if (text === null) {
-        expect(card).not.toHaveTextContent("gpt-");
+        expect(card).not.toHaveTextContent("sol");
         expect(card).not.toHaveTextContent("·");
       } else {
         const label = within(card).getByText(text, { exact: true });
