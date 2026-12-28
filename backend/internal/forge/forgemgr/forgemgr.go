@@ -168,25 +168,33 @@ func (m *Manager) ForgeForInfo(ctx context.Context, info *repo.Repository) forge
 // Config.Validate ensures these two modes are never mixed.
 // Returns nil if no token is available.
 func (m *Manager) ForgeFor(ctx context.Context, kind forge.Kind) forge.Forge {
-	if token, ok := m.oauthTokens.TokenFor(ctx, kind); ok && token.AccessToken != "" {
-		switch kind {
-		case forge.KindGitHub:
-			return github.NewClient(token.AccessToken, m.githubOAuthThrottle(token.UserID))
-		case forge.KindGitLab:
-			return gitlab.NewClient(token.AccessToken, m.gitlabOAuthThrottle(token.UserID))
-		}
-	}
 	switch kind {
 	case forge.KindGitHub:
+		if c, ok := m.GitHubUserClient(ctx); ok {
+			return c
+		}
 		if m.githubToken != "" {
 			return github.NewClient(m.githubToken, m.githubPATThrottle)
 		}
 	case forge.KindGitLab:
+		if token, ok := m.oauthTokens.TokenFor(ctx, kind); ok && token.AccessToken != "" {
+			return gitlab.NewClient(token.AccessToken, m.gitlabOAuthThrottle(token.UserID))
+		}
 		if m.gitlabToken != "" {
 			return gitlab.NewClient(m.gitlabToken, m.gitlabPATThrottle)
 		}
 	}
 	return nil
+}
+
+// GitHubUserClient returns a client that acts as the request's GitHub login. It
+// returns false without one: the server's PAT belongs to another identity.
+func (m *Manager) GitHubUserClient(ctx context.Context) (*github.Client, bool) {
+	token, ok := m.oauthTokens.TokenFor(ctx, forge.KindGitHub)
+	if !ok || token.AccessToken == "" {
+		return nil, false
+	}
+	return github.NewClient(token.AccessToken, m.githubOAuthThrottle(token.UserID)), true
 }
 
 // StoreInstallationID caches the GitHub App installation ID for the given owner.

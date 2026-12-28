@@ -26,6 +26,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
+	"github.com/caic-xyz/caic/backend/internal/forge/github"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	caicruntime "github.com/caic-xyz/caic/backend/internal/runtime"
@@ -703,6 +704,43 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	}, nil
 }
 
+// createGitHubRepo creates a repository in the GitHub account of the request's
+// user. Cloning is a separate call, so a failed clone can be retried after the
+// repository exists.
+func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGitHubRepoReq) (*v2.CreateGitHubRepoResp, error) {
+	client, ok := h.forgeMgr.GitHubUserClient(ctx)
+	if !ok {
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "sign in with GitHub to create a repository"}
+	}
+	// Refuse a name that cannot be cloned before GitHub holds the repository.
+	if _, err := cloneTarget(h.checkoutRoot, req.Name, "", h.checkouts); err != nil {
+		return nil, err
+	}
+	created, err := client.CreateRepo(ctx, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
+	if err != nil {
+		if rejected, ok := errors.AsType[*github.RepoRejectedError](err); ok {
+			return nil, &api.Error{Status: http.StatusUnprocessableEntity, Code: api.CodeRepositoryRejected, Message: "GitHub rejected the repository", Details: map[string]any{"reason": rejected.Reason}, Cause: err}
+		}
+		// Not 401, which tells the client that the caic session ended.
+		if errors.Is(err, github.ErrTokenRejected) {
+			return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForgeLoginRejected, Message: "GitHub rejected the token of this sign-in", Cause: err}
+		}
+		if errors.Is(err, github.ErrAccessDenied) {
+			return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "GitHub does not let this sign-in create repositories", Cause: err}
+		}
+		if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
+			return nil, &api.Error{Status: http.StatusTooManyRequests, Code: api.CodeForgeRateLimited, Message: "GitHub limits the requests of this sign-in", Cause: err}
+		}
+		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to create the GitHub repository", Cause: err}
+	}
+	url := created.HTTPSURL
+	if h.checkouts.UsesSSH(forge.KindGitHub) {
+		url = created.SSHURL
+	}
+	h.log.InfoContext(ctx, "created GitHub repo", "url", url, "visibility", req.Visibility)
+	return &v2.CreateGitHubRepoResp{URL: url}, nil
+}
+
 type cloneTargetPath struct {
 	relPath string
 	dir     string
@@ -897,6 +935,7 @@ func (h *serverHandlers) routes() http.Handler {
 	m.HandleFunc("GET /server/system-stats", handle(h.getSystemStats))
 	m.HandleFunc("GET /server/repos", handle(h.listRepos))
 	m.HandleFunc("POST /server/repos", handle(h.cloneRepo))
+	m.HandleFunc("POST /server/repos/github", handle(h.createGitHubRepo))
 	m.HandleFunc("POST /server/update", handle(h.triggerUpdate))
 	m.HandleFunc("GET /server/repos/branches", h.handleListRepoBranches)
 	return m

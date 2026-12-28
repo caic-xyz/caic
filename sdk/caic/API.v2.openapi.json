@@ -42,6 +42,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -93,6 +96,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -143,6 +149,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -204,6 +213,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -286,6 +298,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -367,6 +382,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -436,6 +454,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -486,6 +507,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -558,6 +582,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -628,6 +655,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -728,6 +758,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -788,6 +821,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -850,6 +886,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -910,6 +949,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -974,6 +1016,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1066,6 +1111,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1127,6 +1175,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1187,6 +1238,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1267,6 +1321,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1330,6 +1387,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1410,6 +1470,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1481,6 +1544,93 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
+          }
+        }
+      }
+    },
+    "/api/caic/v2/server/repos/github": {
+      "post": {
+        "operationId": "createGitHubRepo",
+        "tags": [
+          "Server"
+        ],
+        "description": "Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGitHubRepoReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateGitHubRepoResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "406": {
+            "description": "No offered success media type is acceptable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "415": {
+            "description": "The request body media type is unsupported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1551,6 +1701,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1641,6 +1794,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1702,6 +1858,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1762,6 +1921,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1842,6 +2004,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -1902,6 +2067,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -1984,6 +2152,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -2045,6 +2216,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -2105,6 +2279,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2169,6 +2346,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2248,6 +2428,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2342,6 +2525,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2447,6 +2633,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -2518,6 +2707,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -2588,6 +2780,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2679,6 +2874,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2799,6 +2997,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -2869,6 +3070,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -2989,6 +3193,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -3080,6 +3287,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -3150,6 +3360,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -3232,6 +3445,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -3322,6 +3538,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -3547,6 +3766,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -3617,6 +3839,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -3704,6 +3929,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -3835,6 +4063,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -3940,6 +4171,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4071,6 +4305,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4141,6 +4378,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4233,6 +4473,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4324,6 +4567,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4394,6 +4640,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4486,6 +4735,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4557,6 +4809,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4627,6 +4882,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4719,6 +4977,9 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -4789,6 +5050,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4880,6 +5144,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -4992,6 +5259,9 @@
           "413": {
             "$ref": "#/components/responses/error413"
           },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
           "429": {
             "$ref": "#/components/responses/error429"
           },
@@ -5052,6 +5322,9 @@
           },
           "413": {
             "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -5133,6 +5406,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
           },
           "429": {
             "$ref": "#/components/responses/error429"
@@ -5556,6 +5832,38 @@
           "mcpOAuthAvailable"
         ]
       },
+      "CreateGitHubRepoReq": {
+        "type": "object",
+        "description": "CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/RepoVisibility"
+          }
+        },
+        "required": [
+          "name",
+          "visibility"
+        ]
+      },
+      "CreateGitHubRepoResp": {
+        "type": "object",
+        "description": "CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Git clone URL, in the protocol that the host's GitHub checkouts use."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
       "CreateTaskReq": {
         "type": "object",
         "description": "CreateTaskReq is the request body for POST /api/caic/v2/tasks.",
@@ -5878,6 +6186,7 @@
           "UNSUPPORTED_MODEL",
           "UNAUTHORIZED",
           "FORBIDDEN",
+          "FORGE_LOGIN_REJECTED",
           "LOGIN_ACCOUNT_DISABLED",
           "LOGIN_DECLINED",
           "LOGIN_NOT_ALLOWED",
@@ -5901,6 +6210,8 @@
           "TASK_BUSY",
           "UNKNOWN_OWNER",
           "PAYLOAD_TOO_LARGE",
+          "REPOSITORY_REJECTED",
+          "FORGE_RATE_LIMITED",
           "QUOTA_EXCEEDED",
           "INTERNAL_ERROR",
           "UPDATE_CHECK_FAILED",
@@ -9366,6 +9677,14 @@
           "name"
         ]
       },
+      "RepoVisibility": {
+        "type": "string",
+        "enum": [
+          "private",
+          "public"
+        ],
+        "description": "RepoVisibility tells who can read a repository on its forge."
+      },
       "ResourceLevel": {
         "type": "string",
         "enum": [
@@ -11744,7 +12063,7 @@
         }
       },
       "error403": {
-        "description": "Error codes: `FORBIDDEN`, `LOGIN_ACCOUNT_DISABLED`, `LOGIN_DECLINED`, `LOGIN_NOT_ALLOWED`.",
+        "description": "Error codes: `FORBIDDEN`, `FORGE_LOGIN_REJECTED`, `LOGIN_ACCOUNT_DISABLED`, `LOGIN_DECLINED`, `LOGIN_NOT_ALLOWED`.",
         "content": {
           "application/json": {
             "schema": {
@@ -11783,8 +12102,18 @@
           }
         }
       },
+      "error422": {
+        "description": "Error codes: `REPOSITORY_REJECTED`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
       "error429": {
-        "description": "Error codes: `QUOTA_EXCEEDED`.",
+        "description": "Error codes: `FORGE_RATE_LIMITED`, `QUOTA_EXCEEDED`.",
         "content": {
           "application/json": {
             "schema": {

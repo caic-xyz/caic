@@ -167,7 +167,7 @@ if (SVGElementCtor && !SVGElementCtor.prototype.getBBox) {
 }
 
 // jsdom does not implement HTMLDialogElement.showModal / close; stub them so
-// components using native <dialog> (CloneRepoDialog, CameraCapture) don't
+// components using native <dialog> (ModalDialog, CameraCapture) don't
 // throw when calling showModal in onMount.
 const dialogCtor = Object.getPrototypeOf(dom.window.document.createElement("dialog")) as {
   constructor: unknown;

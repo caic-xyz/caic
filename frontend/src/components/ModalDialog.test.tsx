@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal, Show } from "solid-js";
 
+import { defined } from "@tests/history";
 import ModalDialog from "./ModalDialog";
 
 function renderDialog(
@@ -29,6 +30,10 @@ describe("ModalDialog", () => {
     vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 400, 300));
 
     fireEvent.click(dialog, { clientX: 150, clientY: 150 });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Browsers place the click of a form submitted with Enter at the origin.
+    fireEvent.click(defined(dialog.firstElementChild), { clientX: 0, clientY: 0 });
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(dialog, { clientX: 50, clientY: 50 });

@@ -64,4 +64,27 @@ func TestRegistry(t *testing.T) {
 		t.Fatal("failed registration notified")
 	default:
 	}
+	t.Run("UsesSSH", func(t *testing.T) {
+		t.Parallel()
+		r := NewRegistry()
+		add := func(name, remote string, kind forge.Kind) {
+			c := &Checkout{Dir: "/repos/" + name, RelPath: name, Repository: &Repository{Remote: remote, ForgeKind: kind, ForgeOwner: "org", ForgeRepo: name}}
+			if err := r.RegisterCheckout(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r.UsesSSH(forge.KindGitHub) {
+			t.Error("an empty registry must default to HTTPS")
+		}
+		add("lab", "git@gitlab.com:org/lab.git", forge.KindGitLab)
+		add("a", "https://github.com/org/a.git", forge.KindGitHub)
+		if r.UsesSSH(forge.KindGitHub) {
+			t.Error("another forge's remotes must not count")
+		}
+		add("b", "git@github.com:org/b.git", forge.KindGitHub)
+		add("c", "git@github.com:org/c.git", forge.KindGitHub)
+		if !r.UsesSSH(forge.KindGitHub) {
+			t.Error("most GitHub remotes use SSH")
+		}
+	})
 }

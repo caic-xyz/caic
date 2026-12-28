@@ -197,6 +197,7 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let UnsupportedModel = ErrorCode("UNSUPPORTED_MODEL")
     public static let Unauthorized = ErrorCode("UNAUTHORIZED")
     public static let Forbidden = ErrorCode("FORBIDDEN")
+    public static let ForgeLoginRejected = ErrorCode("FORGE_LOGIN_REJECTED")
     public static let LoginAccountDisabled = ErrorCode("LOGIN_ACCOUNT_DISABLED")
     public static let LoginDeclined = ErrorCode("LOGIN_DECLINED")
     public static let LoginNotAllowed = ErrorCode("LOGIN_NOT_ALLOWED")
@@ -220,6 +221,8 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let TaskBusy = ErrorCode("TASK_BUSY")
     public static let UnknownOwner = ErrorCode("UNKNOWN_OWNER")
     public static let PayloadTooLarge = ErrorCode("PAYLOAD_TOO_LARGE")
+    public static let RepositoryRejected = ErrorCode("REPOSITORY_REJECTED")
+    public static let ForgeRateLimited = ErrorCode("FORGE_RATE_LIMITED")
     public static let QuotaExceeded = ErrorCode("QUOTA_EXCEEDED")
     public static let InternalError = ErrorCode("INTERNAL_ERROR")
     public static let UpdateCheckFailed = ErrorCode("UPDATE_CHECK_FAILED")
@@ -755,6 +758,27 @@ public struct QuotaProvider: Codable, Equatable, Hashable {
     public static let Zai = QuotaProvider("zai")
 
     public static func other(_ value: String) -> QuotaProvider { QuotaProvider(value) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = try c.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
+public struct RepoVisibility: Codable, Equatable, Hashable {
+    public let value: String
+
+    public init(_ value: String) { self.value = value }
+
+    public static let Private = RepoVisibility("private")
+    public static let Public = RepoVisibility("public")
+
+    public static func other(_ value: String) -> RepoVisibility { RepoVisibility(value) }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -2129,6 +2153,29 @@ public struct CloneRepoReq: Codable {
         self.url = url
         self.path = path
         self.depth = depth
+    }
+}
+
+/// CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.
+public struct CreateGitHubRepoReq: Codable {
+    public let name: String
+    public let description: String?
+    public let visibility: RepoVisibility
+
+    public init(name: String, description: String? = nil, visibility: RepoVisibility) {
+        self.name = name
+        self.description = description
+        self.visibility = visibility
+    }
+}
+
+/// CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.
+public struct CreateGitHubRepoResp: Codable {
+    /// Git clone URL, in the protocol that the host's GitHub checkouts use.
+    public let url: String
+
+    public init(url: String) {
+        self.url = url
     }
 }
 

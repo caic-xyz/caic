@@ -152,6 +152,7 @@ const apiSpyNames = [
   "getUsageDashboard",
   "listRepoBranches",
   "cloneRepo",
+  "createGitHubRepo",
   "createTask",
   "getTaskHandoff",
   "forkTask",
@@ -4374,6 +4375,61 @@ describe("App repo chip ordering", () => {
     expect(chipPathValues()).toEqual(["repos/m", "repos/a", "repos/c", "repos/z"]);
   });
 
+  it("creates a GitHub repository and retries only its clone", async () => {
+    window.__CAIC_BOOTSTRAP__ = {
+      build: "test",
+      authProviders: ["github"],
+      user: { id: "a", sessionID: "session-a", provider: "github", username: "ada" },
+    };
+    const url = "git@github.com:ada/my-app.git";
+    vi.mocked(api.createGitHubRepo)
+      .mockRejectedValueOnce(
+        new APIError(422, "REPOSITORY_REJECTED", { reason: "name already exists on this account" }),
+      )
+      .mockResolvedValueOnce({ url });
+    vi.mocked(api.cloneRepo).mockRejectedValueOnce(new APIError(502, "REMOTE_FAILED"));
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Clone or create a repository" }));
+    await user.click(screen.getByRole("radio", { name: "New on GitHub" }));
+    expect(screen.getByRole("radio", { name: "Private" })).toBeChecked();
+    const name = screen.getByLabelText("Name in ada's account");
+    await user.type(name, "my app.git");
+    await user.type(name, "-", { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(name).toHaveValue("my-app.git");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(
+      await screen.findByText("Could not create the repository. Name already exists on this account."),
+    ).toBeVisible();
+    expect(api.cloneRepo).not.toHaveBeenCalled();
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue("my-app");
+
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/^Could not clone the new GitHub repository\./)).toBeVisible();
+    expect(screen.getByTestId("clone-url")).toHaveValue(url);
+    expect(screen.getByTestId("clone-url")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Clone" }));
+
+    await waitFor(() => expect(chipPathValues()).toEqual(["repos/new"]));
+    expect(screen.queryByTestId("clone-url")).not.toBeInTheDocument();
+    expect(screen.getByTestId("prompt-input")).toHaveFocus();
+    expect(vi.mocked(api.createGitHubRepo).mock.calls).toEqual([
+      [{ name: "my-app", visibility: "private" }],
+      [{ name: "my-app", visibility: "private" }],
+    ]);
+    expect(vi.mocked(api.cloneRepo).mock.calls).toEqual([[{ url }], [{ url }]]);
+  });
+
+  it("offers repository creation only to a GitHub sign-in", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: "Clone a repository" }));
+    expect(screen.getByRole("heading", { name: "Clone Repository" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
   it("cloned repo appears in add-dropdown (not Recent) before first task", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -4386,7 +4442,7 @@ describe("App repo chip ordering", () => {
     // Clone a new repo.
     await user.click(screen.getByTestId("clone-toggle"));
     await user.type(screen.getByTestId("clone-url"), "https://github.com/org/new.git");
-    await user.click(screen.getByTestId("clone-submit"));
+    await user.click(screen.getByRole("button", { name: "Clone" }));
     await waitFor(() => expect(screen.queryByTestId("clone-url")).not.toBeInTheDocument());
 
     // After clone, repos/new is the single selected chip (clone replaces selection).
@@ -4428,7 +4484,7 @@ describe("App repo chip ordering", () => {
     // Clone a new repo.
     await user.click(screen.getByTestId("clone-toggle"));
     await user.type(screen.getByTestId("clone-url"), "https://github.com/org/new.git");
-    await user.click(screen.getByTestId("clone-submit"));
+    await user.click(screen.getByRole("button", { name: "Clone" }));
     await waitFor(() => expect(screen.queryByTestId("clone-url")).not.toBeInTheDocument());
 
     // Submit a task for repos/new (it's the current chip after clone).

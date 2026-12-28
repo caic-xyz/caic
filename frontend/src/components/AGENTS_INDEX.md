@@ -7,6 +7,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.module.css`: Shared compact toolbar actions with selection, focus, and disabled feedback.
 - `ActionButton.test.tsx`: Tests toolbar action naming, keyboard activation, pressed state, disabled behavior, and safe form use.
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
+- `AddRepoDialog.module.css`: Styles for the AddRepoDialog modal: source choice, fields, and actions.
+- `AddRepoDialog.tsx`: Modal dialog that adds a repository: clones a URL, or first creates it in the signed-in user's GitHub account.
 - `AgentDetail.module.css`: Styles for one subagent's view: header summary, stepper, and scrolling transcript with a turn per run.
 - `AgentDetail.test.tsx`: Tests one subagent's view: a turn per run, live suffixes, cancellation, result echoes, and the revealed tool call.
 - `AgentDetail.tsx`: AgentDetail shows one subagent beside the conversation as a single transcript with a turn per run: its model, context size, and loaded skills, then each run's prompt, live output, and result, with past turns collapsed as in the conversation, with steps to the task's other subagents and a link to their list.
@@ -50,8 +52,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `CameraCapture.tsx`: Camera capture dialog: opens webcam, lets user take a photo, returns a Blob, and releases delayed camera streams.
 - `ChartDataTable.module.css`: Styles for a chart's collapsed text alternative table.
 - `ChartDataTable.tsx`: ChartDataTable renders a chart's text alternative, inline or behind a disclosure.
-- `CloneRepoDialog.module.css`: Styles for the CloneRepoDialog modal.
-- `CloneRepoDialog.tsx`: Modal dialog for cloning a git repository by URL.
 - `CompactionLine.module.css`: The dashed rule of a compaction and its legend.
 - `CompactionLine.tsx`: CompactionLine marks a context compaction as a vertical dashed rule across a turn chart, and CompactionNote is the chart's legend for the rules.
 - `ContextDetail.module.css`: Styles for one context's Performance view: context stepper, summary, end reason, the strip lane's per-turn context against the window and compaction level, its legend, and totals.

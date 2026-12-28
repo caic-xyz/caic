@@ -58,6 +58,12 @@ func TestManager(t *testing.T) {
 		check("flaky", true, 3)
 		check("other", true, 3)
 	})
+	t.Run("GitHubUserClient ignores the server PAT", func(t *testing.T) {
+		t.Parallel()
+		if _, ok := New(logtest.New(t), "pat-token", "", nil, NoOAuthTokenSource()).GitHubUserClient(t.Context()); ok {
+			t.Fatal("GitHubUserClient returned a client for the PAT's identity")
+		}
+	})
 	t.Run("ForgeFor", func(t *testing.T) {
 		t.Parallel()
 		t.Run("PAT", func(t *testing.T) {

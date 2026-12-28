@@ -47,7 +47,9 @@ export default function ModalDialog(props: Props) {
       if (event.key === "Escape") event.stopPropagation();
     };
     const handleClick = (event: MouseEvent) => {
-      if (props.dismissOnBackdrop === false) return;
+      // A click on the backdrop targets the dialog itself. Enter in a form field clicks the submit button at (0, 0),
+      // which is outside the bounds too.
+      if (props.dismissOnBackdrop === false || event.target !== dialogRef) return;
       const bounds = dialogRef.getBoundingClientRect();
       const clickedInsideDialog =
         event.clientX >= bounds.left &&

@@ -38,7 +38,7 @@ import MessageIndicator from "./components/MessageIndicator";
 import Alert from "./components/Alert";
 import PageNotice from "./components/PageNotice";
 import UsageBadges from "./components/UsageBadges";
-import CloneRepoDialog from "./components/CloneRepoDialog";
+import AddRepoDialog from "./components/AddRepoDialog";
 import MobileVoiceTasks from "./components/MobileVoiceTasks";
 import { getVoiceTaskNumber, voiceAvailable, voiceConnected } from "./voiceTaskState";
 import styles from "./App.module.css";
@@ -282,16 +282,8 @@ function Shell(props: { children?: JSX.Element }) {
             </Show>
           </div>
 
-          <Show when={s.cloneOpen()}>
-            <CloneRepoDialog
-              loading={s.cloning()}
-              error={s.cloneError()}
-              onClone={s.submitClone}
-              onClose={() => {
-                s.setCloneOpen(false);
-                s.setCloneError(null);
-              }}
-            />
+          <Show when={s.addRepoOpen()}>
+            <AddRepoDialog />
           </Show>
 
           {/* The message list stays closed until asked for, so each new message

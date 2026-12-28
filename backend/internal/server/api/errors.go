@@ -27,7 +27,11 @@ const (
 	CodeConflict           ErrorCode = "CONFLICT"
 	CodeFeatureUnavailable ErrorCode = "FEATURE_UNAVAILABLE"
 	CodeForbidden          ErrorCode = "FORBIDDEN"
+	// CodeForgeLoginRejected reports that the forge no longer accepts the
+	// token of the user's sign-in. The caic session is still valid.
+	CodeForgeLoginRejected ErrorCode = "FORGE_LOGIN_REJECTED"
 	CodeForgeNotConfigured ErrorCode = "FORGE_NOT_CONFIGURED"
+	CodeForgeRateLimited   ErrorCode = "FORGE_RATE_LIMITED"
 	CodeHistoryExpired     ErrorCode = "HISTORY_EXPIRED"
 	CodeInternalError      ErrorCode = "INTERNAL_ERROR"
 	// CodeInvalidMount details carry the setting, cacheMappings or
@@ -60,6 +64,8 @@ const (
 	CodeQuotaExceeded          ErrorCode = "QUOTA_EXCEEDED"
 	CodeRemoteFailed           ErrorCode = "REMOTE_FAILED"
 	CodeRepositoryPathConflict ErrorCode = "REPOSITORY_PATH_CONFLICT"
+	// CodeRepositoryRejected details carry reason, the forge's explanation.
+	CodeRepositoryRejected     ErrorCode = "REPOSITORY_REJECTED"
 	CodeRuntimeUnavailable     ErrorCode = "RUNTIME_UNAVAILABLE"
 	CodeSyncCancelled          ErrorCode = "SYNC_CANCELLED"
 	CodeTailscaleKeyRejected   ErrorCode = "TAILSCALE_KEY_REJECTED"

@@ -83,6 +83,7 @@ export type ErrorCode =
   | "UNSUPPORTED_MODEL"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
+  | "FORGE_LOGIN_REJECTED"
   | "LOGIN_ACCOUNT_DISABLED"
   | "LOGIN_DECLINED"
   | "LOGIN_NOT_ALLOWED"
@@ -106,6 +107,8 @@ export type ErrorCode =
   | "TASK_BUSY"
   | "UNKNOWN_OWNER"
   | "PAYLOAD_TOO_LARGE"
+  | "REPOSITORY_REJECTED"
+  | "FORGE_RATE_LIMITED"
   | "QUOTA_EXCEEDED"
   | "INTERNAL_ERROR"
   | "UPDATE_CHECK_FAILED"
@@ -132,6 +135,7 @@ export const ErrorCodeUnknownRuntime = "UNKNOWN_RUNTIME";
 export const ErrorCodeUnsupportedModel = "UNSUPPORTED_MODEL";
 export const ErrorCodeUnauthorized = "UNAUTHORIZED";
 export const ErrorCodeForbidden = "FORBIDDEN";
+export const ErrorCodeForgeLoginRejected = "FORGE_LOGIN_REJECTED";
 export const ErrorCodeLoginAccountDisabled = "LOGIN_ACCOUNT_DISABLED";
 export const ErrorCodeLoginDeclined = "LOGIN_DECLINED";
 export const ErrorCodeLoginNotAllowed = "LOGIN_NOT_ALLOWED";
@@ -155,6 +159,8 @@ export const ErrorCodeSyncCancelled = "SYNC_CANCELLED";
 export const ErrorCodeTaskBusy = "TASK_BUSY";
 export const ErrorCodeUnknownOwner = "UNKNOWN_OWNER";
 export const ErrorCodePayloadTooLarge = "PAYLOAD_TOO_LARGE";
+export const ErrorCodeRepositoryRejected = "REPOSITORY_REJECTED";
+export const ErrorCodeForgeRateLimited = "FORGE_RATE_LIMITED";
 export const ErrorCodeQuotaExceeded = "QUOTA_EXCEEDED";
 export const ErrorCodeInternalError = "INTERNAL_ERROR";
 export const ErrorCodeUpdateCheckFailed = "UPDATE_CHECK_FAILED";
@@ -519,6 +525,15 @@ export const QuotaProviderRunInfra = "runinfra";
 export const QuotaProviderTypeSafe = "typesafe";
 export const QuotaProviderXiaomi = "xiaomi";
 export const QuotaProviderZai = "zai";
+
+export type RepoVisibility =
+  | "private"
+  | "public";
+/**
+ * Supported values.
+ */
+export const RepoVisibilityPrivate = "private";
+export const RepoVisibilityPublic = "public";
 
 export type ResourceLevel =
   | "normal"
@@ -1185,6 +1200,19 @@ export interface CloneRepoReq {
   /** Target subdirectory under rootDir; defaults to repo basename. */
   path?: string;
   depth?: number /* int */;
+}
+
+/** CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github. */
+export interface CreateGitHubRepoReq {
+  name: string;
+  description?: string;
+  visibility: RepoVisibility;
+}
+
+/** CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github. */
+export interface CreateGitHubRepoResp {
+  /** Git clone URL, in the protocol that the host's GitHub checkouts use. */
+  url: string;
 }
 
 /** RepoBranchesResp is the response for GET /api/caic/v2/server/repos/branches. */

@@ -106,7 +106,7 @@
   min-width: 12rem;
 }
 
-.cloneButton {
+.repoSourceButton {
   display: inline-flex;
   align-items: center;
   padding: 0.35rem 0.6rem;
@@ -122,10 +122,10 @@
 }
 
 /* Material Symbols ship unfilled; follow the button text color. */
-.cloneButton svg {
+.repoSourceButton svg {
   fill: currentcolor;
 }
 
-.cloneButton:hover {
+.repoSourceButton:hover {
   background: var(--color-bg-input-hover);
 }

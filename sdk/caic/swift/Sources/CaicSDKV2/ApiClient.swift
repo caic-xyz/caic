@@ -485,6 +485,10 @@ public final class ApiClient {
     public func cloneRepo(req: CloneRepoReq) async throws -> Repo {
         try await request("POST", path: "/api/caic/v2/server/repos", body: try encoder.encode(req))
     }
+    /// Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo.
+    public func createGitHubRepo(req: CreateGitHubRepoReq) async throws -> CreateGitHubRepoResp {
+        try await request("POST", path: "/api/caic/v2/server/repos/github", body: try encoder.encode(req))
+    }
     /// Lists branches for a repository.
     public func listRepoBranches(repo: String) async throws -> RepoBranchesResp {
         try await request("GET", path: "/api/caic/v2/server/repos/branches?repo=\(repo.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")

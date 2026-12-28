@@ -156,6 +156,8 @@ class ApiClient(
     suspend fun listRepos(): List<Repo> = request("GET", "/api/caic/v2/server/repos")
     /** Clones a repository into the server's root directory. */
     suspend fun cloneRepo(req: CloneRepoReq): Repo = request("POST", "/api/caic/v2/server/repos", json.encodeToString(req))
+    /** Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo. */
+    suspend fun createGitHubRepo(req: CreateGitHubRepoReq): CreateGitHubRepoResp = request("POST", "/api/caic/v2/server/repos/github", json.encodeToString(req))
     /** Lists branches for a repository. */
     suspend fun listRepoBranches(repo: String): RepoBranchesResp = request("GET", "/api/caic/v2/server/repos/branches?repo=${java.net.URLEncoder.encode(repo, "UTF-8")}")
     /** Creates a task to fix a failing CI pipeline. */

@@ -88,6 +88,7 @@ export const {
   getCacheSizes,
   listRepos,
   cloneRepo,
+  createGitHubRepo,
   listRepoBranches,
   botFixCI,
   botFixPR,

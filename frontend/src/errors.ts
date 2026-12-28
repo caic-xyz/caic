@@ -38,7 +38,9 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   CONFLICT: "It conflicts with a change on the server. Reload and try again.",
   FEATURE_UNAVAILABLE: "This server does not offer it.",
   FORBIDDEN: "Your account is not allowed to do this.",
+  FORGE_LOGIN_REJECTED: "GitHub no longer accepts your sign-in. Sign out of caic, then sign in again.",
   FORGE_NOT_CONFIGURED: "The server has no forge token for this repository.",
+  FORGE_RATE_LIMITED: "GitHub is limiting requests from your account. Try again later.",
   HISTORY_EXPIRED: "The history changed on the server.",
   INTERNAL_ERROR: "Something went wrong on the server.",
   INVALID_MOUNT: "A custom cache or mount has an invalid path.",
@@ -63,6 +65,7 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   QUOTA_EXCEEDED: "It would exceed a limit of the server.",
   REMOTE_FAILED: "The Git remote refused the request or could not be reached.",
   REPOSITORY_PATH_CONFLICT: "A directory or repository already uses this path or name.",
+  REPOSITORY_REJECTED: "GitHub does not accept the repository.",
   RUNTIME_UNAVAILABLE: "The task's container did not respond.",
   SYNC_CANCELLED: "The sync was cancelled.",
   TAILSCALE_KEY_REJECTED: "Tailscale does not accept the API access token.",
@@ -101,12 +104,15 @@ function classify(err: unknown): ErrorDescription | null {
   return null;
 }
 
-// Reads the limit of PAYLOAD_TOO_LARGE and the entry of INVALID_MOUNT from the details.
+// Reads the limit of PAYLOAD_TOO_LARGE, GitHub's reason for REPOSITORY_REJECTED, and the entry of INVALID_MOUNT from
+// the details.
 const codeCause: CodeCause = (failure) => {
   const maxBytes = failure.details?.["maxBytes"];
   if (failure.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
     return `The request is larger than the server's ${formatBytes(maxBytes)} limit.`;
   }
+  const reason = failure.details?.["reason"];
+  if (failure.code === "REPOSITORY_REJECTED" && typeof reason === "string" && reason) return sentence(reason);
   const index = failure.details?.["index"];
   if (failure.code === "INVALID_MOUNT" && typeof index === "number") {
     const setting = failure.details?.["setting"] === "cacheMappings" ? "Custom cache" : "Custom mount";
@@ -129,8 +135,8 @@ function modelCause(err: ModelError): string {
   return modelCauses[err.failure];
 }
 
-// Writes a cause that a server status field reports, such as an image build's error, as a sentence: capitalized and
-// ending in a period.
+// Writes a cause that arrives as raw text, such as an image build's error or GitHub's reason, as a sentence:
+// capitalized and ending in a period.
 function sentence(text: string): string {
   const s = text.charAt(0).toUpperCase() + text.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;

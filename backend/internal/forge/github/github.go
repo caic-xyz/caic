@@ -1,4 +1,4 @@
-// GitHub REST client: PR create, find and merge, check runs, Actions job logs, HTML error trimming
+// GitHub REST client: repository creation, PR create, find and merge, check runs, Actions job logs, HTML error trimming
 
 // Package github implements [forge.Forge] for github.com using the GitHub REST API.
 // Uses net/http directly; no extra dependencies.
@@ -54,6 +54,60 @@ func NewClient(token string, throttle http.RoundTripper) *Client {
 			},
 		},
 	}
+}
+
+// CreateRepo creates a repository in the account that owns the token. GitHub
+// commits a README, because caic starts every task branch from a commit.
+//
+// It returns a [*RepoRejectedError] when GitHub refuses the repository's
+// values, such as a name already in use, [ErrTokenRejected] when the token is
+// no longer valid, [ErrAccessDenied] when it cannot create repositories, and a
+// [*forge.RateLimitError] when the account must wait.
+func (c *Client) CreateRepo(ctx context.Context, name, description string, private bool) (CreatedRepo, error) {
+	payload, err := json.Marshal(createRepoRequest{Name: name, Description: description, Private: private, AutoInit: true})
+	if err != nil {
+		return CreatedRepo{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiBase()+"/user/repos", bytes.NewReader(payload))
+	if err != nil {
+		return CreatedRepo{}, err
+	}
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return CreatedRepo{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	// GitHub answers both a rate limit and a missing permission with 403.
+	if reset, ok := forge.RateLimitReset(resp); ok {
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, &forge.RateLimitError{ResetAt: reset})
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return CreatedRepo{}, err
+	}
+	switch resp.StatusCode {
+	case http.StatusCreated:
+	case http.StatusUnauthorized:
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrTokenRejected, data)
+	case http.StatusForbidden:
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrAccessDenied, data)
+	case http.StatusUnprocessableEntity:
+		var r errorResponse
+		if err := json.Unmarshal(data, &r); err != nil {
+			return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, err)
+		}
+		return CreatedRepo{}, &RepoRejectedError{Reason: r.reason()}
+	default:
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %s", resp.StatusCode, data)
+	}
+	var r createRepoResponse
+	if err := json.Unmarshal(data, &r); err != nil {
+		return CreatedRepo{}, err
+	}
+	if r.CloneURL == "" || r.SSHURL == "" {
+		return CreatedRepo{}, errors.New("github create repo: response has no clone URL")
+	}
+	return CreatedRepo{HTTPSURL: r.CloneURL, SSHURL: r.SSHURL}, nil
 }
 
 // CreatePR creates a pull request on GitHub and returns its metadata.
@@ -435,7 +489,65 @@ func (c *Client) apiBase() string {
 	return "https://api.github.com"
 }
 
+// ErrTokenRejected reports that the token is revoked, expired, or invalid.
+var ErrTokenRejected = errors.New("token rejected")
+
+// ErrAccessDenied reports that the token lacks the permission for a request.
+var ErrAccessDenied = errors.New("access denied")
+
+// RepoRejectedError reports that GitHub refused a new repository's values.
+type RepoRejectedError struct {
+	// Reason is GitHub's explanation, such as "name already exists on this account".
+	Reason string
+}
+
+func (e *RepoRejectedError) Error() string { return "github rejected the repository: " + e.Reason }
+
+// CreatedRepo holds the clone URLs of a new repository.
+type CreatedRepo struct {
+	HTTPSURL string
+	SSHURL   string
+}
+
 var _ forge.Forge = (*Client)(nil)
+
+// createRepoRequest is the JSON body for POST /user/repos.
+type createRepoRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Private     bool   `json:"private"`
+	AutoInit    bool   `json:"auto_init"`
+}
+
+// createRepoResponse is the relevant subset of the GitHub repository response.
+type createRepoResponse struct {
+	CloneURL string `json:"clone_url"`
+	SSHURL   string `json:"ssh_url"`
+}
+
+// errorResponse is the relevant subset of a GitHub validation failure.
+type errorResponse struct {
+	Message string        `json:"message"`
+	Errors  []errorDetail `json:"errors"`
+}
+
+// reason joins the specific errors, or returns the general message without any.
+func (r *errorResponse) reason() string {
+	var out []string
+	for i := range r.Errors {
+		if m := r.Errors[i].Message; m != "" {
+			out = append(out, m)
+		}
+	}
+	if len(out) == 0 {
+		return r.Message
+	}
+	return strings.Join(out, "; ")
+}
+
+type errorDetail struct {
+	Message string `json:"message"`
+}
 
 // createPRRequest is the JSON body for POST /repos/{owner}/{repo}/pulls.
 type createPRRequest struct {

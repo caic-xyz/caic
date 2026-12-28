@@ -349,10 +349,7 @@ function createAppStore() {
     };
   };
 
-  // Clone repo dialog state.
-  const [cloneOpen, setCloneOpen] = createSignal(false);
-  const [cloning, setCloning] = createSignal(false);
-  const [cloneError, setCloneError] = createSignal<ErrorMessage | null>(null);
+  const [addRepoOpen, setAddRepoOpen] = createSignal(false);
 
   // Images attached to the new-task prompt.
   const [imageConstraints, setImageConstraints] = createSignal<ImageConstraints | null>(null);
@@ -424,7 +421,7 @@ function createAppStore() {
 
   // A new build reloads the page unless that would lose what the user entered.
   // storeDrafts keeps prompt text across the reload, but nothing else.
-  const dialogOpen = () => forkTaskId() !== null || cloneOpen();
+  const dialogOpen = () => forkTaskId() !== null || addRepoOpen();
   function unstoredInput(): string[] {
     const names: string[] = [];
     if (pendingImages().length > 0 || inputImageDrafts().size > 0) names.push("attached images");
@@ -1693,23 +1690,24 @@ function createAppStore() {
     }
   }
 
-  async function submitClone(url: string, path?: string) {
-    setCloning(true);
-    setCloneError(null);
-    try {
-      const repo = await api.cloneRepo({ url, ...(path ? { path } : {}) });
-      // Insert at the start of "All repositories" (after recent repos) without
-      // incrementing recentCount. The repo becomes "recent" when the first task
-      // is created for it via submitTask's optimistic reorder.
-      const rc = recentCount();
-      setRepos((prev) => [...prev.slice(0, rc), repo, ...prev.slice(rc)]);
-      setSelectedRepos([{ path: repo.path, branch: "" }]);
-      setCloneOpen(false);
-    } catch (e: unknown) {
-      setCloneError(errorMessage(e, "clone the repository"));
-    } finally {
-      setCloning(false);
-    }
+  /** Names the signed-in user's GitHub account, or null for another kind of sign-in. */
+  function gitHubAccount(): string | null {
+    const user = auth.user();
+    return user?.provider === "github" ? user.username : null;
+  }
+
+  /** Clones url on the host, selects the repository for the new task, and closes the add-repository dialog. */
+  async function addRepo(url: string, path: string) {
+    const repo = await api.cloneRepo({ url, ...(path ? { path } : {}) });
+    // Insert at the start of "All repositories" (after recent repos) without
+    // incrementing recentCount. The repo becomes "recent" when the first task
+    // is created for it via submitTask's optimistic reorder.
+    const rc = recentCount();
+    setRepos((prev) => [...prev.slice(0, rc), repo, ...prev.slice(rc)]);
+    setSelectedRepos([{ path: repo.path, branch: "" }]);
+    setAddRepoOpen(false);
+    // The task's prompt is the next step.
+    document.querySelector<HTMLElement>("[data-testid='prompt-input']")?.focus();
   }
 
   function markSettingsDraft(dirty: boolean) {
@@ -2083,13 +2081,11 @@ function createAppStore() {
     warnings,
     dismissWarning,
     loadNewBuild,
-    // clone dialog
-    cloneOpen,
-    setCloneOpen,
-    cloning,
-    cloneError,
-    setCloneError,
-    submitClone,
+    // add-repository dialog
+    gitHubAccount,
+    addRepoOpen,
+    setAddRepoOpen,
+    addRepo,
     // fork dialog
     forkTaskId,
     forkQuotaRecovery,

@@ -31,6 +31,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/server/metrics` | Returns aggregated operation latency statistics. |  | `MetricsResp` |
 | GET | `/api/caic/v2/server/repos` | Lists all discovered repositories. |  | `Repo[]` |
 | POST | `/api/caic/v2/server/repos` | Clones a repository into the server's root directory. | `CloneRepoReq` | `Repo` |
+| POST | `/api/caic/v2/server/repos/github` | Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo. | `CreateGitHubRepoReq` | `CreateGitHubRepoResp` |
 | GET | `/api/caic/v2/server/repos/branches` | Lists branches for a repository. |  | `RepoBranchesResp` |
 
 ## Auth
@@ -138,6 +139,7 @@ All errors return:
 | 400 | `UNSUPPORTED_MODEL` |
 | 401 | `UNAUTHORIZED` |
 | 403 | `FORBIDDEN` |
+| 403 | `FORGE_LOGIN_REJECTED` |
 | 403 | `LOGIN_ACCOUNT_DISABLED` |
 | 403 | `LOGIN_DECLINED` |
 | 403 | `LOGIN_NOT_ALLOWED` |
@@ -161,6 +163,8 @@ All errors return:
 | 409 | `TASK_BUSY` |
 | 409 | `UNKNOWN_OWNER` |
 | 413 | `PAYLOAD_TOO_LARGE` |
+| 422 | `REPOSITORY_REJECTED` |
+| 429 | `FORGE_RATE_LIMITED` |
 | 429 | `QUOTA_EXCEEDED` |
 | 500 | `INTERNAL_ERROR` |
 | 500 | `UPDATE_CHECK_FAILED` |
@@ -249,6 +253,7 @@ ErrorCode is a machine-readable API error identifier.
 | `UNSUPPORTED_MODEL` |  |
 | `UNAUTHORIZED` |  |
 | `FORBIDDEN` |  |
+| `FORGE_LOGIN_REJECTED` |  |
 | `LOGIN_ACCOUNT_DISABLED` |  |
 | `LOGIN_DECLINED` |  |
 | `LOGIN_NOT_ALLOWED` |  |
@@ -272,6 +277,8 @@ ErrorCode is a machine-readable API error identifier.
 | `TASK_BUSY` |  |
 | `UNKNOWN_OWNER` |  |
 | `PAYLOAD_TOO_LARGE` |  |
+| `REPOSITORY_REJECTED` |  |
+| `FORGE_RATE_LIMITED` |  |
 | `QUOTA_EXCEEDED` |  |
 | `INTERNAL_ERROR` |  |
 | `UPDATE_CHECK_FAILED` |  |
@@ -561,6 +568,15 @@ QuotaProvider identifies a monitored quota source.
 | `typesafe` |  |
 | `xiaomi` |  |
 | `zai` |  |
+
+### RepoVisibility
+
+RepoVisibility tells who can read a repository on its forge.
+
+| Value | Description |
+|-------|-------------|
+| `private` |  |
+| `public` |  |
 
 ### ResourceLevel
 
@@ -1196,6 +1212,24 @@ CloneRepoReq is the request body for POST /api/caic/v2/server/repos.
 | `url` | `string` | Git clone URL (HTTPS or SSH). | yes |
 | `path` | `string` | Target subdirectory under rootDir; defaults to repo basename. |  |
 | `depth` | `int` |  |  |
+
+### CreateGitHubRepoReq
+
+CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `name` | `string` |  | yes |
+| `description` | `string` |  |  |
+| `visibility` | `RepoVisibility` |  | yes |
+
+### CreateGitHubRepoResp
+
+CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `url` | `string` | Git clone URL, in the protocol that the host's GitHub checkouts use. | yes |
 
 ### RepoBranchesResp
 

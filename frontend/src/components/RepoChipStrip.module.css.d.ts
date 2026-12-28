@@ -9,9 +9,9 @@ declare const classes: {
   readonly "chipBranch": string;
   readonly "chipLabel": string;
   readonly "chipRemove": string;
-  readonly "cloneButton": string;
   readonly "optionMuted": string;
   readonly "repoChip": string;
   readonly "repoChips": string;
+  readonly "repoSourceButton": string;
 };
 export default classes;

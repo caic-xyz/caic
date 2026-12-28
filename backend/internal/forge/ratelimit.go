@@ -13,8 +13,8 @@ import (
 	"github.com/maruel/roundtrippers"
 )
 
-// RateLimitError reports a request that was not sent because the forge
-// refused an earlier one with the same credential until ResetAt.
+// RateLimitError reports that the forge refuses requests with a credential
+// until ResetAt.
 type RateLimitError struct {
 	ResetAt time.Time
 }

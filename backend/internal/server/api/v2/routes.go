@@ -204,6 +204,15 @@ var Routes = []apispec.Route{
 		Resp:     reflect.TypeFor[Repo](),
 	},
 	{
+		Name:     "createGitHubRepo",
+		Doc:      "Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo.",
+		Method:   "POST",
+		Category: "Server",
+		Path:     "/api/caic/v2/server/repos/github",
+		Req:      reflect.TypeFor[CreateGitHubRepoReq](),
+		Resp:     reflect.TypeFor[CreateGitHubRepoResp](),
+	},
+	{
 		Name:        "listRepoBranches",
 		Doc:         "Lists branches for a repository.",
 		Method:      "GET",

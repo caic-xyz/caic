@@ -8,6 +8,7 @@
 
 ## Features
 
+- Create a GitHub repository from the new-task form: signed in with GitHub, click **Clone or create a repository**, choose **New on GitHub**, enter a name, and choose **Private** (the default) or **Public**. caic creates it in your account with a README as the first commit, clones it, and selects it for the new task. The host's own Git credentials clone and push it, over SSH when most of the host's GitHub checkouts use SSH. If the clone fails, the dialog keeps the URL for a retry. API v2: `POST /api/caic/v2/server/repos/github` creates the repository and returns its clone URL.
 - **Update now** follows the update until the server restarts, and shows the cause when the installation fails. Before, a failure reached only the server log. The task list event stream reports the same status to administrators in `update` events.
 - **←** on the card of a stopped or purged task collapses its section, then opens the next active task, or the new-task prompt without one.
 
@@ -27,3 +28,5 @@
 ## Documentation updates
 
 - In `docs.caic.xyz/caic/tasks.md`, under "Keyboard navigation", add that **←** on the card of a stopped or purged task collapses its section and moves to the next active task, or to the new-task prompt without one.
+- In `docs.caic.xyz/caic/tasks.md`, under "Create a task", add that **Clone or create a repository**, then **New on GitHub**, creates, clones, and selects a repository.
+- In `docs.caic.xyz/caic/github.md`, under "OAuth setup", add that users signed in with GitHub can create a repository from the new-task form. The host's own Git credentials, not the user's sign-in, clone and push it, so they need access to that account's repositories. With a GitHub App's client ID, the app needs the write permissions that GitHub lists for `POST /user/repos`: **Administration** and **Repository creation**.

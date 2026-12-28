@@ -73,10 +73,8 @@ export default function MainLayout(props: { children?: JSX.Element }) {
           }
           availableRecent={s.availableRecent}
           availableRest={s.availableRest}
-          onClone={() => {
-            s.setCloneOpen(true);
-            s.setCloneError(null);
-          }}
+          onAddRepo={() => s.setAddRepoOpen(true)}
+          canCreateRepo={s.gitHubAccount() !== null}
           data-testid="repo-chips"
         />
         <HarnessControls

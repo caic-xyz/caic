@@ -353,6 +353,10 @@ sealed interface ErrorCode {
         override val value = "FORBIDDEN"
     }
     @Serializable
+    data object ForgeLoginRejected : ErrorCode {
+        override val value = "FORGE_LOGIN_REJECTED"
+    }
+    @Serializable
     data object LoginAccountDisabled : ErrorCode {
         override val value = "LOGIN_ACCOUNT_DISABLED"
     }
@@ -445,6 +449,14 @@ sealed interface ErrorCode {
         override val value = "PAYLOAD_TOO_LARGE"
     }
     @Serializable
+    data object RepositoryRejected : ErrorCode {
+        override val value = "REPOSITORY_REJECTED"
+    }
+    @Serializable
+    data object ForgeRateLimited : ErrorCode {
+        override val value = "FORGE_RATE_LIMITED"
+    }
+    @Serializable
     data object QuotaExceeded : ErrorCode {
         override val value = "QUOTA_EXCEEDED"
     }
@@ -503,6 +515,7 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "UNSUPPORTED_MODEL" -> ErrorCode.UnsupportedModel
             "UNAUTHORIZED" -> ErrorCode.Unauthorized
             "FORBIDDEN" -> ErrorCode.Forbidden
+            "FORGE_LOGIN_REJECTED" -> ErrorCode.ForgeLoginRejected
             "LOGIN_ACCOUNT_DISABLED" -> ErrorCode.LoginAccountDisabled
             "LOGIN_DECLINED" -> ErrorCode.LoginDeclined
             "LOGIN_NOT_ALLOWED" -> ErrorCode.LoginNotAllowed
@@ -526,6 +539,8 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "TASK_BUSY" -> ErrorCode.TaskBusy
             "UNKNOWN_OWNER" -> ErrorCode.UnknownOwner
             "PAYLOAD_TOO_LARGE" -> ErrorCode.PayloadTooLarge
+            "REPOSITORY_REJECTED" -> ErrorCode.RepositoryRejected
+            "FORGE_RATE_LIMITED" -> ErrorCode.ForgeRateLimited
             "QUOTA_EXCEEDED" -> ErrorCode.QuotaExceeded
             "INTERNAL_ERROR" -> ErrorCode.InternalError
             "UPDATE_CHECK_FAILED" -> ErrorCode.UpdateCheckFailed
@@ -1543,6 +1558,34 @@ object QuotaProviderSerializer : KSerializer<QuotaProvider> {
     }
 }
 
+@Serializable(with = RepoVisibilitySerializer::class)
+sealed interface RepoVisibility {
+    val value: String
+    @Serializable
+    data object Private : RepoVisibility {
+        override val value = "private"
+    }
+    @Serializable
+    data object Public : RepoVisibility {
+        override val value = "public"
+    }
+    @Serializable
+    data class Other(override val value: String) : RepoVisibility
+}
+
+object RepoVisibilitySerializer : KSerializer<RepoVisibility> {
+    override val descriptor = PrimitiveSerialDescriptor("RepoVisibility", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: RepoVisibility) = encoder.encodeString(value.value)
+    override fun deserialize(decoder: Decoder): RepoVisibility {
+        val v = decoder.decodeString()
+        return when (v) {
+            "private" -> RepoVisibility.Private
+            "public" -> RepoVisibility.Public
+            else -> RepoVisibility.Other(v)
+        }
+    }
+}
+
 @Serializable(with = ResourceLevelSerializer::class)
 sealed interface ResourceLevel {
     val value: String
@@ -2490,6 +2533,21 @@ data class CloneRepoReq(
     /** Target subdirectory under rootDir; defaults to repo basename. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val path: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val depth: Int? = null,
+)
+
+/** CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github. */
+@Serializable
+data class CreateGitHubRepoReq(
+    val name: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val description: String? = null,
+    val visibility: RepoVisibility,
+)
+
+/** CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github. */
+@Serializable
+data class CreateGitHubRepoResp(
+    /** Git clone URL, in the protocol that the host's GitHub checkouts use. */
+    val url: String,
 )
 
 /** RepoBranchesResp is the response for GET /api/caic/v2/server/repos/branches. */

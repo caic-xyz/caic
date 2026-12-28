@@ -14,7 +14,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `github/app_test.go`: Tests that GitHub App credentials stay with the GitHub API across redirects.
 - `github/conditional.go`: Conditional GitHub requests: replays an unchanged response on 304, which does not count against the rate limit.
 - `github/conditional_test.go`: Tests that unchanged polled responses are replayed, per credential and with their pagination.
-- `github/github.go`: GitHub REST client: PR create, find and merge, check runs, Actions job logs, HTML error trimming
+- `github/github.go`: GitHub REST client: repository creation, PR create, find and merge, check runs, Actions job logs, HTML error trimming
 - `github/github_test.go`: Tests GitHub check pagination, annotation retries, API errors, and job log extraction.
 - `github/webhook.go`: Signature verification and payload types for GitHub webhook events.
 - `github/webhook_test.go`: Tests for GitHub webhook signature verification.

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/caic-xyz/caic/backend/internal/forge"
 )
 
 // NewClientForTest creates a Client pointing at baseURL instead of api.github.com.
@@ -26,6 +28,68 @@ func NewClientForTest(token, baseURL string) *Client {
 
 func TestClient(t *testing.T) {
 	t.Parallel()
+	t.Run("CreateRepo", func(t *testing.T) {
+		t.Parallel()
+		serve := func(t *testing.T, status int, body string) (*Client, *string) {
+			var got string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, _ := io.ReadAll(r.Body)
+				got = r.Method + " " + r.URL.Path + " " + string(data)
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, body)
+			}))
+			t.Cleanup(srv.Close)
+			return NewClientForTest("token", srv.URL), &got
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			c, got := serve(t, http.StatusCreated, `{"clone_url":"https://github.com/ada/app.git","ssh_url":"git@github.com:ada/app.git"}`)
+			repo, err := c.CreateRepo(t.Context(), "app", "An app", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (CreatedRepo{HTTPSURL: "https://github.com/ada/app.git", SSHURL: "git@github.com:ada/app.git"}); repo != want {
+				t.Errorf("repo = %+v, want %+v", repo, want)
+			}
+			if want := `POST /user/repos {"name":"app","description":"An app","private":true,"auto_init":true}`; *got != want {
+				t.Errorf("request = %s, want %s", *got, want)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			t.Run("rejected", func(t *testing.T) {
+				t.Parallel()
+				c, _ := serve(t, http.StatusUnprocessableEntity, `{"message":"Repository creation failed.","errors":[{"resource":"Repository","code":"custom","field":"name","message":"name already exists on this account"}]}`)
+				_, err := c.CreateRepo(t.Context(), "app", "", true)
+				rejected, ok := errors.AsType[*RepoRejectedError](err)
+				if !ok || rejected.Reason != "name already exists on this account" {
+					t.Fatalf("error = %v, want the reason from GitHub", err)
+				}
+			})
+			t.Run("token rejected", func(t *testing.T) {
+				t.Parallel()
+				c, _ := serve(t, http.StatusUnauthorized, `{"message":"Bad credentials"}`)
+				if _, err := c.CreateRepo(t.Context(), "app", "", true); !errors.Is(err, ErrTokenRejected) {
+					t.Fatalf("error = %v, want ErrTokenRejected", err)
+				}
+			})
+			t.Run("rate limited", func(t *testing.T) {
+				t.Parallel()
+				c, _ := serve(t, http.StatusForbidden, `{"message":"You have exceeded a secondary rate limit."}`)
+				_, err := c.CreateRepo(t.Context(), "app", "", true)
+				if _, ok := errors.AsType[*forge.RateLimitError](err); !ok || errors.Is(err, ErrAccessDenied) {
+					t.Fatalf("error = %v, want only a RateLimitError", err)
+				}
+			})
+			t.Run("denied", func(t *testing.T) {
+				t.Parallel()
+				c, _ := serve(t, http.StatusForbidden, `{"message":"Resource not accessible by integration"}`)
+				if _, err := c.CreateRepo(t.Context(), "app", "", true); !errors.Is(err, ErrAccessDenied) {
+					t.Fatalf("error = %v, want ErrAccessDenied", err)
+				}
+			})
+		})
+	})
 	t.Run("GetCheckRuns", func(t *testing.T) {
 		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

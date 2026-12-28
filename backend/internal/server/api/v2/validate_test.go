@@ -90,6 +90,24 @@ func TestValidate(t *testing.T) {
 		})
 	})
 
+	t.Run("CreateGitHubRepoReq", func(t *testing.T) {
+		t.Parallel()
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			if err := (&CreateGitHubRepoReq{Name: "my-app.2", Visibility: RepoVisibilityPrivate}).Validate(); err != nil {
+				t.Fatal(err)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			for _, name := range []string{"", ".hidden", "a b", "a/b", "app.git", strings.Repeat("a", 101)} {
+				assertBadRequest(t, (&CreateGitHubRepoReq{Name: name, Visibility: RepoVisibilityPublic}).Validate(), "name must be 1 to 100 letters, digits, '.', '-' or '_', start with a letter or digit, and not end with .git")
+			}
+			// An omitted visibility must not fall back to GitHub's public default.
+			assertBadRequest(t, (&CreateGitHubRepoReq{Name: "app"}).Validate(), "visibility must be private or public")
+		})
+	})
+
 	t.Run("CloneRepoReq", func(t *testing.T) {
 		t.Parallel()
 		t.Run("Valid_URLOnly", func(t *testing.T) {

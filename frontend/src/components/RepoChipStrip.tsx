@@ -8,6 +8,7 @@ import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
 import styles from "./RepoChipStrip.module.css";
 import { api } from "../api";
 import CloneIcon from "@material-symbols/svg-400/outlined/cloud_download.svg?solid";
+import CreateIcon from "@material-symbols/svg-400/outlined/create_new_folder.svg?solid";
 
 export type RepoEntry = { path: string; branch: string };
 
@@ -19,7 +20,10 @@ interface Props {
   onSetBranch: (path: string, branch: string) => void;
   availableRecent: () => Repo[];
   availableRest: () => Repo[];
-  onClone?: () => void;
+  /** Opens the dialog that adds a repository to the server. */
+  onAddRepo?: () => void;
+  /** Whether that dialog also creates repositories on GitHub. */
+  canCreateRepo?: boolean;
   "data-testid"?: string;
 }
 
@@ -72,6 +76,8 @@ export default function RepoChipStrip(props: Props) {
       search: b.name,
     }));
   }
+
+  const addRepoLabel = () => (props.canCreateRepo ? "Clone or create a repository" : "Clone a repository");
 
   const addRepoOptions = (): SearchableOption[] => {
     const recent = [...props.availableRecent()]
@@ -150,16 +156,18 @@ export default function RepoChipStrip(props: Props) {
           />
         </div>
       </Show>
-      <Show when={props.onClone}>
+      <Show when={props.onAddRepo}>
         <button
           type="button"
-          class={styles.cloneButton}
-          onClick={() => props.onClone?.()}
-          title="Clone a repository"
-          aria-label="Clone a repository"
+          class={styles.repoSourceButton}
+          onClick={() => props.onAddRepo?.()}
+          title={addRepoLabel()}
+          aria-label={addRepoLabel()}
           data-testid="clone-toggle"
         >
-          <CloneIcon width="1.4em" height="1.4em" aria-hidden="true" />
+          <Show when={props.canCreateRepo} fallback={<CloneIcon width="1.4em" height="1.4em" aria-hidden="true" />}>
+            <CreateIcon width="1.4em" height="1.4em" aria-hidden="true" />
+          </Show>
         </button>
       </Show>
     </div>

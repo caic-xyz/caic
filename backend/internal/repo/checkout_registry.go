@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/caic-xyz/caic/backend/internal/forge"
 )
 
 // Registry owns known repositories and their current local checkouts.
@@ -133,6 +135,24 @@ func (r *Registry) Checkouts() iter.Seq[*Checkout] {
 			}
 		}
 	}
+}
+
+// UsesSSH reports whether most checkouts from the forge have an SSH remote. The
+// host's own Git credentials clone and push, so its existing remotes tell which
+// protocol those credentials serve.
+func (r *Registry) UsesSSH(kind forge.Kind) bool {
+	balance := 0
+	for c := range r.Checkouts() {
+		if c.Repository == nil || c.Repository.ForgeKind != kind {
+			continue
+		}
+		if strings.HasPrefix(c.Repository.Remote, "https://") {
+			balance--
+		} else {
+			balance++
+		}
+	}
+	return balance > 0
 }
 
 func (r *Registry) registerRepositoryLocked(repository Repository) (*Repository, bool) {

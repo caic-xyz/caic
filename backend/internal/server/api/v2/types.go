@@ -1777,6 +1777,41 @@ func (r *CloneRepoReq) Validate() error {
 	return nil
 }
 
+// RepoVisibility tells who can read a repository on its forge.
+type RepoVisibility string
+
+// Repository visibilities.
+const (
+	RepoVisibilityPrivate RepoVisibility = "private"
+	RepoVisibilityPublic  RepoVisibility = "public"
+)
+
+// CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.
+type CreateGitHubRepoReq struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Visibility  RepoVisibility `json:"visibility"`
+}
+
+// Validate checks the name and that the caller chose a visibility. GitHub
+// silently rewrites a name with other characters instead of rejecting it.
+func (r *CreateGitHubRepoReq) Validate() error {
+	if len(r.Name) > 100 || !pathSegmentRe.MatchString(r.Name) || strings.HasSuffix(r.Name, ".git") {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "name must be 1 to 100 letters, digits, '.', '-' or '_', start with a letter or digit, and not end with .git"}
+	}
+	switch r.Visibility {
+	case RepoVisibilityPrivate, RepoVisibilityPublic:
+		return nil
+	default:
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "visibility must be private or public"}
+	}
+}
+
+// CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.
+type CreateGitHubRepoResp struct {
+	URL string `json:"url"` // Git clone URL, in the protocol that the host's GitHub checkouts use.
+}
+
 // WebFetchReq is the request body for POST /api/caic/v2/web/fetch.
 type WebFetchReq struct {
 	URL string `json:"url"`

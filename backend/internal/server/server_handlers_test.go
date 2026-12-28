@@ -37,8 +37,39 @@ import (
 	"github.com/maruel/ksid"
 )
 
+// githubLogin is a request signed in with GitHub.
+type githubLogin struct{}
+
+func (githubLogin) TokenFor(context.Context, forge.Kind) (forgemgr.OAuthToken, bool) {
+	return forgemgr.OAuthToken{AccessToken: "token", UserID: "ada"}, true
+}
+
 func TestServerHandlers(t *testing.T) {
 	t.Parallel()
+	t.Run("createGitHubRepo", func(t *testing.T) {
+		t.Parallel()
+		req := &v2.CreateGitHubRepoReq{Name: "taken", Visibility: v2.RepoVisibilityPrivate}
+		check := func(t *testing.T, s *testRouter, want api.ErrorCode) {
+			_, err := s.serverHandlers.createGitHubRepo(t.Context(), req)
+			if apiErr, ok := errors.AsType[*api.Error](err); !ok || apiErr.Code != want {
+				t.Fatalf("error = %v, want code %s", err, want)
+			}
+		}
+		t.Run("without a GitHub login", func(t *testing.T) {
+			t.Parallel()
+			check(t, newCheckoutConstructionTestServer(t, t.TempDir()), api.CodeForgeNotConfigured)
+		})
+		t.Run("refuses a local conflict before calling GitHub", func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, "taken"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			s := newCheckoutConstructionTestServer(t, root)
+			s.serverHandlers.forgeMgr = forgemgr.New(logtest.New(t), "", "", nil, githubLogin{})
+			check(t, s, api.CodeRepositoryPathConflict)
+		})
+	})
 	t.Run("tailscale_key", func(t *testing.T) {
 		t.Parallel()
 		store := openTestAuthStore(t)
