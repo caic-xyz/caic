@@ -7,6 +7,11 @@ QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-r
 FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "frontend/tests/**/*.test.ts"
 
+# fix and verify share these caches. ESLint keys an entry on the file's own content, so a type change in another file
+# does not recheck it; CI starts without the cache and checks every file.
+ESLINT = pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content
+PRETTIER = pnpm exec prettier --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content
+
 help:
 	@echo 'caic - Manage multiple coding agents'
 	@echo ''
@@ -66,9 +71,9 @@ verify: custom-gcl frontend-deps git-hooks
 		'go tool release check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
-		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \
+		'$(PRETTIER) --check . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \
 		'pnpm exec node scripts/css_module_types.mjs --source-path frontend/src && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/root.tsbuildinfo -p tsconfig.json && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/e2e.tsbuildinfo -p e2e/tsconfig.json' \
-		'pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content .' \
+		'$(ESLINT) .' \
 		'uv run --locked ruff format --check --quiet . && uv run --locked ruff check --quiet .' \
 		'files=$$(git ls-files "*.sh" "scripts/hooks/*"); [ -z "$$files" ] || go tool shfmt -d $$files' \
 		'uv run --locked python scripts/lint_binaries.py && uv run --locked python scripts/update_agents_file_index.py --check && uv run --locked python scripts/update_backend_architecture.py --check'
@@ -95,8 +100,8 @@ fix: custom-gcl frontend-deps
 	@$(MAKE) --no-print-directory generate-sdks
 	@pnpm exec stylelint --fix "frontend/src/**/*.css"
 	@pnpm exec node scripts/css_module_types.mjs --source-path frontend/src --write
-	@pnpm exec eslint . --fix
-	@pnpm exec prettier --write --log-level warn .
+	@$(ESLINT) . --fix
+	@$(PRETTIER) --write .
 	@uv run --locked ruff check --quiet --fix .
 	@uv run --locked ruff format . >/dev/null
 	@files=$$(git ls-files '*.sh' 'scripts/hooks/*'); [ -z "$$files" ] || go tool shfmt -w $$files
