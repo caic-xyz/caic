@@ -27,6 +27,9 @@ export interface BackgroundItem {
   toolKey: string | null;
   // ownerAgentID names the native agent whose transcript holds the call.
   ownerAgentID: string | null;
+  // runID names an agent's latest run; null for a command, a watch, or a
+  // harness that names no runs.
+  runID: string | null;
 }
 
 const kindOrder: readonly BackgroundKind[] = ["command", "agent", "watch"];
@@ -116,6 +119,7 @@ function commandItem(command: HistoryBackgroundCommand): BackgroundItem {
     startedAt: command.startedAt?.getTime() ?? null,
     toolKey: command.toolUseID ? toolIdentity(command.source, command.toolUseID) : null,
     ownerAgentID: command.source?.agentID || null,
+    runID: null,
   };
 }
 
@@ -128,6 +132,7 @@ function agentItem(activity: HistoryActivity): BackgroundItem {
     startedAt: activity.startedAt?.getTime() ?? null,
     toolKey: null,
     ownerAgentID: null,
+    runID: activity.runID || null,
   };
 }
 

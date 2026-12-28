@@ -195,8 +195,9 @@ export default function TaskDetail(props: Props) {
   );
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
   const openRun = useOpenAgentRun(runs);
-  const runHref = (run: AgentRun) =>
-    taskAgentPath(view.route()?.path ?? `/task/@${props.taskId}`, run.activity.id, run.activity.runID || null);
+  const agentHref = (id: string, runID: string | null) =>
+    taskAgentPath(view.route()?.path ?? `/task/@${props.taskId}`, id, runID);
+  const runHref = (run: AgentRun) => agentHref(run.activity.id, run.activity.runID || null);
   const displayedAtRoot = (event: EventMessage) => historyRoot(event, metadata()?.routing ?? []);
   // Rebuilt from the record stream, so a reload during a push restores its entry.
   const syncTracker = new SyncActivityTracker();
@@ -834,9 +835,9 @@ export default function TaskDetail(props: Props) {
   // Each detached command belongs to the one tool call that launched it.
   const backgroundByToolUseID = createMemo(() => commandsByTool(metadata()));
   const backgroundItems = createMemo(() => activeBackgroundItems(metadata(), backgroundSettled()));
-  // A chip or a turn-view span reveals its transcript element in the first
-  // place that holds it: the current transcript (expanding its past turn), the
-  // archived context that predates it, or the transcript row nearest its time.
+  // A command or watch chip, or a turn-view span, reveals its transcript element
+  // in the first place that holds it: the current transcript (expanding its past
+  // turn), the archived context that predates it, or the transcript row nearest its time.
   // The tool call it names opens too. A call that a subagent made opens in that
   // subagent's view instead. Each step lands on the closest visible
   // ancestor while lazily rendered bodies load. User scrolling cancels the
@@ -1370,7 +1371,11 @@ export default function TaskDetail(props: Props) {
             >
               {/* The panel below the prompt shows a refused push. */}
               <Show when={!refusal()}>{actionErrorLine(styles.actionAlert)}</Show>
-              <BackgroundStrip items={backgroundItems()} onReveal={revealBackground} />
+              <BackgroundStrip
+                items={backgroundItems()}
+                agentHref={(item) => agentHref(item.id, item.runID)}
+                onReveal={revealBackground}
+              />
               <PromptInput
                 ref={setPromptRef}
                 value={props.inputDraft}

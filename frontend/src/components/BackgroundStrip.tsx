@@ -1,6 +1,6 @@
 // Lists a task's running commands, background agents by kind, and watches above the prompt input, each behind its kind's icon.
 
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show, type JSX } from "solid-js";
 
 import { backgroundItemTitle, genericKindNames, type BackgroundItem } from "../backgroundActivity";
 import { createLiveDuration } from "../liveDuration";
@@ -9,9 +9,17 @@ import BackgroundKindIcon from "./BackgroundKindIcon";
 import styles from "./BackgroundStrip.module.css";
 import Tooltip from "./Tooltip";
 
-// BackgroundStrip renders nothing when no item runs. Activating a chip asks
-// the owner to reveal the transcript element that started the item.
-export default function BackgroundStrip(props: { items: BackgroundItem[]; onReveal: (item: BackgroundItem) => void }) {
+interface ChipActions {
+  // agentHref is the URL of an agent item's view.
+  agentHref: (item: BackgroundItem) => string;
+  // onReveal shows the transcript element that started a command or a watch,
+  // which have no view of their own.
+  onReveal: (item: BackgroundItem) => void;
+}
+
+// BackgroundStrip renders nothing when no item runs. An agent's chip links to
+// its view; any other chip reveals the item in the transcript.
+export default function BackgroundStrip(props: { items: BackgroundItem[] } & ChipActions) {
   const byID = createMemo(() => new Map(props.items.map((item) => [`${item.kind}:${item.id}`, item])));
   const keys = createMemo(() => [...byID().keys()]);
   return (
@@ -21,7 +29,9 @@ export default function BackgroundStrip(props: { items: BackgroundItem[]; onReve
           <ul class={styles.list}>
             <For each={keys()}>
               {(key) => (
-                <Show when={byID().get(key)}>{(item) => <Chip item={item()} onReveal={props.onReveal} />}</Show>
+                <Show when={byID().get(key)}>
+                  {(item) => <Chip item={item()} agentHref={props.agentHref} onReveal={props.onReveal} />}
+                </Show>
               )}
             </For>
           </ul>
@@ -31,7 +41,7 @@ export default function BackgroundStrip(props: { items: BackgroundItem[]; onReve
   );
 }
 
-function Chip(props: { item: BackgroundItem; onReveal: (item: BackgroundItem) => void }) {
+function Chip(props: { item: BackgroundItem } & ChipActions) {
   // A harness can name an agent only by its kind; the chip then says it once.
   const label = () => (props.item.label === props.item.kindName ? "" : props.item.label);
   // The icon shows a generic kind; its name remains for assistive technology.
@@ -41,39 +51,64 @@ function Chip(props: { item: BackgroundItem; onReveal: (item: BackgroundItem) =>
     () => null,
     () => true,
   );
+  const content = (): JSX.Element => (
+    <>
+      <BackgroundKindIcon kind={props.item.kind} class={styles.icon} />
+      <span class={generic() ? styles.visuallyHidden : styles.kind}>{props.item.kindName}</span>
+      <Show when={label()}>
+        {" "}
+        <span class={styles.label}>{label()}</span>
+      </Show>
+      <Show when={elapsed() !== null}>
+        {" "}
+        <span class={styles.duration}>{formatTimingDuration(elapsed() ?? 0)}</span>
+      </Show>
+    </>
+  );
   return (
     <li>
       <Tooltip
         text={backgroundItemTitle(props.item.kindName, props.item.label)}
-        trigger={(tip) => (
-          <button
-            {...tip}
-            type="button"
-            class={styles.chip}
-            data-testid="background-chip"
-            data-kind={props.item.kind}
-            onClick={() => {
-              tip.onClick();
-              props.onReveal(props.item);
-            }}
-            // A focused chip can be clipped by the narrow scrolling row.
-            onFocus={(event) => {
-              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
-              tip.onFocus();
-            }}
-          >
-            <BackgroundKindIcon kind={props.item.kind} class={styles.icon} />
-            <span class={generic() ? styles.visuallyHidden : styles.kind}>{props.item.kindName}</span>
-            <Show when={label()}>
-              {" "}
-              <span class={styles.label}>{label()}</span>
+        trigger={(tip) => {
+          // A focused chip can be clipped by the narrow scrolling row.
+          const onFocus = (event: FocusEvent & { currentTarget: HTMLElement }) => {
+            event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            tip.onFocus();
+          };
+          return (
+            <Show
+              when={props.item.kind === "agent"}
+              fallback={
+                <button
+                  {...tip}
+                  type="button"
+                  class={styles.chip}
+                  data-testid="background-chip"
+                  data-kind={props.item.kind}
+                  onClick={() => {
+                    tip.onClick();
+                    props.onReveal(props.item);
+                  }}
+                  onFocus={onFocus}
+                >
+                  {content()}
+                </button>
+              }
+            >
+              <a
+                {...tip}
+                link
+                class={styles.chip}
+                href={props.agentHref(props.item)}
+                data-testid="background-chip"
+                data-kind={props.item.kind}
+                onFocus={onFocus}
+              >
+                {content()}
+              </a>
             </Show>
-            <Show when={elapsed() !== null}>
-              {" "}
-              <span class={styles.duration}>{formatTimingDuration(elapsed() ?? 0)}</span>
-            </Show>
-          </button>
-        )}
+          );
+        }}
       />
     </li>
   );

@@ -35,6 +35,7 @@
   font-size: 0.8rem;
   color: var(--color-text-secondary);
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   background: var(--color-bg-input);
   border: none;

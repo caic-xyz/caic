@@ -166,7 +166,7 @@ for (const width of [390, 1280]) {
         "Watch fix/verify/test results",
       ]);
 
-      await test.step("chips reveal their collapsed tool call and agent card", async () => {
+      await test.step("a command chip reveals its collapsed tool call and an agent chip opens its view", async () => {
         const checks = toolCall(page, "toolu_bg_checks");
         await expect(checks).toBeHidden();
         // Keyboard activation expands the collapsed tool group.
@@ -178,8 +178,12 @@ for (const width of [390, 1280]) {
         await expect(toolCall(page, "toolu_bg_watch").getByTestId("background-command-chip")).toHaveText("watching");
         const agent = page.locator(`[data-testid="native-subagent-card"][data-background="true"]`);
         await chips.nth(1).click();
-        await expect(agent).toBeInViewport();
-        await expect(agent).toBeFocused();
+        await expect(page).toHaveURL(/\/agents\//);
+        await expect(page.getByTestId("agent-detail")).toBeVisible();
+        await expect(agent).toHaveAttribute("aria-current", "page");
+        await page.screenshot({ path: testInfo.outputPath(`background-chip-agent-${width}.png`) });
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("agent-detail")).toHaveCount(0);
         // Keyboard navigation between chips shows the focus ring.
         await chips.nth(2).focus();
         await page.keyboard.press("Shift+Tab");
