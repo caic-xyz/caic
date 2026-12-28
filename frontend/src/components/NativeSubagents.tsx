@@ -77,9 +77,6 @@ export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
           </Clipped>
         )}
       </Show>
-      <Show when={activity().background}>
-        <span class={styles.background}>background</span>
-      </Show>
       <Show when={duration() !== null}>
         <Duration class={styles.duration} data-testid="native-subagent-duration">
           {formatTimingDuration(duration() ?? 0)}
