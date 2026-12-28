@@ -13,16 +13,23 @@ export interface AgentListNavigationState {
   agentRunKey?: string;
 }
 
-// useAgentRunHref links a subagent view to a run. It keeps full screen but not
-// the call to reveal, which belongs to one run.
-export function useAgentRunHref(): (run: AgentRun) => string {
+// useAgentHref links to an agent's view, on the run that runID names or on its
+// latest when null. It keeps a subview's full screen but not the call to
+// reveal, which belongs to one run.
+export function useAgentHref(): (id: string, runID: string | null) => string {
   const route = useTaskRoute();
   const view = useTaskView();
-  return (run) => {
-    const path = taskAgentPath(route.path(), run.activity.id, run.activity.runID || null);
+  return (id, runID) => {
+    const path = taskAgentPath(route.path(), id, runID);
     if (view.mode() !== "fullscreen") return path;
     return `${path}${path.includes("?") ? "&" : "?"}fullscreen=1`;
   };
+}
+
+// useAgentRunHref links to the view of a run, as useAgentHref does.
+export function useAgentRunHref(): (run: AgentRun) => string {
+  const href = useAgentHref();
+  return (run) => href(run.activity.id, run.activity.runID || null);
 }
 
 // useOpenAgentRun is the run the route names: the one in its run query, or the

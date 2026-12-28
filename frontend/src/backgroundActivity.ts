@@ -167,11 +167,12 @@ export function backgroundItem(
   return activity ? agentItem(activity) : null;
 }
 
-// backgroundTarget is the transcript item that started a background item.
+// backgroundTarget is the transcript item that started a command or a watch. An
+// agent opens in its own view instead.
 export function backgroundTarget(item: BackgroundItem): TranscriptTarget {
   return {
     toolKey: item.toolKey,
-    nativeID: item.kind === "agent" ? item.id : null,
+    nativeID: null,
     ownerAgentID: item.ownerAgentID,
     at: item.startedAt,
   };

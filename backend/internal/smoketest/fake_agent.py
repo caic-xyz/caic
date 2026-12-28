@@ -854,6 +854,16 @@ def emit_background_edges_turn(turns: int) -> None:
             "command": {"id": "claude:shell:bedge3orp", "label": "Detached cleanup", "status": "running"},
         }
     )
+    emit(
+        {
+            "type": "tool_use",
+            "id": "toolu_edge_message",
+            "name": "SendMessage",
+            "input": {"to": "edge7agent", "message": "Report the profile."},
+            "input_view": {"kind": "backgroundTarget", "backgroundID": BG_EDGE_AGENT["id"]},
+        }
+    )
+    emit_tool_result("toolu_edge_message", 5)
     emit_text("The watch, the agent, and the cleanup run in the background.")
     emit_result(turns, "Background edges started")
 

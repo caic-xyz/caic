@@ -27,7 +27,13 @@ import {
 } from "@sdk/types.gen";
 
 import { api } from "../api";
-import { backgroundItem, backgroundItemTitle, backgroundTarget, commandSettled } from "../backgroundActivity";
+import {
+  backgroundItem,
+  backgroundItemTitle,
+  backgroundTarget,
+  commandSettled,
+  type BackgroundItem,
+} from "../backgroundActivity";
 import { isPathTool, trimPathPrefix } from "../formatting";
 import {
   isChildEvent,
@@ -39,6 +45,7 @@ import {
   type ToolCall,
 } from "../grouping";
 import { createLiveDuration } from "../liveDuration";
+import { useAgentHref } from "../openAgent";
 import { taskViewURL } from "../runtimePath";
 import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { formatTimingDuration } from "../timing";
@@ -66,6 +73,35 @@ export const TaskStartDirContext = createContext<Accessor<string>>(() => "");
 // agent exit or a task settlement with an interrupted result.
 function toolCallRunning(call: ToolCall, command: HistoryBackgroundCommand | undefined, settled: boolean): boolean {
   return command ? command.status === "running" && !commandSettled(command, settled) : !call.done;
+}
+
+// AgentLink opens the view of the agent that a call acts on.
+function AgentLink(props: { item: BackgroundItem }) {
+  const href = useAgentHref();
+  return (
+    <a link class={styles.toolDetailLink} href={href(props.item.id, props.item.runID)}>
+      {backgroundItemTitle(props.item.kindName, props.item.label)}
+    </a>
+  );
+}
+
+// RevealLink shows the call that started the command or watch that a call acts on.
+function RevealLink(props: { item: BackgroundItem }) {
+  const links = useTranscriptLinks();
+  return (
+    <button
+      type="button"
+      class={styles.toolDetailLink}
+      onClick={(event) => {
+        // The link sits in the row's summary; it must not toggle the row.
+        event.preventDefault();
+        event.stopPropagation();
+        links.revealer()?.reveal(backgroundTarget(props.item), true);
+      }}
+    >
+      {backgroundItemTitle(props.item.kindName, props.item.label)}
+    </button>
+  );
 }
 
 // toolResultText describes a result that has no tool row to render it.
@@ -362,7 +398,6 @@ function ToolCallCard(props: {
   // A call that stops, messages, or waits for a background command or agent
   // links to it.
   const timeline = useTaskTimeline();
-  const links = useTranscriptLinks();
   const target = createMemo(() => {
     const view = props.call.use.inputView;
     if (view?.kind !== EventToolInputBackgroundTarget || !view.backgroundID) return null;
@@ -445,18 +480,9 @@ function ToolCallCard(props: {
                     fallback={
                       <Show when={target()} fallback={detail()}>
                         {(item) => (
-                          <button
-                            type="button"
-                            class={styles.toolDetailLink}
-                            onClick={(event) => {
-                              // The link sits in the row's summary; it must not toggle the row.
-                              event.preventDefault();
-                              event.stopPropagation();
-                              links.revealer()?.reveal(backgroundTarget(item()), true);
-                            }}
-                          >
-                            {backgroundItemTitle(item().kindName, item().label)}
-                          </button>
+                          <Show when={item().kind === "agent"} fallback={<RevealLink item={item()} />}>
+                            <AgentLink item={item()} />
+                          </Show>
                         )}
                       </Show>
                     }

@@ -237,6 +237,8 @@ export function createHistoryScroll(
     // openToolCall handles a click that opens a tool call's disclosure and keeps the opened call in view.
     openToolCall(event: MouseEvent) {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      // A link in the row navigates instead of opening it.
+      if (event.target.closest("a")) return;
       const call = event.target.closest("summary")?.parentElement;
       if (!(call instanceof window.HTMLDetailsElement) || !call.hasAttribute("data-tool-key") || call.open) return;
       // Apply the native disclosure before measuring its expanded bounds.

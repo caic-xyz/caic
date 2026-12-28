@@ -2670,6 +2670,38 @@ it("links a TaskStop call to the background command it stopped", async () => {
   expect((toolRow("stop-tool") as HTMLDetailsElement).open).toBe(false);
 });
 
+it("links a SendMessage call to the view of the agent it messages", async () => {
+  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+    for (const message of [
+      {
+        kind: "nativeSubagent",
+        ts: 1000,
+        nativeSubagent: { id: "claude:task:a1", label: "Review", status: "running", background: true },
+      },
+      { kind: "text", ts: 1200, source: { agentID: "claude:task:a1" }, text: { text: "Reviewing." } },
+      { kind: "text", ts: 1500, text: { text: "Messaging it." } },
+      {
+        kind: "toolUse",
+        ts: 2000,
+        toolUse: {
+          toolUseID: "send-tool",
+          name: "SendMessage",
+          detail: "a1",
+          input: { to: "a1" },
+          inputView: { kind: "backgroundTarget", backgroundID: "claude:task:a1" },
+        },
+      },
+      { kind: "toolResult", ts: 2005, toolResult: { toolUseID: "send-tool", duration: 0 } },
+    ] satisfies EventMessage[])
+      emit(handlers, message);
+    return new FakeEventSource("");
+  });
+  await renderTaskDetail({ taskId: "send-message-link" });
+  const agent = await openAgent(await within(toolRow("send-tool")).findByRole("link", { name: "Agent: Review" }));
+  expect(await within(agent).findByText("Reviewing.")).toBeInTheDocument();
+  expect((toolRow("send-tool") as HTMLDetailsElement).open).toBe(false);
+});
+
 for (const boundary of ["compaction", "changed init"]) {
   it(`keeps carried native and background work current after ${boundary}`, async () => {
     let send: ((message: EventMessage) => void) | undefined;

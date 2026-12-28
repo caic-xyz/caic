@@ -189,7 +189,7 @@ describe("backgroundItem", () => {
     activities: [activity("claude:task:a1", { label: "review", background: true, status: "completed" })],
   };
 
-  it("resolves a stopped shell or agent, settled or not, to the item that started it", () => {
+  it("resolves a stopped shell to the call that started it, and a settled agent", () => {
     const shell = backgroundItem(metadata, "claude:shell:b1");
     expect(shell?.label).toBe("dev server");
     expect(shell && backgroundTarget(shell)).toEqual({
@@ -199,7 +199,7 @@ describe("backgroundItem", () => {
       at: startedAt.getTime(),
     });
     const agent = backgroundItem(metadata, "claude:task:a1");
-    expect(agent && backgroundTarget(agent).nativeID).toBe("claude:task:a1");
+    expect(agent).toMatchObject({ kind: "agent", label: "review" });
   });
 
   it("returns null for an unknown ID", () => {

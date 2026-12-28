@@ -261,6 +261,18 @@ for (const width of [390, 1280]) {
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-detached-${width}.png`) });
     });
 
+    await test.step("a call that messages an agent opens the agent's view", async () => {
+      const message = toolCall(page, "toolu_edge_message");
+      await page.getByText("tools: Monitor, Agent, SendMessage").click();
+      await message.getByRole("link", { name: "Agent: Profile the build" }).click();
+      await expect(page).toHaveURL(/\/agents\//);
+      await expect(page.getByTestId("agent-detail")).toBeVisible();
+      await expect(message).not.toHaveAttribute("open");
+      await page.screenshot({ path: testInfo.outputPath(`background-message-agent-${width}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("agent-detail")).toHaveCount(0);
+    });
+
     await test.step("a watch from a compacted context expands it", async () => {
       // The agent settles before the compaction, so its card moves into the
       // archived context while the command in its transcript still runs.

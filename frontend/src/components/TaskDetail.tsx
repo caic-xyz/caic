@@ -70,7 +70,7 @@ import { inputImageViewURL } from "../runtimePath";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
 import { idleTaskStates, liveTaskStates } from "../taskStates";
 import { agentToolPath, taskAgentPath } from "../taskPath";
-import { useOpenAgentRun } from "../openAgent";
+import { useAgentHref, useAgentRunHref, useOpenAgentRun } from "../openAgent";
 import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { isTaskViewEscape, useTaskView } from "../taskView";
 import { VisualTimingTracker } from "../timing";
@@ -195,9 +195,8 @@ export default function TaskDetail(props: Props) {
   );
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
   const openRun = useOpenAgentRun(runs);
-  const agentHref = (id: string, runID: string | null) =>
-    taskAgentPath(view.route()?.path ?? `/task/@${props.taskId}`, id, runID);
-  const runHref = (run: AgentRun) => agentHref(run.activity.id, run.activity.runID || null);
+  const agentHref = useAgentHref();
+  const runHref = useAgentRunHref();
   const displayedAtRoot = (event: EventMessage) => historyRoot(event, metadata()?.routing ?? []);
   // Rebuilt from the record stream, so a reload during a push restores its entry.
   const syncTracker = new SyncActivityTracker();
