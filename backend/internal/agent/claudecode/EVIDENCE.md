@@ -132,6 +132,17 @@ before it (21 of 21). No dropped task lacked a terminal record, and a replay
 of the same logs retires no card. `liveTasks` in `native_subagent.go` owns
 this mapping.
 
+## Bash output
+
+A Bash `tool_result` block carries what the command printed as a string. In
+159 local Claude task logs, 42,155 successful foreground calls had a median
+of 1,031 characters and at most 29,994: Claude Code replaces a longer output
+with a `<persisted-output>` preview that names the file holding it (441
+results). A command that printed nothing reports `(Bash completed with no
+output)`, and a background launch reports only the task ID and output file.
+The top-level `tool_use_result` splits `stdout` from `stderr`, but only about
+half of the results carry it.
+
 ## Settled stream trimming
 
 Claude Code emits each content block in full as an `assistant` record when the

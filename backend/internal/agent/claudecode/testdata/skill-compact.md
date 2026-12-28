@@ -21,6 +21,22 @@ Load the recording-marker skill. Then run exactly `seq 1 3000` once with a shell
 seq 1 3000
 ```
 
+```text
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+...
+```
+
 ## Assistant
 
 FIRST-TURN

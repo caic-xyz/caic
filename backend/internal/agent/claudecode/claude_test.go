@@ -1630,6 +1630,44 @@ const questionAnswer = `{"type":"control_response","response":{"subtype":"succes
 
 func TestWireFormat(t *testing.T) {
 	t.Parallel()
+	t.Run("BashOutput", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name, tool, input, result string
+			want                      string
+		}{
+			{"string content", "Bash", `{"command":"ls"}`, `"content":"a\nb"`, "a\nb"},
+			{"block content", "Bash", `{"command":"ls"}`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`, "a\nb"},
+			{"nothing printed", "Bash", `{"command":"true"}`, `"content":"(Bash completed with no output)"`, ""},
+			{"failure", "Bash", `{"command":"false"}`, `"content":"Exit code 1","is_error":true`, ""},
+			{"background launch", "Bash", `{"command":"make","run_in_background":true}`, `"content":"Command running in background with ID: b1"`, ""},
+			{"other tool", "Read", `{"file_path":"/a"}`, `"content":"text"`, ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				wire := New().NewWire()
+				if _, err := wire.ParseOutput([]byte(`{"type":"assistant","session_id":"s","message":{"role":"assistant","content":[{"type":"tool_use","id":"call","name":"` + tc.tool + `","input":` + tc.input + `}]}}`)); err != nil {
+					t.Fatal(err)
+				}
+				msgs, err := wire.ParseOutput([]byte(`{"type":"user","session_id":"s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"call",` + tc.result + `}]}}`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.want != "" {
+					if o, ok := msgs[0].(*agent.ToolOutputDeltaMessage); !ok || o.ToolUseID != "call" || o.Delta != tc.want {
+						t.Fatalf("output = %#v, want %q", msgs[0], tc.want)
+					}
+					msgs = msgs[1:]
+				}
+				if len(msgs) != 1 {
+					t.Fatalf("messages = %#v, want one result", msgs)
+				}
+				if _, ok := msgs[0].(*agent.ToolResultMessage); !ok {
+					t.Fatalf("message = %#v, want the result", msgs[0])
+				}
+			})
+		}
+	})
 	t.Run("ParseInput", func(t *testing.T) {
 		t.Parallel()
 		t.Run("QuestionCorrelation", func(t *testing.T) {

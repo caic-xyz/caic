@@ -280,12 +280,12 @@ func parseMessageWithTracker(line []byte, wt *WidgetTracker) (msgs []agent.Messa
 }
 
 // rateLimitWindow resolves the utilization and reset time for the window that
-// triggered a rate_limit_event. Newer CLI versions omit the top-level
-// utilization while still reporting every window in unifiedWindows, so
-// unifiedWindows wins when it lists the triggering window. A model-specific
-// window without its own entry stays -1 instead of borrowing the shared
-// seven-day value that belongs to a different quota. The wire format omits the
-// field when unknown, so only a non-zero top-level value counts as a reading.
+// triggered a rate_limit_event. unifiedWindows wins when it lists the
+// triggering window, because Claude Code can omit the top-level utilization
+// while still reporting every window there. A model-specific window without its
+// own entry stays -1 instead of borrowing the shared seven-day value that
+// belongs to a different quota. The wire format omits the field when unknown, so
+// only a non-zero top-level value counts as a reading.
 func rateLimitWindow(info *claudecode.RateLimitInfo) (utilization, resetsAt float64) {
 	if period, ok := info.UnifiedWindows[info.RateLimitType]; ok {
 		resetsAt = info.ResetsAt

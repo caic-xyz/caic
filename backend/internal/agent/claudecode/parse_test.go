@@ -1783,8 +1783,16 @@ func TestClaudeOwnership(t *testing.T) {
 				warm(line)
 			}
 			messages := warm(`{"type":"user","session_id":"session","parent_tool_use_id":"spawn","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"inner","content":"ok"}]}}`)
-			if len(messages) != 1 || messages[0].Provenance().AgentID != "claude:task:child" {
+			if len(messages) != 2 {
 				t.Fatalf("warmed result = %#v", messages)
+			}
+			for _, m := range messages {
+				if m.Provenance().AgentID != "claude:task:child" {
+					t.Fatalf("%T source = %+v", m, m.Provenance())
+				}
+			}
+			if o, ok := messages[0].(*agent.ToolOutputDeltaMessage); !ok || o.ToolUseID != "inner" || o.Delta != "ok" {
+				t.Fatalf("warmed output = %#v", messages[0])
 			}
 		})
 	}

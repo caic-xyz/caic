@@ -72,6 +72,16 @@ Good! Now I need to run `cat main.go` to show the updated file.
 cat /workspace/main.go
 ```
 
+```text
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("Hi")
+}
+```
+
 <details><summary>💭 Thinking</summary>
 
 Perfect! I've:

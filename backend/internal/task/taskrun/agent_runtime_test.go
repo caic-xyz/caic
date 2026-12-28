@@ -1905,7 +1905,7 @@ else:
 						ch.recv(t)
 
 						// Send the tool result.
-						if err := taskNative(t.Context(), run.records, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"ok"}]}}`, toolID)); err != nil {
+						if err := taskNative(t.Context(), run.records, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":""}]}}`, toolID)); err != nil {
 							t.Fatal(err)
 						}
 
@@ -1937,7 +1937,7 @@ else:
 							t.Fatal(err)
 						}
 						ch.recv(t)
-						if err := taskNative(t.Context(), run.records, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"ok"}]}}`, secondID)); err != nil {
+						if err := taskNative(t.Context(), run.records, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":""}]}}`, secondID)); err != nil {
 							t.Fatal(err)
 						}
 						if msg := ch.recv(t).Message; msg == nil {

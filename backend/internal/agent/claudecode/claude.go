@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/buger/jsonparser"
 
@@ -216,6 +217,9 @@ type wireFormat struct {
 	// loads into the main context, until the paired tool result arrives. The
 	// value is empty for a call naming no skill and for a subagent's call.
 	pendingSkillUses map[agent.ToolKey]string
+	// foregroundBash holds the Bash calls whose result will carry their output,
+	// until it arrives. A call interrupted before its result stays.
+	foregroundBash map[agent.ToolKey]struct{}
 	// askSources retains Ask ownership across controls and retries until completion.
 	askSources       map[agent.ToolKey]v4.MessageSource
 	questionRequests map[string]recordedQuestion
@@ -242,6 +246,7 @@ func newWireFormat() *wireFormat {
 		turnQueue:          turnQueue{queued: make(map[string]string), childTools: make(map[string]struct{})},
 		widgetTracker:      newWidgetTracker(),
 		pendingSkillUses:   make(map[agent.ToolKey]string),
+		foregroundBash:     make(map[agent.ToolKey]struct{}),
 		askSources:         make(map[agent.ToolKey]v4.MessageSource),
 		questionRequests:   make(map[string]recordedQuestion),
 		childModels:        make(map[agent.ToolKey]string),
@@ -502,7 +507,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	if loaded != nil {
 		out = append([]agent.Message{loaded}, out...)
 	}
-	return out, nil
+	return w.addBashOutput(record.user, out), nil
 }
 
 // resultContextWindow returns the context window a Claude result record reports
@@ -621,6 +626,65 @@ func (w *wireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 // NewStreamTrim implements agent.StreamTrimmer; see stream_trim.go.
 func (*wireFormat) NewStreamTrim() agent.StreamTrim {
 	return &streamTrim{stopped: make(map[streamBlock]struct{})}
+}
+
+// noBashOutput is the text Claude Code reports for a command that printed
+// nothing.
+const noBashOutput = "(Bash completed with no output)"
+
+// addBashOutput inserts the output of each successful foreground Bash call
+// before its result; user is the record that carries the results. Claude Code
+// bounds the text to about 30,000 characters. The result of a background call
+// only names the task, and a failed one already holds its output as the error.
+func (w *wireFormat) addBashOutput(user *claudecode.OutputUserMsg, msgs []agent.Message) []agent.Message {
+	for i := 0; i < len(msgs); i++ {
+		switch m := msgs[i].(type) {
+		case *agent.ToolUseMessage:
+			if m.Name != agent.ToolBash {
+				continue
+			}
+			if background, err := agent.JSONField(m.Input, "run_in_background"); err == nil && string(background) == "true" {
+				continue
+			}
+			w.foregroundBash[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)] = struct{}{}
+		case *agent.ToolResultMessage:
+			key := agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)
+			if _, ok := w.foregroundBash[key]; !ok {
+				continue
+			}
+			delete(w.foregroundBash, key)
+			if m.Error != "" {
+				continue
+			}
+			if output := toolResultText(user, m.ToolUseID); output != "" && output != noBashOutput {
+				msgs = slices.Insert(msgs, i, agent.Message(&agent.ToolOutputDeltaMessage{MessageProvenance: m.MessageProvenance, ToolUseID: m.ToolUseID, Delta: output}))
+				i++
+			}
+		}
+	}
+	return msgs
+}
+
+// toolResultText returns the text of a tool call's inline result block.
+func toolResultText(user *claudecode.OutputUserMsg, toolUseID string) string {
+	if user == nil {
+		return ""
+	}
+	for i := range user.Message.Content.Blocks {
+		b := &user.Message.Content.Blocks[i]
+		if b.Type != "tool_result" || b.ToolUseID != toolUseID {
+			continue
+		}
+		var texts []string
+		content := b.Content.TextBlocks()
+		for j := range content {
+			if content[j].Type == "text" {
+				texts = append(texts, content[j].Text)
+			}
+		}
+		return strings.Join(texts, "\n")
+	}
+	return ""
 }
 
 // resolveTargets names the background command or subagent that each TaskStop
