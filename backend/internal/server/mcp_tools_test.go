@@ -2384,6 +2384,17 @@ func TestMCPTools(t *testing.T) {
 					t.Fatalf("default task detail = %+v", out)
 				}
 			})
+			t.Run("stopped task omits diffstat", func(t *testing.T) {
+				t.Parallel()
+				s, rt, id := newMCPDiffstatRouter(t)
+				ent, _ := s.taskMgr.GetEntry(id)
+				ent.Task().SetRuntimeConnectionInfo("", runtime.ConnectionTarget{}, "", 0)
+				taskruntest.SetState(ent.Task(), task.StateStopped)
+				res := callTaskDetail(t, s.mcpHandlers.protocol.Registry, mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: true})
+				if res.IsError || taskDetailOutput(t, res.Structured).Diffstat != nil || rt.StatusReads.Load() != 0 || rt.PatchReads.Load() != 0 {
+					t.Fatalf("stopped result=%+v, status=%d, patches=%d", res, rt.StatusReads.Load(), rt.PatchReads.Load())
+				}
+			})
 			t.Run("oversized diff metadata retains totals", func(t *testing.T) {
 				t.Parallel()
 				s, rt, id := newMCPDiffstatRouter(t)

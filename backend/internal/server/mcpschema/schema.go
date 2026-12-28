@@ -4,14 +4,13 @@
 // Go Mode contract types, such as gomode.Widget, are served directly instead.
 // No type here references the server/api/v2 DTO package, directly or through a field, an embedded struct, or an element; MCP tools and resources convert at their boundary.
 //
-// Tool output text fallback: gomode/mcp populates MCP content[0].text from a
-// top-level "result", "error", or "content" string field when present, omitting
-// all sibling fields from content[0].text (they remain only in structuredContent).
-// MCP clients that ignore structuredContent only see content[0].text. Reserve
-// json:"result" for text-only outputs or outputs whose result text already
-// carries every value a caller needs; multi-field structured outputs must not
-// declare json:"result" (use json:"summary" or omit it) so content[0].text
-// carries the full JSON.
+// Tool output text fallback: gomode/mcp populates both structuredContent and
+// content[0].text from the returned struct. Single-field text wrappers
+// (mcp.TextOutput, mcp.ErrorOutput, or {"content": "..."}) and
+// {"title": "...", "content": "..."} unwrap to plain text in content[0].text;
+// every other multi-field struct serializes as full deterministic JSON in
+// content[0].text so MCP clients that ignore structuredContent still receive
+// every field.
 
 package mcpschema
 

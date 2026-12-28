@@ -663,22 +663,25 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 	if call.Arguments.IncludeDiffstat {
 		idx, err := m.taskSvc.taskDiffIndex(ctx, ent)
 		if err != nil {
-			msg, code := err.Error(), api.CodeInternalError
-			if e, ok := errors.AsType[*api.Error](err); ok {
-				msg, code = e.Error(), e.Code
+			if e, ok := errors.AsType[*api.Error](err); !ok || e.Code != api.CodeNoContainer {
+				msg, code := err.Error(), api.CodeInternalError
+				if ok {
+					msg, code = e.Error(), e.Code
+				}
+				// Diff errors can quote git paths from arbitrary repositories, which
+				// may hold invalid UTF-8.
+				msg, cut := truncateMCPText(strings.ToValidUTF8(msg, "\ufffd"))
+				res := mcp.ToolErrorWithMeta[mcpschema.TaskDetail](msg, mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(code)})
+				if cut {
+					res.Meta[mcpTruncatedMetaKey] = true
+				}
+				return res
 			}
-			// Diff errors can quote git paths from arbitrary repositories, which
-			// may hold invalid UTF-8.
-			msg, cut := truncateMCPText(strings.ToValidUTF8(msg, "\ufffd"))
-			res := mcp.ToolErrorWithMeta[mcpschema.TaskDetail](msg, mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(code)})
-			if cut {
-				res.Meta[mcpTruncatedMetaKey] = true
+		} else {
+			out.Diffstat, err = taskMCPDiffstat(idx)
+			if err != nil {
+				return domainToolError[mcpschema.TaskDetail](err)
 			}
-			return res
-		}
-		out.Diffstat, err = taskMCPDiffstat(idx)
-		if err != nil {
-			return domainToolError[mcpschema.TaskDetail](err)
 		}
 	}
 	res := mcp.TypedToolResult(out)
