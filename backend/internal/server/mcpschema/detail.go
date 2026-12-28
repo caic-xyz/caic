@@ -6,7 +6,10 @@ import "time"
 
 // TaskDetail is the structured result of the task_get_detail tool.
 type TaskDetail struct {
-	Result                string         `json:"result"` // Short readable summary, also used as MCP text content.
+	// Summary is a short readable status summary. Named "summary" rather than
+	// "result" so gomode/mcp serializes the full [TaskDetail] JSON into MCP
+	// content[0].text for clients that ignore structuredContent.
+	Summary               string         `json:"summary"`
 	TaskNumber            int            `json:"taskNumber" jsonschema_description:"Task-list number, or zero when addressed by stable ID; use taskID for subsequent calls"`
 	TaskID                string         `json:"taskID"`
 	Title                 string         `json:"title"`

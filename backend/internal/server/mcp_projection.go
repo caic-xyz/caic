@@ -279,16 +279,16 @@ func taskMCPDetail(number int, task *v2.Task, rt *mcpTaskRuntime, loc *time.Loca
 		}
 		out.PendingInput = pending
 	}
-	out.Result = fmt.Sprintf("Task %s: %s\nState: %s", out.TaskID, out.Title, out.State)
+	out.Summary = fmt.Sprintf("Task %s: %s\nState: %s", out.TaskID, out.Title, out.State)
 	if number > 0 {
-		out.Result = fmt.Sprintf("Task #%d: %s\nState: %s", number, out.Title, out.State)
+		out.Summary = fmt.Sprintf("Task #%d: %s\nState: %s", number, out.Title, out.State)
 	}
 	if rl := task.RateLimit; rl.Blocked {
 		out.RateLimit = &mcpschema.RateLimit{Provider: string(rl.QuotaGroup), Window: rl.Window, ResetsAt: mcpTimeInLocation(rl.ResetsAt.AsTime(), loc)}
-		out.Result += "\nQuota resets at " + out.RateLimit.ResetsAt.Format(time.RFC3339)
+		out.Summary += "\nQuota resets at " + out.RateLimit.ResetsAt.Format(time.RFC3339)
 	}
 	if out.TurnError != "" {
-		out.Result += "\nLast turn failed; see turnError"
+		out.Summary += "\nLast turn failed; see turnError"
 	}
 	// Only work that wakes the agent keeps the task running after its turn.
 	if bg := rt.background; task.State == v2.TaskStateRunning && bg.TurnEnded && bg.WakingCommands+bg.Counts.Agents > 0 {
@@ -299,10 +299,10 @@ func taskMCPDetail(number int, task *v2.Task, rt *mcpTaskRuntime, loc *time.Loca
 		if bg.Counts.Agents > 0 {
 			running = append(running, countNoun(bg.Counts.Agents, "agent"))
 		}
-		out.Result += "\nTurn ended; still running in background: " + strings.Join(running, " and ")
+		out.Summary += "\nTurn ended; still running in background: " + strings.Join(running, " and ")
 	}
 	if out.PendingInput != nil {
-		out.Result += "\nPending input: " + string(out.PendingInput.State)
+		out.Summary += "\nPending input: " + string(out.PendingInput.State)
 	}
 	slices.Sort(out.TruncatedFields)
 	return out, nil

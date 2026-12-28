@@ -128,8 +128,8 @@ func TestTaskMCPDetail(t *testing.T) {
 			} {
 				rt := mcpTaskRuntime{background: taskrun.BackgroundActivity{Counts: c.bg, WakingCommands: c.waking, TurnEnded: c.turnEnded}}
 				out, err := taskMCPDetail(1, &v2.Task{ID: ksid.NewID(), Title: "t", State: c.state}, &rt, time.UTC)
-				if want := "Task #1: t\nState: " + string(c.state) + c.want; err != nil || out.Result != want {
-					t.Errorf("%s: result = %q, want %q (%v)", c.name, out.Result, want, err)
+				if want := "Task #1: t\nState: " + string(c.state) + c.want; err != nil || out.Summary != want {
+					t.Errorf("%s: summary = %q, want %q (%v)", c.name, out.Summary, want, err)
 				}
 			}
 		})
@@ -137,7 +137,7 @@ func TestTaskMCPDetail(t *testing.T) {
 	t.Run("turn error", func(t *testing.T) {
 		t.Parallel()
 		out, err := taskMCPDetail(1, &v2.Task{ID: ksid.NewID(), State: v2.TaskStateWaiting, TurnError: "INVALID_ARGUMENT (code 400)"}, &mcpTaskRuntime{}, time.UTC)
-		if err != nil || out.TurnError != "INVALID_ARGUMENT (code 400)" || !strings.Contains(out.Result, "turnError") {
+		if err != nil || out.TurnError != "INVALID_ARGUMENT (code 400)" || !strings.Contains(out.Summary, "turnError") {
 			t.Fatalf("detail = %+v, %v", out, err)
 		}
 	})
@@ -153,8 +153,8 @@ func TestTaskMCPDetail(t *testing.T) {
 		if rl := out.RateLimit; rl == nil || rl.Provider != "codex" || rl.Window != "5h" || !rl.ResetsAt.Equal(resetsAt) || rl.ResetsAt.Location() != loc {
 			t.Fatalf("rateLimit = %+v", out.RateLimit)
 		}
-		if !strings.Contains(out.Result, "Quota resets at 2026-12-07T14:13:01-05:00") {
-			t.Fatalf("result = %q", out.Result)
+		if !strings.Contains(out.Summary, "Quota resets at 2026-12-07T14:13:01-05:00") {
+			t.Fatalf("summary = %q", out.Summary)
 		}
 		out, err = taskMCPDetail(1, &v2.Task{ID: ksid.NewID(), State: v2.TaskStateWaiting}, &mcpTaskRuntime{}, loc)
 		if err != nil || out.RateLimit != nil {

@@ -340,8 +340,8 @@ func TestMCPTools(t *testing.T) {
 		if out.LogPath != "/cache/tasks/example.jsonl" {
 			t.Fatalf("logPath = %q", out.LogPath)
 		}
-		if want := "Task " + tk.ID.String() + ": first\nState: running\nTurn ended; still running in background: 1 command and 1 agent"; out.Result != want {
-			t.Fatalf("result = %q, want %q", out.Result, want)
+		if want := "Task " + tk.ID.String() + ": first\nState: running\nTurn ended; still running in background: 1 command and 1 agent"; out.Summary != want {
+			t.Fatalf("summary = %q, want %q", out.Summary, want)
 		}
 	})
 	t.Run("handleTaskGetDetail/container log path", func(t *testing.T) {
@@ -2287,8 +2287,12 @@ func TestMCPTools(t *testing.T) {
 					if err != nil || len(encoded) > 32768 || !utf8.ValidString(pending.Text) {
 						t.Fatalf("pending text budget = %d bytes, err=%v", len(encoded), err)
 					}
-					if len(got.Result.Content) != 1 || got.Result.Content[0].Text != out.Result || len(out.Result) > 2048 {
-						t.Fatal("MCP text content should be the short summary")
+					if len(got.Result.Content) != 1 || len(out.Summary) > 2048 {
+						t.Fatalf("content blocks = %d, summary len = %d", len(got.Result.Content), len(out.Summary))
+					}
+					var textDetail mcpschema.TaskDetail
+					if err := json.Unmarshal([]byte(got.Result.Content[0].Text), &textDetail); err != nil || !reflect.DeepEqual(textDetail, out) {
+						t.Fatalf("MCP text content should carry full TaskDetail JSON for content-only clients: err=%v", err)
 					}
 					registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 					if !ok {
@@ -2313,8 +2317,12 @@ func TestMCPTools(t *testing.T) {
 					if bridged.Result.IsError || len(bridged.Error) != 0 || bridged.Result.StructuredContent.TaskID != out.TaskID || !reflect.DeepEqual(bridged.Result.StructuredContent.PendingInput, pending) || !reflect.DeepEqual(bridged.Result.StructuredContent.Diffstat, out.Diffstat) {
 						t.Fatal("task-scoped bridge lost structured task details")
 					}
-					if len(bridged.Result.Content) != 1 || bridged.Result.Content[0].Text != out.Result {
-						t.Fatal("task-scoped text content should be the short summary")
+					if len(bridged.Result.Content) != 1 {
+						t.Fatalf("task-scoped content blocks = %d, want 1", len(bridged.Result.Content))
+					}
+					var bridgedText mcpschema.TaskDetail
+					if err := json.Unmarshal([]byte(bridged.Result.Content[0].Text), &bridgedText); err != nil || !reflect.DeepEqual(bridgedText, bridged.Result.StructuredContent) {
+						t.Fatalf("task-scoped text content should carry full TaskDetail JSON: err=%v", err)
 					}
 					if got.Result.Meta[mcpTruncatedMetaKey] != true {
 						t.Fatal("truncation metadata missing")
