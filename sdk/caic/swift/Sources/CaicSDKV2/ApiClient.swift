@@ -222,11 +222,6 @@ private final class SSEReconnectReader<T> {
     }
 }
 
-private enum SSEDecodeFailure {
-    case discard
-    case terminate
-}
-
 private final class SSECursor {
     private let lock = NSLock()
     private var value: String?
@@ -353,9 +348,9 @@ public final class ApiClient {
         return AsyncThrowingStream(unfolding: { try await reader.next() })
     }
 
-    // One-shot plain streams discard decode failures; reconnecting streams terminate on them.
+    // A decode failure terminates iteration.
     // Framing and pull-based delivery are shared with named streams.
-    private func sseStream<T: Decodable>(path: String, decodeFailure: SSEDecodeFailure) -> AsyncThrowingStream<T, Error> {
+    private func sseStream<T: Decodable>(path: String) -> AsyncThrowingStream<T, Error> {
         let reader = SSEFrameReader<T>(open: {
             var req = URLRequest(url: URL(string: self.baseURL + path)!)
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -380,12 +375,7 @@ public final class ApiClient {
                     requestId: httpResponse.value(forHTTPHeaderField: "X-Request-ID") ?? req.value(forHTTPHeaderField: "X-Request-ID"))
             }
             return bytes
-        }, onEventID: nil, maxSSEEventBytes: nil, decode: { _, data in
-            switch decodeFailure {
-            case .discard: return try? self.decoder.decode(T.self, from: data)
-            case .terminate: return try self.decoder.decode(T.self, from: data)
-            }
-        })
+        }, onEventID: nil, maxSSEEventBytes: nil, decode: { _, data in try self.decoder.decode(T.self, from: data) })
         return AsyncThrowingStream(unfolding: { try await reader.next() })
     }
 
@@ -651,11 +641,11 @@ public final class ApiClient {
     // SSE endpoints
     /// Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream.
     public func globalTaskEvents() -> AsyncThrowingStream<TaskListEvent, Error> {
-        sseStream(path: "/api/caic/v2/tasks/events", decodeFailure: .discard)
+        sseStream(path: "/api/caic/v2/tasks/events")
     }
     /// Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.
     public func conversationTaskEvents(conversationID: String) -> AsyncThrowingStream<TaskListEvent, Error> {
-        sseStream(path: "/api/caic/v2/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", decodeFailure: .discard)
+        sseStream(path: "/api/caic/v2/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
     }
     /// Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error.
     public func historyEvents(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
@@ -676,12 +666,10 @@ public final class ApiClient {
 
     // Reconnecting SSE wrappers with exponential backoff
     public func globalTaskEventsReconnecting() -> AsyncThrowingStream<TaskListEvent, Error> {
-        // Reconnecting plain streams terminate on malformed payloads.
-        reconnectingStream { self.sseStream(path: "/api/caic/v2/tasks/events", decodeFailure: .terminate) }
+        reconnectingStream { self.sseStream(path: "/api/caic/v2/tasks/events") }
     }
     public func conversationTaskEventsReconnecting(conversationID: String) -> AsyncThrowingStream<TaskListEvent, Error> {
-        // Reconnecting plain streams terminate on malformed payloads.
-        reconnectingStream { self.sseStream(path: "/api/caic/v2/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", decodeFailure: .terminate) }
+        reconnectingStream { self.sseStream(path: "/api/caic/v2/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")") }
     }
     public func historyEventsReconnecting(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
         // Each returned stream owns its cursor; create another stream for independent consumption.

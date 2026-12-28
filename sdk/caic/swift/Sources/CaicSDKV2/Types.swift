@@ -5107,6 +5107,37 @@ public struct EventMessage: Codable {
     public let commitSnapshot: EventCommitSnapshot?
     public let skillLoad: EventSkillLoad?
 
+    private enum CodingKeys: String, CodingKey {
+        case source
+        case kind
+        case ts
+        case `init`
+        case text
+        case textDelta
+        case toolUse
+        case toolResult
+        case ask
+        case usage
+        case result
+        case system
+        case userInput
+        case todo
+        case error
+        case thinking
+        case thinkingDelta
+        case nativeSubagent
+        case backgroundCommand
+        case backgroundRetired
+        case log
+        case syncActivity
+        case toolOutputDelta
+        case widget
+        case widgetDelta
+        case rateLimit
+        case commitSnapshot
+        case skillLoad
+    }
+
     public init(source: EventMessageSource? = nil, kind: EventKind, ts: Int, `init`: EventInit? = nil, text: EventText? = nil, textDelta: EventTextDelta? = nil, toolUse: EventToolUse? = nil, toolResult: EventToolResult? = nil, ask: EventAsk? = nil, usage: EventUsage? = nil, result: EventResult? = nil, system: EventSystem? = nil, userInput: Prompt? = nil, todo: EventTodo? = nil, error: EventError? = nil, thinking: EventThinking? = nil, thinkingDelta: EventThinkingDelta? = nil, nativeSubagent: EventNativeSubagent? = nil, backgroundCommand: EventBackgroundCommand? = nil, backgroundRetired: EventBackgroundRetired? = nil, log: EventLog? = nil, syncActivity: EventSyncActivity? = nil, toolOutputDelta: EventToolOutputDelta? = nil, widget: EventWidget? = nil, widgetDelta: EventWidgetDelta? = nil, rateLimit: EventRateLimit? = nil, commitSnapshot: EventCommitSnapshot? = nil, skillLoad: EventSkillLoad? = nil) {
         self.source = source
         self.kind = kind
@@ -5136,6 +5167,98 @@ public struct EventMessage: Codable {
         self.rateLimit = rateLimit
         self.commitSnapshot = commitSnapshot
         self.skillLoad = skillLoad
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.source = try c.decodeIfPresent(EventMessageSource.self, forKey: .source)
+        self.kind = try c.decode(EventKind.self, forKey: .kind)
+        self.ts = try c.decode(Int.self, forKey: .ts)
+        self.`init` = try c.decodeIfPresent(EventInit.self, forKey: .`init`)
+        self.text = try c.decodeIfPresent(EventText.self, forKey: .text)
+        self.textDelta = try c.decodeIfPresent(EventTextDelta.self, forKey: .textDelta)
+        self.toolUse = try c.decodeIfPresent(EventToolUse.self, forKey: .toolUse)
+        self.toolResult = try c.decodeIfPresent(EventToolResult.self, forKey: .toolResult)
+        self.ask = try c.decodeIfPresent(EventAsk.self, forKey: .ask)
+        self.usage = try c.decodeIfPresent(EventUsage.self, forKey: .usage)
+        self.result = try c.decodeIfPresent(EventResult.self, forKey: .result)
+        self.system = try c.decodeIfPresent(EventSystem.self, forKey: .system)
+        self.userInput = try c.decodeIfPresent(Prompt.self, forKey: .userInput)
+        self.todo = try c.decodeIfPresent(EventTodo.self, forKey: .todo)
+        self.error = try c.decodeIfPresent(EventError.self, forKey: .error)
+        self.thinking = try c.decodeIfPresent(EventThinking.self, forKey: .thinking)
+        self.thinkingDelta = try c.decodeIfPresent(EventThinkingDelta.self, forKey: .thinkingDelta)
+        self.nativeSubagent = try c.decodeIfPresent(EventNativeSubagent.self, forKey: .nativeSubagent)
+        self.backgroundCommand = try c.decodeIfPresent(EventBackgroundCommand.self, forKey: .backgroundCommand)
+        self.backgroundRetired = try c.decodeIfPresent(EventBackgroundRetired.self, forKey: .backgroundRetired)
+        self.log = try c.decodeIfPresent(EventLog.self, forKey: .log)
+        self.syncActivity = try c.decodeIfPresent(EventSyncActivity.self, forKey: .syncActivity)
+        self.toolOutputDelta = try c.decodeIfPresent(EventToolOutputDelta.self, forKey: .toolOutputDelta)
+        self.widget = try c.decodeIfPresent(EventWidget.self, forKey: .widget)
+        self.widgetDelta = try c.decodeIfPresent(EventWidgetDelta.self, forKey: .widgetDelta)
+        self.rateLimit = try c.decodeIfPresent(EventRateLimit.self, forKey: .rateLimit)
+        self.commitSnapshot = try c.decodeIfPresent(EventCommitSnapshot.self, forKey: .commitSnapshot)
+        self.skillLoad = try c.decodeIfPresent(EventSkillLoad.self, forKey: .skillLoad)
+        switch self.kind.value {
+        case "init": if self.`init` == nil { throw DecodingError.keyNotFound(Self.CodingKeys.`init`, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.init")) }
+        case "text": if self.text == nil { throw DecodingError.keyNotFound(Self.CodingKeys.text, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.text")) }
+        case "textDelta": if self.textDelta == nil { throw DecodingError.keyNotFound(Self.CodingKeys.textDelta, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.textDelta")) }
+        case "toolUse": if self.toolUse == nil { throw DecodingError.keyNotFound(Self.CodingKeys.toolUse, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.toolUse")) }
+        case "toolResult": if self.toolResult == nil { throw DecodingError.keyNotFound(Self.CodingKeys.toolResult, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.toolResult")) }
+        case "ask": if self.ask == nil { throw DecodingError.keyNotFound(Self.CodingKeys.ask, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.ask")) }
+        case "usage": if self.usage == nil { throw DecodingError.keyNotFound(Self.CodingKeys.usage, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.usage")) }
+        case "result": if self.result == nil { throw DecodingError.keyNotFound(Self.CodingKeys.result, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.result")) }
+        case "system": if self.system == nil { throw DecodingError.keyNotFound(Self.CodingKeys.system, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.system")) }
+        case "userInput": if self.userInput == nil { throw DecodingError.keyNotFound(Self.CodingKeys.userInput, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.userInput")) }
+        case "todo": if self.todo == nil { throw DecodingError.keyNotFound(Self.CodingKeys.todo, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.todo")) }
+        case "error": if self.error == nil { throw DecodingError.keyNotFound(Self.CodingKeys.error, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.error")) }
+        case "thinking": if self.thinking == nil { throw DecodingError.keyNotFound(Self.CodingKeys.thinking, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.thinking")) }
+        case "thinkingDelta": if self.thinkingDelta == nil { throw DecodingError.keyNotFound(Self.CodingKeys.thinkingDelta, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.thinkingDelta")) }
+        case "nativeSubagent": if self.nativeSubagent == nil { throw DecodingError.keyNotFound(Self.CodingKeys.nativeSubagent, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.nativeSubagent")) }
+        case "backgroundCommand": if self.backgroundCommand == nil { throw DecodingError.keyNotFound(Self.CodingKeys.backgroundCommand, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.backgroundCommand")) }
+        case "backgroundRetired": if self.backgroundRetired == nil { throw DecodingError.keyNotFound(Self.CodingKeys.backgroundRetired, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.backgroundRetired")) }
+        case "log": if self.log == nil { throw DecodingError.keyNotFound(Self.CodingKeys.log, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.log")) }
+        case "syncActivity": if self.syncActivity == nil { throw DecodingError.keyNotFound(Self.CodingKeys.syncActivity, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.syncActivity")) }
+        case "toolOutputDelta": if self.toolOutputDelta == nil { throw DecodingError.keyNotFound(Self.CodingKeys.toolOutputDelta, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.toolOutputDelta")) }
+        case "widget": if self.widget == nil { throw DecodingError.keyNotFound(Self.CodingKeys.widget, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.widget")) }
+        case "widgetDelta": if self.widgetDelta == nil { throw DecodingError.keyNotFound(Self.CodingKeys.widgetDelta, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.widgetDelta")) }
+        case "rateLimit": if self.rateLimit == nil { throw DecodingError.keyNotFound(Self.CodingKeys.rateLimit, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.rateLimit")) }
+        case "commitSnapshot": if self.commitSnapshot == nil { throw DecodingError.keyNotFound(Self.CodingKeys.commitSnapshot, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.commitSnapshot")) }
+        case "skillLoad": if self.skillLoad == nil { throw DecodingError.keyNotFound(Self.CodingKeys.skillLoad, .init(codingPath: c.codingPath, debugDescription: "missing required field: EventMessage.skillLoad")) }
+        default: break // Unknown kinds pass through.
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encodeIfPresent(self.source, forKey: .source)
+        try c.encode(self.kind, forKey: .kind)
+        try c.encode(self.ts, forKey: .ts)
+        try c.encodeIfPresent(self.`init`, forKey: .`init`)
+        try c.encodeIfPresent(self.text, forKey: .text)
+        try c.encodeIfPresent(self.textDelta, forKey: .textDelta)
+        try c.encodeIfPresent(self.toolUse, forKey: .toolUse)
+        try c.encodeIfPresent(self.toolResult, forKey: .toolResult)
+        try c.encodeIfPresent(self.ask, forKey: .ask)
+        try c.encodeIfPresent(self.usage, forKey: .usage)
+        try c.encodeIfPresent(self.result, forKey: .result)
+        try c.encodeIfPresent(self.system, forKey: .system)
+        try c.encodeIfPresent(self.userInput, forKey: .userInput)
+        try c.encodeIfPresent(self.todo, forKey: .todo)
+        try c.encodeIfPresent(self.error, forKey: .error)
+        try c.encodeIfPresent(self.thinking, forKey: .thinking)
+        try c.encodeIfPresent(self.thinkingDelta, forKey: .thinkingDelta)
+        try c.encodeIfPresent(self.nativeSubagent, forKey: .nativeSubagent)
+        try c.encodeIfPresent(self.backgroundCommand, forKey: .backgroundCommand)
+        try c.encodeIfPresent(self.backgroundRetired, forKey: .backgroundRetired)
+        try c.encodeIfPresent(self.log, forKey: .log)
+        try c.encodeIfPresent(self.syncActivity, forKey: .syncActivity)
+        try c.encodeIfPresent(self.toolOutputDelta, forKey: .toolOutputDelta)
+        try c.encodeIfPresent(self.widget, forKey: .widget)
+        try c.encodeIfPresent(self.widgetDelta, forKey: .widgetDelta)
+        try c.encodeIfPresent(self.rateLimit, forKey: .rateLimit)
+        try c.encodeIfPresent(self.commitSnapshot, forKey: .commitSnapshot)
+        try c.encodeIfPresent(self.skillLoad, forKey: .skillLoad)
     }
 }
 

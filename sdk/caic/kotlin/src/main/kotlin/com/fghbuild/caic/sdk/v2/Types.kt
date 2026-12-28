@@ -3912,7 +3912,39 @@ data class EventMessage(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val rateLimit: EventRateLimit? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val commitSnapshot: EventCommitSnapshot? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val skillLoad: EventSkillLoad? = null,
-)
+) {
+    init {
+        val missing = when (this.kind.value) {
+            "init" -> this.init == null
+            "text" -> this.text == null
+            "textDelta" -> this.textDelta == null
+            "toolUse" -> this.toolUse == null
+            "toolResult" -> this.toolResult == null
+            "ask" -> this.ask == null
+            "usage" -> this.usage == null
+            "result" -> this.result == null
+            "system" -> this.system == null
+            "userInput" -> this.userInput == null
+            "todo" -> this.todo == null
+            "error" -> this.error == null
+            "thinking" -> this.thinking == null
+            "thinkingDelta" -> this.thinkingDelta == null
+            "nativeSubagent" -> this.nativeSubagent == null
+            "backgroundCommand" -> this.backgroundCommand == null
+            "backgroundRetired" -> this.backgroundRetired == null
+            "log" -> this.log == null
+            "syncActivity" -> this.syncActivity == null
+            "toolOutputDelta" -> this.toolOutputDelta == null
+            "widget" -> this.widget == null
+            "widgetDelta" -> this.widgetDelta == null
+            "rateLimit" -> this.rateLimit == null
+            "commitSnapshot" -> this.commitSnapshot == null
+            "skillLoad" -> this.skillLoad == null
+            else -> false // Unknown kinds pass through.
+        }
+        if (missing) throw kotlinx.serialization.SerializationException("missing required field: EventMessage.${this.kind.value}")
+    }
+}
 
 /**
  * HistoryEvent is an immutable normalized output; the identity is scoped to the

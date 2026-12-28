@@ -443,7 +443,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
     };
     for (const [error, message] of [
       ["expired_token", "This code expired. Create a new code on the device you want to sign in."],
-      ["rate_limited", "Too many attempts. Wait 60 seconds before checking the code again."],
+      ["rate_limited", "Too many attempts. Wait 1 minute before checking the code again."],
       ["audit_failed", "Your approval could not be recorded. Check the code again before approving."],
       ["csrf_failed", "Your account or request changed. Check the code again."],
       ["already_decided", "This code is being processed or already used. Check the other device."],
