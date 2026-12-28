@@ -139,6 +139,11 @@ previous pin, tidies `go.mod`, and rebuilds `backend/frontend/dist`. Apply each 
 the script until it succeeds, and record the steps operators must apply in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 Then run `make fix`, `make verify`, `make test`, and `make test-e2e`. Commit the updated `backend/frontend/dist`.
 
+## Node.js tools
+
+Run Node.js tools with `pnpm exec`, such as `pnpm exec tsc`. It uses the version that `devEngines` in `package.json`
+pins; `npx` refuses to run under any other.
+
 ## Python tools
 
 Run Python tools and repository scripts with `uv run --locked`.
