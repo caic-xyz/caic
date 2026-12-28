@@ -241,7 +241,7 @@ for (const width of [390, 1280]) {
     await page.screenshot({ path: testInfo.outputPath("work-timeline.png") });
 
     await test.step("a later turn shows the run that started before it", async () => {
-      await work.getByRole("link", { name: /^Turn 2, / }).click({ force: true });
+      await work.getByRole("link", { name: /^Turn 2, / }).click();
       await expect(page).toHaveURL(/\/perf\/turns\/2$/);
       const lane = page.getByTestId("turn-timeline").locator('[data-lane="subagents"]');
       await expect(lane.getByTestId("turn-timeline-earlier")).toHaveCount(1);
