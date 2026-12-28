@@ -45,7 +45,6 @@ function taskListProps(tasks: Task[]): Omit<TaskListProps, "selectedId"> {
     supportsCompact: () => false,
     harnessLogoUrl: () => undefined,
     actionPending: () => false,
-    autoFixCI: () => false,
     autoFixPR: () => false,
     voiceConnected: () => false,
     getTaskNumber: () => undefined,

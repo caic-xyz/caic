@@ -98,9 +98,9 @@ func TestCIAdapter(t *testing.T) {
 			active, idle []string
 		}{
 			{"", []string{}, []string{}},
-			{"a", []string{"active", "shared"}, []string{"purged"}},
+			{"a", []string{"active", "shared"}, []string{"purged", "secondary"}},
 			{"b", []string{"active", "purged", "shared"}, []string{"other"}},
-			{auth.LocalOperatorID, []string{"active", "purged", "shared"}, []string{"other"}},
+			{auth.LocalOperatorID, []string{"active", "purged", "shared"}, []string{"other", "secondary"}},
 		} {
 			ctx := t.Context()
 			if tc.user != "" {

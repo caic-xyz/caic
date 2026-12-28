@@ -16,6 +16,16 @@ describe("groupTasksByRepo", () => {
     expect(groups.map((group) => group.repo)).toEqual(["c", "b", ""]);
   });
 
+  it("lists a secondary repository without tasks, after those with active ones", () => {
+    const repos = ["b", "a", "c"].map((name) => ({ name, branch: "work" }));
+    const groups = groupTasksByRepo([makeTask({ id: "2", state: "running", repos }), task("1", "stopped", "c")]);
+    expect(groups.map((group) => [group.repo, group.active.length + group.stopped.length])).toEqual([
+      ["b", 1],
+      ["a", 0],
+      ["c", 1],
+    ]);
+  });
+
   it("orders active tasks by numeric ID when lengths differ", () => {
     const groups = groupTasksByRepo([task("B", "running", "a"), task("1A", "running", "a")]);
     expect(groups[0]?.active.map((t) => t.id)).toEqual(["1A", "B"]);

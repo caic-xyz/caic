@@ -50,7 +50,6 @@ export interface TaskListProps {
   supportsCompact: (harness: string) => boolean;
   harnessLogoUrl: (harness: string) => string | undefined;
   actionPending: (id: string) => boolean;
-  autoFixCI: Accessor<boolean>;
   autoFixPR: Accessor<boolean>;
   onFixCI?: (repoPath: string) => void;
   /** Why the repository's latest CI repair did not start; empty without a failure. */
@@ -362,12 +361,7 @@ export default function TaskList(props: TaskListProps) {
                         {(status) => (
                           <>
                             <CIDot status={status} checks={meta.ciChecks} href={ciDotURL(meta)} />
-                            <Show when={status === "failure" && props.autoFixCI()}>
-                              <span class={styles.autoBadge} title="Auto-fix CI enabled">
-                                auto
-                              </span>
-                            </Show>
-                            <Show when={status === "failure" && !props.autoFixCI() && props.onFixCI}>
+                            <Show when={status === "failure" && props.onFixCI}>
                               <button
                                 class={styles.fixCIBtn}
                                 title="Fix CI"

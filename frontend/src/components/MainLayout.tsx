@@ -252,7 +252,6 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             }
             harnessLogoUrl={harnessLogoURL}
             actionPending={s.actionPending}
-            autoFixCI={s.autoFixCI}
             autoFixPR={s.autoFixPR}
             onFixCI={s.fixCI}
             fixCIError={s.fixCIError}

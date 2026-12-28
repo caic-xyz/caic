@@ -110,8 +110,8 @@ func (a *ciAdapter) ListActiveRepos(ctx context.Context) []ci.RepoInfo {
 	return a.forgeRepos(active)
 }
 
-// ListIdleRepos returns repos with forge info that are the primary repo of a
-// terminal task of the context's user and have no active task.
+// ListIdleRepos returns repos with forge info that have terminal tasks of the
+// context's user and no active one.
 func (a *ciAdapter) ListIdleRepos(ctx context.Context) []ci.RepoInfo {
 	_, idle := a.taskRepos(ctx)
 	return a.forgeRepos(idle)
@@ -139,14 +139,12 @@ func (a *ciAdapter) taskRepos(ctx context.Context) (active, idle map[string]stru
 		if !auth.CanAccessOwner(u.ID, e.Task().OwnerID) {
 			return true
 		}
+		names := active
 		if e.Result() != nil {
-			if p := e.Task().Primary(); p != nil {
-				idle[p.Name] = struct{}{}
-			}
-			return true
+			names = idle
 		}
 		for _, m := range e.Task().ReposSnapshot() {
-			active[m.Name] = struct{}{}
+			names[m.Name] = struct{}{}
 		}
 		return true
 	})

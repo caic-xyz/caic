@@ -152,17 +152,6 @@
   background: var(--color-danger);
 }
 
-.autoBadge {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  font-size: 0.65rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--color-on-primary-container);
-  background: var(--color-primary-container);
-  border-radius: var(--radius-sm);
-}
-
 /* Mobile: <=768px */
 @media (width <= 768px) {
   .list {

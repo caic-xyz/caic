@@ -84,7 +84,7 @@ type Backend interface {
 	// context's user can access.
 	ListActiveRepos(ctx context.Context) []RepoInfo
 	// ListIdleRepos returns the other forge repos that the task list shows as
-	// a heading for that user: the primary repos of terminal tasks.
+	// a heading for that user: those that only terminal tasks use.
 	ListIdleRepos(ctx context.Context) []RepoInfo
 	SetRepoCIStatusIfChanged(relPath, sha string, result forgecache.Result) bool
 

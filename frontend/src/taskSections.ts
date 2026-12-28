@@ -6,8 +6,9 @@ import { naturalCompare } from "./ordering";
 
 type TaskSection = "active" | "stopped" | "purged";
 
+/** A repository and the tasks that start in it; without tasks when others only use it beside their primary one. */
 export interface RepoGroup {
-  /** Primary repository name; empty for tasks without a repository. */
+  /** Repository name; empty for tasks without a repository. */
   repo: string;
   active: Task[];
   stopped: Task[];
@@ -54,23 +55,30 @@ const idDesc = (a: Task, b: Task) => {
 const stateUpdatedDesc = (a: Task, b: Task) =>
   b.stateUpdatedAt > a.stateUpdatedAt ? 1 : b.stateUpdatedAt < a.stateUpdatedAt ? -1 : idDesc(a, b);
 
-// Tasks without a repository come last; repositories with active tasks come first.
+// Tasks without a repository come last; repositories that list active tasks come first.
 const compareGroups = (a: RepoGroup, b: RepoGroup) =>
   Number(a.repo === "") - Number(b.repo === "") ||
   Number(b.active.length > 0) - Number(a.active.length > 0) ||
   naturalCompare(a.repo, b.repo);
 
-/** Returns the repository groups and the tasks of each section in sidebar order. */
+/**
+ * Returns a group for every repository of the tasks, and the tasks of each section, in sidebar order.
+ * A task is listed only under its primary repository.
+ */
 export function groupTasksByRepo(tasks: readonly Task[]): RepoGroup[] {
   const groups = new Map<string, RepoGroup>();
-  for (const task of tasks) {
-    const repo = task.repos?.[0]?.name ?? "";
+  const groupOf = (repo: string) => {
     let group = groups.get(repo);
     if (!group) {
       group = { repo, active: [], stopped: [], purged: [] };
       groups.set(repo, group);
     }
-    group[taskSection(task.state)].push(task);
+    return group;
+  };
+  for (const task of tasks) {
+    const [primary, ...others] = task.repos ?? [];
+    groupOf(primary?.name ?? "")[taskSection(task.state)].push(task);
+    for (const other of others) groupOf(other.name);
   }
   for (const group of groups.values()) {
     group.active.sort(idDesc);
