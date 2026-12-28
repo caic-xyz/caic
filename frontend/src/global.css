@@ -8,6 +8,11 @@
   --font-interface: system-ui;
   --size-document-preview-height: calc(100dvh - 6rem);
 
+  /* Go Mode's ErrorDetails label reads as the message around it; the summary focus rule below draws its only ring. */
+  --error-details-color: currentcolor;
+  --error-details-focus: transparent;
+  --error-details-font-size: 1em;
+
   /* Filled primary controls and their foreground. */
   --color-primary: #1864a9;
   --color-primary-hover: #145591;

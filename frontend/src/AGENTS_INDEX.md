@@ -23,8 +23,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `agentUsageLoad.ts`: Loads the token and cost totals of a task's subagent runs and refreshes them as the task changes.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
 - `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
-- `api.test.ts`: Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers.
-- `api.ts`: Browser API clients attach CSRF protection, validate answers, bind logout to its session, and time stream silence.
+- `api.test.ts`: Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers and stream events.
+- `api.ts`: Browser API clients: CSRF protection, a prompt sent with its images, validated answers, session-bound logout, stream silence.
 - `arrowStepping.ts`: Steps a task view between sibling items with the left and right arrow keys.
 - `backgroundActivity.test.ts`: Tests background-work counts, summary tooltip labels, and detail items derived from history.
 - `backgroundActivity.ts`: Formats background-work summaries and derives the running items shown in task details.
@@ -94,7 +94,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `openAgent.ts`: Resolves the subagent and turn that the task's /agents/:agentId route shows, and links to them.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
-- `promptClient.ts`: Submits a prompt and its images as one request through the generated API client.
 - `quota.test.ts`: Tests for task quota countdown helpers.
 - `quota.ts`: Task quota countdown shared by task cards and details.
 - `quotaTargets.test.ts`: Tests quota-aware harness ordering and conservative availability labels.

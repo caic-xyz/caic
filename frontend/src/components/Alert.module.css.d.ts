@@ -2,7 +2,6 @@
 declare const classes: {
   readonly "actions": string;
   readonly "alert": string;
-  readonly "details": string;
   readonly "icon": string;
   readonly "message": string;
 };

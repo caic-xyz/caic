@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Lints frontend CSS tokens, modules, raw colors, and presentation embedded in TSX.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, resolve, dirname, extname } from "node:path";
 import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
@@ -50,7 +50,8 @@ Options:
 
 Checks:
   CSS custom properties   Each var(--token) must be declared in the shared token file or the same stylesheet.
-  Shared CSS tokens       Each token declared in the shared token file must be referenced somewhere in the frontend.
+  Shared CSS tokens       Each token declared in the shared token file must be referenced somewhere in the frontend
+                          or in one of Go Mode's component stylesheets.
   CSS modules             Every local .module.css class must be default-imported and referenced through that module.
                           Dynamic styles[expression] access is forbidden; use an explicit Record<Variant, string>.
                           PascalCase .module.css files are private to their sibling component (both TS/TSX imports
@@ -598,6 +599,9 @@ function printErrors(header, errors, format) {
   return true;
 }
 
+// Go Mode's component stylesheets read tokens that caic declares, such as --error-details-focus.
+const GOMODE_STYLESHEETS = "node_modules/@gomodedev/gomode/web/src";
+
 function main(argv) {
   const args = parseArguments(argv);
   if (args === null) {
@@ -635,6 +639,11 @@ function main(argv) {
       if (!available.has(use.variable)) {
         variableErrors.push({ path, line: use.line, value: use.variable });
       }
+      sharedUses.add(use.variable);
+    }
+  }
+  for (const name of readdirSync(GOMODE_STYLESHEETS).filter((name) => extname(name) === ".css")) {
+    for (const use of cssUses(parseCss(`${GOMODE_STYLESHEETS}/${name}`))) {
       sharedUses.add(use.variable);
     }
   }

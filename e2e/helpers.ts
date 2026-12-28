@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
-import { createPromptClient } from "../frontend/src/promptClient";
+import { createPromptClient } from "../frontend/src/api";
 import type { HistoryManifest, PreferencesResp, Task, TaskListEvent } from "../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../frontend/tests/wire";
 

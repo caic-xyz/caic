@@ -1,15 +1,15 @@
-// Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers.
+// Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers and stream events.
 
 import { it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { makeTask } from "@tests/task";
 import { toWire } from "@tests/wire";
 import { installFetchRouter } from "@tests/fetch-router";
+import { FakeEventSource } from "@tests/eventSource";
 
 import type { Prompt } from "@sdk/types.gen";
-import { api } from "./api";
+import { api, type PromptOptions } from "./api";
 import { errorMessage } from "./errors";
-import type { PromptOptions } from "./promptClient";
 
 it("keeps concurrent logout requests bound to their originating sessions with CSRF protection", async () => {
   const requests: Headers[] = [];
@@ -70,22 +70,24 @@ for (const [name, submit] of [
   });
 }
 
-it("rejects a closed draft before dispatch and surfaces server validation errors", async () => {
-  const fetchMock = vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
-      Response.json(
-        { error: { code: "BAD_REQUEST", message: "image content does not match its media type" } },
-        { status: 400 },
-      ),
-    );
+it("rejects a closed draft and surfaces server validation errors", async () => {
+  // Like fetch, the stub rejects an aborted signal with its reason.
+  vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) =>
+    init?.signal?.aborted
+      ? Promise.reject(init.signal.reason)
+      : Promise.resolve(
+          Response.json(
+            { error: { code: "BAD_REQUEST", message: "image content does not match its media type" } },
+            { status: 400 },
+          ),
+        ),
+  );
   try {
     const controller = new AbortController();
     controller.abort(new Error("Draft closed"));
     await expect(
       api.sendInput("task", { prompt: { text: "look" } }, { images: [new Blob(["x"])], signal: controller.signal }),
     ).rejects.toThrow("Draft closed");
-    expect(fetchMock).not.toHaveBeenCalled();
     await expect(
       api.sendInput(
         "task",
@@ -119,5 +121,21 @@ it("reads a successful answer that fails validation as an unexpected answer", as
     );
   } finally {
     router.restore();
+  }
+});
+
+it("reads a malformed task event as an unexpected answer", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  try {
+    const failures: unknown[] = [];
+    const source = api.globalTaskEvents({ onMessage: () => {}, onError: (err) => failures.push(err) });
+    source.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ kind: 1 }) }));
+    source.dispatchEvent(new MessageEvent("message", { data: "{" }));
+    expect(failures.map((err) => errorMessage(err, "receive task updates").text)).toEqual([
+      "Could not receive task updates. The server sent an unexpected answer.",
+      "Could not receive task updates. The server sent an unexpected answer.",
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

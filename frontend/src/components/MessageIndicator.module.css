@@ -48,6 +48,15 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: 0 4px 12px var(--color-shadow-sm);
+
+  /* Go Mode's ErrorDetails text, plain and bounded by the list's scroll; global.css sets its label. */
+  --error-details-text-background: transparent;
+  --error-details-text-border: none;
+  --error-details-text-color: var(--color-text-primary);
+  --error-details-text-font-size: 0.75rem;
+  --error-details-text-max-height: none;
+  --error-details-text-padding: 0;
+  --error-details-text-radius: 0;
 }
 
 .message {
@@ -73,11 +82,4 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.technical {
-  margin: 0.25rem 0 0;
-  font-size: 0.75rem;
-  color: var(--color-text-primary);
-  white-space: pre-wrap;
 }

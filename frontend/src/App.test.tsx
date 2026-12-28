@@ -646,8 +646,8 @@ describe("structured warnings", () => {
 
     const handlers = vi.mocked(api.globalTaskEvents).mock.calls.at(-1)?.[0];
     if (!handlers?.onError) throw new Error("Task-list error handler is missing");
-    handlers.onError(new Error("malformed event"));
-    handlers.onError(new Error("malformed event"));
+    handlers.onError(new Error("task update failed"));
+    handlers.onError(new Error("task update failed"));
     const listed = () => Array.from(screen.getByTestId("message-announcements").children, (item) => item.textContent);
     expect(listed()).toEqual([updated.message, "Could not receive task updates. An unexpected error occurred."]);
 

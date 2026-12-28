@@ -2,6 +2,7 @@
 
 import { createSignal, For, Show } from "solid-js";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+import { ErrorDetails } from "@gomodedev/gomode/web/ErrorDetails";
 import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import WarningIcon from "@material-symbols/svg-400/outlined/warning.svg?solid";
 
@@ -41,7 +42,7 @@ export default function MessageIndicator(props: {
                   <span>{w.message}</span>
                   <Show when={w.details.length > 0}>
                     <details>
-                      <summary>Details</summary>
+                      <summary>{defaultErrorMessages.errorDetails}</summary>
                       <ul>
                         <For each={w.details}>
                           {(d) => (
@@ -53,14 +54,7 @@ export default function MessageIndicator(props: {
                       </ul>
                     </details>
                   </Show>
-                  <Show when={w.technical}>
-                    {(technical) => (
-                      <details>
-                        <summary>{defaultErrorMessages.errorDetails}</summary>
-                        <pre class={styles.technical}>{technical()}</pre>
-                      </details>
-                    )}
-                  </Show>
+                  <ErrorDetails details={w.technical} messages={defaultErrorMessages} />
                 </div>
                 <ActionButton label="Dismiss message" onClick={() => dismiss(w.id)}>
                   <CloseIcon width={16} height={16} />
