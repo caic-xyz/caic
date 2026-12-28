@@ -661,7 +661,8 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 	}
 	// Repository probes happen only when explicitly requested.
 	if call.Arguments.IncludeDiffstat {
-		idx, err := m.taskSvc.taskDiffIndex(ctx, ent)
+		// Clones outside the task's repositories stay out of its diffstat.
+		idx, err := m.taskSvc.mappedDiffIndex(ctx, ent)
 		if err != nil {
 			if e, ok := errors.AsType[*api.Error](err); !ok || e.Code != api.CodeNoContainer {
 				msg, code := err.Error(), api.CodeInternalError

@@ -51,6 +51,8 @@ type fileDiffCall struct {
 	path         string
 	originalPath string
 	base         string
+	// containerPath is set for UnmappedFileDiff.
+	containerPath string
 }
 
 type diffRuntimeBackend struct {
@@ -65,6 +67,18 @@ func (b *diffRuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repositor
 		return "uncommitted patch", nil
 	}
 	return "committed patch", nil
+}
+
+func (b *diffRuntimeBackend) UnmappedStatus(ctx context.Context, id runtime.ID, containerPath string) (runtime.RepositoryStatus, error) {
+	if containerPath == "/home/user/src/broken" {
+		return runtime.RepositoryStatus{}, errors.New("fatal: bad object HEAD")
+	}
+	return b.FakeBackend.UnmappedStatus(ctx, id, containerPath)
+}
+
+func (b *diffRuntimeBackend) UnmappedFileDiff(_ context.Context, _ runtime.ID, containerPath, commit, path, originalPath, base string) (string, error) {
+	b.fileDiffCalls = append(b.fileDiffCalls, fileDiffCall{containerPath: containerPath, commit: commit, path: path, originalPath: originalPath, base: base})
+	return "unmapped patch", nil
 }
 
 const diffTestCommit = "0123456789abcdef0123456789abcdef01234567"
@@ -217,6 +231,100 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if len(compact.Repositories) != 2 || compact.Repositories[1].UncommittedFiles != 1 || compact.Repositories[1].Repository != 0 {
 			t.Fatalf("compact: %+v", compact)
 		}
+	})
+
+	t.Run("unmapped repositories", func(t *testing.T) {
+		t.Parallel()
+		// setup returns a task whose latest scan found clones with and without work.
+		setup := func(t *testing.T, mapped bool) (*diffRuntimeBackend, func(string) *httptest.ResponseRecorder) {
+			s, backend, taskID := newTaskDiffTestRouter(t)
+			entry, ok := s.taskMgr.GetEntry(taskID)
+			if !ok {
+				t.Fatal("task is missing")
+			}
+			tk := entry.Task()
+			if !mapped {
+				tk.Repos = nil
+			}
+			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
+				agent.NewUnmappedReposMessage([]logv4.UnmappedRepo{
+					{ContainerPath: "/home/user/src/broken", Error: "fatal: bad object HEAD", AtRisk: true},
+					{ContainerPath: "/home/user/src/parser", Branch: "fix", Unpushed: 1, AtRisk: true},
+					{ContainerPath: "/home/user/src/reference", Branch: "main"},
+				}),
+			}), nil)
+			h := testTaskHandlers(s).routes()
+			return backend, func(suffix string) *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+suffix, nil))
+				return w
+			}
+		}
+		for _, mapped := range []bool{true, false} {
+			t.Run(fmt.Sprintf("index mapped=%t", mapped), func(t *testing.T) {
+				t.Parallel()
+				_, get := setup(t, mapped)
+				w := get("/diff/index")
+				if w.Code != http.StatusOK {
+					t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+				}
+				var index v2.TaskDiffIndexResp
+				if err := json.UnmarshalRead(w.Body, &index); err != nil {
+					t.Fatal(err)
+				}
+				repos := index.Repositories
+				if mapped {
+					if len(repos) == 0 || repos[0].Name != "repo" || repos[0].ContainerPath != "" {
+						t.Fatalf("mapped repository is not first: %+v", repos)
+					}
+					repos = repos[1:]
+				}
+				if len(repos) != 2 {
+					t.Fatalf("unmapped = %+v, want the broken clone and the one with work", repos)
+				}
+				if r := &repos[0]; r.ContainerPath != "/home/user/src/broken" || r.Error == "" || r.Repository != -1 {
+					t.Errorf("broken = %+v", r)
+				}
+				if r := &repos[1]; r.ContainerPath != "/home/user/src/parser" || r.Error != "" || r.Repository != -1 || len(r.Commits) != 2 || len(r.Files) != 1 {
+					t.Errorf("parser = %+v", r)
+				}
+			})
+		}
+		t.Run("patches", func(t *testing.T) {
+			t.Parallel()
+			backend, get := setup(t, true)
+			for _, suffix := range []string{
+				"/diff/file?repository=&submodule=&containerPath=%2Fhome%2Fuser%2Fsrc%2Fparser&commit=" + diffTestCommit + "&path=committed.go",
+				"/diff/range?containerPath=%2Fhome%2Fuser%2Fsrc%2Fparser&base=" + diffTestCommit + "&path=renamed.go&originalPath=old.go",
+			} {
+				if w := get(suffix); w.Code != http.StatusOK {
+					t.Fatalf("%s: %d %s", suffix, w.Code, w.Body.String())
+				}
+			}
+			want := []fileDiffCall{
+				{containerPath: "/home/user/src/parser", commit: diffTestCommit, path: "committed.go"},
+				{containerPath: "/home/user/src/parser", base: diffTestCommit, path: "renamed.go", originalPath: "old.go"},
+			}
+			if !slices.Equal(backend.fileDiffCalls, want) {
+				t.Fatalf("calls = %+v, want %+v", backend.fileDiffCalls, want)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			backend, get := setup(t, true)
+			for _, suffix := range []string{
+				"/diff/file?containerPath=%2Fetc&path=passwd",
+				"/diff/file?containerPath=%2Fhome%2Fuser%2Fsrc%2Fparser%2F..&path=file.go",
+				"/diff/file?repository=1&containerPath=%2Fhome%2Fuser%2Fsrc%2Fparser&path=file.go",
+			} {
+				if w := get(suffix); w.Code != http.StatusBadRequest {
+					t.Errorf("%s: status = %d, want %d", suffix, w.Code, http.StatusBadRequest)
+				}
+			}
+			if len(backend.fileDiffCalls) != 0 {
+				t.Fatalf("calls = %+v, want none", backend.fileDiffCalls)
+			}
+		})
 	})
 
 	t.Run("committed patch forwards selector", func(t *testing.T) {

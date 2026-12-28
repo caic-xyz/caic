@@ -7,6 +7,7 @@ export interface FileDiffSelector {
   taskId: string;
   repository: string;
   submodule: string;
+  containerPath: string;
   commit: string;
   base?: string;
   path: string;
@@ -332,6 +333,7 @@ function patchKey(selector: FileDiffSelector): string {
     selector.taskId,
     selector.repository,
     selector.submodule,
+    selector.containerPath,
     selector.commit,
     selector.base ?? "",
     selector.path,
@@ -354,6 +356,7 @@ export const taskDiffCache = new DiffCache({
           selector.taskId,
           selector.repository,
           selector.submodule,
+          selector.containerPath,
           selector.base,
           selector.path,
           selector.originalPath,
@@ -362,6 +365,7 @@ export const taskDiffCache = new DiffCache({
           selector.taskId,
           selector.repository,
           selector.submodule,
+          selector.containerPath,
           selector.commit,
           selector.path,
           selector.originalPath,

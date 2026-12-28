@@ -801,15 +801,7 @@ func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, subm
 		}
 		dir = module.ContainerPath
 	}
-	cmd, err := gitFileDiffCommand(dir, commit, path, originalPath, base)
-	if err != nil {
-		return "", err
-	}
-	res, err := b.commandOutput(ctx, ct, cmd)
-	if err != nil {
-		return "", commandOutputError("git file diff", ct, err, res.Stderr)
-	}
-	return string(res.Stdout), nil
+	return b.fileDiff(ctx, ct, dir, commit, path, originalPath, base)
 }
 
 // RepositoryStatus implements [runtime.Repository].
@@ -855,6 +847,43 @@ func (b *Backend) UnmappedRepos(ctx context.Context, id runtime.ID) ([]runtime.U
 		}
 	}
 	return out, nil
+}
+
+// UnmappedStatus implements [runtime.Repository]. An unmapped repository has no
+// configured comparison; refs/md/sync/HEAD, absent from it, makes the probe fall
+// back from the branch's upstream to the clone's remote HEAD.
+func (b *Backend) UnmappedStatus(ctx context.Context, id runtime.ID, containerPath string) (runtime.RepositoryStatus, error) {
+	localID, err := b.localID(id)
+	if err != nil {
+		return runtime.RepositoryStatus{}, err
+	}
+	ct, err := b.container(ctx, string(localID))
+	if err != nil {
+		return runtime.RepositoryStatus{}, err
+	}
+	probe := gitProbe{repo: containerPath, comparison: "refs/md/sync/HEAD"}
+	res, err := b.commandOutput(ctx, ct, probe.fullStatus())
+	if err != nil {
+		return runtime.RepositoryStatus{}, commandOutputError("git status", ct, err, res.Stderr)
+	}
+	status, err := parseGitStatus(string(res.Stdout))
+	if err != nil {
+		return runtime.RepositoryStatus{}, fmt.Errorf("parse git status of %s in container %s: %w", containerPath, ct.Name(), err)
+	}
+	return status, nil
+}
+
+// UnmappedFileDiff implements [runtime.Repository].
+func (b *Backend) UnmappedFileDiff(ctx context.Context, id runtime.ID, containerPath, commit, path, originalPath, base string) (string, error) {
+	localID, err := b.localID(id)
+	if err != nil {
+		return "", err
+	}
+	ct, err := b.container(ctx, string(localID))
+	if err != nil {
+		return "", err
+	}
+	return b.fileDiff(ctx, ct, containerPath, commit, path, originalPath, base)
 }
 
 // TurnSnapshot fetches each repository once, then reads its branch and turn
@@ -1717,6 +1746,19 @@ func appendFetchedBranches(out []runtime.FetchedBranch, repoPath, gitDir string,
 		})
 	}
 	return out
+}
+
+// fileDiff reads one file patch from the repository at the container path dir.
+func (b *Backend) fileDiff(ctx context.Context, ct mdContainer, dir, commit, path, originalPath, base string) (string, error) {
+	cmd, err := gitFileDiffCommand(dir, commit, path, originalPath, base)
+	if err != nil {
+		return "", err
+	}
+	res, err := b.commandOutput(ctx, ct, cmd)
+	if err != nil {
+		return "", commandOutputError("git file diff", ct, err, res.Stderr)
+	}
+	return string(res.Stdout), nil
 }
 
 // repositoryStatusFromProbe runs one git status command in the container and

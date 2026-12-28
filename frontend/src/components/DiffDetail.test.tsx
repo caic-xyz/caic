@@ -62,6 +62,7 @@ describe("DiffDetail", () => {
       "task-1",
       "0",
       "",
+      "",
       repo.diffBase,
       "working.go",
       "old.go",
@@ -93,6 +94,7 @@ describe("DiffDetail", () => {
       "task-1",
       "0",
       "",
+      "",
       "1234567890abcdef1234567890abcdef12345678",
       "committed.go",
       "",
@@ -115,7 +117,7 @@ describe("DiffDetail", () => {
 
     expect(await screen.findByText("+new")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
-    expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "0", "", "", "working.go", "old.go");
+    expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "0", "", "", "", "working.go", "old.go");
   });
 
   it("groups missing upstream commits separately and loads their patches on demand", async () => {
@@ -146,6 +148,7 @@ describe("DiffDetail", () => {
     expect(getTaskFileDiffMock).toHaveBeenCalledWith(
       "task-1",
       "0",
+      "",
       "",
       "abcdef1234567890abcdef1234567890abcdef12",
       "upstream.go",
@@ -188,7 +191,50 @@ describe("DiffDetail", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: "second.go" }));
 
     expect(await screen.findByText("+second")).toBeInTheDocument();
-    expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "1", "", "", "second.go", "");
+    expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "1", "", "", "", "second.go", "");
+  });
+
+  it("selects an unmapped repository by container path and confines its failure to its own section", async () => {
+    const index = diffIndexFixture();
+    const root = defined(defined(index.repositories)[0]);
+    const clone = {
+      ...root,
+      repository: -1,
+      containerPath: "/home/user/src/parser",
+      name: "/home/user/src/parser",
+      upstream: "origin/main",
+    };
+    const broken = {
+      ...clone,
+      containerPath: "/home/user/src/broken",
+      name: "/home/user/src/broken",
+      error: "failed to read the repository status",
+      files: [],
+      commits: [],
+      uncommitted: [],
+    };
+    defined(index.repositories).push(clone, broken);
+    getTaskDiffIndexMock.mockResolvedValueOnce(index);
+    getTaskFileDiffMock.mockResolvedValueOnce({ diff: "@@ -0,0 +1 @@\n+clone content" });
+    renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
+    const picker = await screen.findByRole("combobox", { name: "Diff repository" });
+    fireEvent.change(picker, { target: { value: clone.name } });
+    const region = await screen.findByRole("region", { name: `Changes in ${clone.name}` });
+    await userEvent.setup().click(within(region).getByRole("button", { name: "committed.go" }));
+    expect(await screen.findByText("+clone content")).toBeInTheDocument();
+    expect(getTaskFileDiffMock).toHaveBeenCalledExactlyOnceWith(
+      "task-1",
+      "",
+      "",
+      "/home/user/src/parser",
+      "1234567890abcdef1234567890abcdef12345678",
+      "committed.go",
+      "",
+    );
+    fireEvent.change(picker, { target: { value: broken.name } });
+    const failed = await screen.findByRole("region", { name: `Changes in ${broken.name}` });
+    expect(within(failed).getByRole("alert")).toHaveTextContent("Could not show its changes.");
+    expect(within(failed).getByRole("button", { name: "Retry diff" })).toBeInTheDocument();
   });
 
   it("selects nested module patches by stable path and isolates the cache", async () => {
@@ -221,6 +267,7 @@ describe("DiffDetail", () => {
       "task-1",
       "0",
       "lib with space/nested",
+      "",
       "1234567890abcdef1234567890abcdef12345678",
       "committed.go",
       "",
@@ -228,6 +275,7 @@ describe("DiffDetail", () => {
     expect(getTaskFileDiffMock).toHaveBeenCalledWith(
       "task-1",
       "0",
+      "",
       "",
       "1234567890abcdef1234567890abcdef12345678",
       "committed.go",
@@ -486,8 +534,16 @@ describe("DiffDetail", () => {
     await userEvent.setup().click(row);
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
-    const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
-    const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
+    const [taskId, repository, submodule, containerPath, commit, path, originalPath] = firstCall;
+    const settled = taskDiffCache.loadPatch({
+      taskId,
+      repository,
+      submodule,
+      containerPath,
+      commit,
+      path,
+      originalPath,
+    });
     fireEvent.click(row);
     pending.resolve({ diff: "@@ -0,0 +1 @@\n+" + "oversized".repeat(120_000) });
     await settled;
@@ -511,8 +567,16 @@ describe("DiffDetail", () => {
       await userEvent.setup().click(row);
       const firstCall = getTaskFileDiffMock.mock.calls[0];
       assert.ok(firstCall !== undefined);
-      const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
-      const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
+      const [taskId, repository, submodule, containerPath, commit, path, originalPath] = firstCall;
+      const settled = taskDiffCache.loadPatch({
+        taskId,
+        repository,
+        submodule,
+        containerPath,
+        commit,
+        path,
+        originalPath,
+      });
       fireEvent.click(row);
       pending.reject(Object.assign(new Error("obsolete collapsed failure"), { status }));
       await expect(settled).rejects.toThrow("obsolete collapsed failure");
@@ -522,7 +586,15 @@ describe("DiffDetail", () => {
       expect(getTaskFileDiffMock).toHaveBeenCalledTimes(2);
       expect(screen.queryByText("obsolete collapsed failure")).not.toBeInTheDocument();
       expect(screen.getByText("Loading file diff...")).toBeInTheDocument();
-      const current = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
+      const current = taskDiffCache.loadPatch({
+        taskId,
+        repository,
+        submodule,
+        containerPath,
+        commit,
+        path,
+        originalPath,
+      });
       const err = Object.assign(new Error("current expanded failure"), { status });
       reopened.reject(err);
       await expect(current).rejects.toThrow("current expanded failure");
@@ -548,8 +620,16 @@ describe("DiffDetail", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: "committed.go" }));
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
-    const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
-    const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
+    const [taskId, repository, submodule, containerPath, commit, path, originalPath] = firstCall;
+    const settled = taskDiffCache.loadPatch({
+      taskId,
+      repository,
+      submodule,
+      containerPath,
+      commit,
+      path,
+      originalPath,
+    });
     old.unmount();
     taskDiffCache.clear();
     const err = Object.assign(new Error("old account task missing"), { status: 404 });
@@ -579,8 +659,16 @@ describe("DiffDetail", () => {
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
-    const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
-    const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
+    const [taskId, repository, submodule, containerPath, commit, path, originalPath] = firstCall;
+    const settled = taskDiffCache.loadPatch({
+      taskId,
+      repository,
+      submodule,
+      containerPath,
+      commit,
+      path,
+      originalPath,
+    });
 
     taskDiffCache.invalidate("task-1");
     expect(await screen.findByRole("img", { name: "1 ahead, 2 behind" })).toBeInTheDocument();
@@ -695,7 +783,7 @@ describe("DiffDetail", () => {
         },
       ],
     });
-    getTaskFileDiffMock.mockImplementation(async (_id, _repository, _submodule, _commit, path) => ({
+    getTaskFileDiffMock.mockImplementation(async (_id, _repository, _submodule, _containerPath, _commit, path) => ({
       diff:
         path === "frontend/view.tsx"
           ? "@@ -1 +1 @@\n-old view\n+new view"

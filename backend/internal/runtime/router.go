@@ -39,6 +39,8 @@ const (
 	metricRepoStatus            = "repo.status"
 	metricRepoCompactStatus     = "repo.compact_status"
 	metricRepoUnmapped          = "repo.unmapped"
+	metricRepoUnmappedStatus    = "repo.unmapped_status"
+	metricRepoUnmappedFileDiff  = "repo.unmapped_file_diff"
 	metricRepoDiffSize          = "repo.diff_size"
 	metricContainerDiskSize     = "container.disk_size"
 	metricContainerInstances    = "container.instances"
@@ -205,6 +207,28 @@ func (r *Router) UnmappedRepos(ctx context.Context, id ID) (repos []UnmappedRepo
 		return nil, err
 	}
 	return rt.UnmappedRepos(ctx, id)
+}
+
+// UnmappedStatus returns an unmapped repository's status from the owning backend.
+func (r *Router) UnmappedStatus(ctx context.Context, id ID, containerPath string) (status RepositoryStatus, err error) {
+	start := time.Now()
+	defer func() { r.observe(ctx, metricRepoUnmappedStatus, start, err, r.runtimeAttrs(id.RuntimeName())...) }()
+	rt, err := r.runtimeForInstance(id)
+	if err != nil {
+		return RepositoryStatus{}, err
+	}
+	return rt.UnmappedStatus(ctx, id, containerPath)
+}
+
+// UnmappedFileDiff returns one file patch of an unmapped repository from the owning backend.
+func (r *Router) UnmappedFileDiff(ctx context.Context, id ID, containerPath, commit, path, originalPath, base string) (out string, err error) {
+	start := time.Now()
+	defer func() { r.observe(ctx, metricRepoUnmappedFileDiff, start, err, r.runtimeAttrs(id.RuntimeName())...) }()
+	rt, err := r.runtimeForInstance(id)
+	if err != nil {
+		return "", err
+	}
+	return rt.UnmappedFileDiff(ctx, id, containerPath, commit, path, originalPath, base)
 }
 
 // Fetch fetches task repository changes from the owning backend and returns

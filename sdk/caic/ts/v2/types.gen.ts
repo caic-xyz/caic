@@ -1758,10 +1758,17 @@ export interface DiffIndexFileStatus {
 
 /** DiffIndexRepository describes one repository in a diff index. */
 export interface DiffIndexRepository {
-  /** Repository indexes the task's mapped repositories, independently of response ordering. */
+  /**
+   * Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when
+   * ContainerPath is set.
+   */
   repository: number /* int */;
   /** Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. */
   submodule: string;
+  /** ContainerPath identifies an `UnmappedRepository`; empty for a mapped repository. */
+  containerPath?: string;
+  /** Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty. */
+  error?: string;
   name: string;
   branch: string;
   upstream?: string;
@@ -1777,6 +1784,7 @@ export interface DiffIndexRepository {
 
 /** TaskDiffIndexResp is the response for GET /api/caic/v2/tasks/{id}/diff/index. */
 export interface TaskDiffIndexResp {
+  /** Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits. */
   repositories: DiffIndexRepository[];
 }
 

@@ -317,6 +317,14 @@ func (*modelRefreshRuntime) RepositoryStatus(_ context.Context, _ runtime.ID, _ 
 	return runtime.RepositoryStatus{}, nil
 }
 
+func (*modelRefreshRuntime) UnmappedStatus(context.Context, runtime.ID, string) (runtime.RepositoryStatus, error) {
+	return runtime.RepositoryStatus{}, nil
+}
+
+func (*modelRefreshRuntime) UnmappedFileDiff(context.Context, runtime.ID, string, string, string, string, string) (string, error) {
+	return "", nil
+}
+
 func (*modelRefreshRuntime) CompactRepositoryStatus(_ context.Context, _ runtime.ID, _ int) (runtime.RepositoryStatus, error) {
 	return runtime.RepositoryStatus{}, nil
 }

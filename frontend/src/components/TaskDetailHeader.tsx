@@ -478,7 +478,9 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
           </Show>
           {/* A purged runtime took its unmapped repositories with it. */}
           <Show when={props.taskState !== "purged" && props.unmappedRepos?.length ? props.unmappedRepos : undefined}>
-            {(repos) => <UnmappedReposMarker repos={repos()} />}
+            {(repos) => (
+              <UnmappedReposMarker repos={repos()} diffHref={`${taskPath()}/diff`} onNavigateIntent={prefetchDiff} />
+            )}
           </Show>
         </span>
         <Show when={runtimeAvailable(props.taskState)}>

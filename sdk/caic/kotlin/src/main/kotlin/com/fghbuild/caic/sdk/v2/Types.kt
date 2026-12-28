@@ -2998,10 +2998,17 @@ data class DiffIndexFileStatus(
 /** DiffIndexRepository describes one repository in a diff index. */
 @Serializable
 data class DiffIndexRepository(
-    /** Repository indexes the task's mapped repositories, independently of response ordering. */
+    /**
+     * Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when
+     * ContainerPath is set.
+     */
     val repository: Int,
     /** Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. */
     val submodule: String,
+    /** ContainerPath identifies an `UnmappedRepository`; empty for a mapped repository. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val containerPath: String? = null,
+    /** Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: String? = null,
     val name: String,
     val branch: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upstream: String? = null,
@@ -3017,7 +3024,10 @@ data class DiffIndexRepository(
 
 /** TaskDiffIndexResp is the response for GET /api/caic/v2/tasks/{id}/diff/index. */
 @Serializable
-data class TaskDiffIndexResp(val repositories: List<DiffIndexRepository>)
+data class TaskDiffIndexResp(
+    /** Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits. */
+    val repositories: List<DiffIndexRepository>,
+)
 
 /** FileDiffResp contains one selected patch body for the file and range endpoints. */
 @Serializable

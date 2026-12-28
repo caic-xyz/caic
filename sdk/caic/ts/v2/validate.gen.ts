@@ -1217,6 +1217,8 @@ export function validateDiffIndexRepository(raw: ValidatorInput): DiffIndexRepos
   return {
     repository: asNumber(obj["repository"], "DiffIndexRepository.repository"),
     submodule: asString(obj["submodule"], "DiffIndexRepository.submodule"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "containerPath") ? { containerPath: asString(obj["containerPath"], "DiffIndexRepository.containerPath") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "error") ? { error: asString(obj["error"], "DiffIndexRepository.error") } : {}),
     name: asString(obj["name"], "DiffIndexRepository.name"),
     branch: asString(obj["branch"], "DiffIndexRepository.branch"),
     ...(Object.prototype.hasOwnProperty.call(obj, "upstream") ? { upstream: asString(obj["upstream"], "DiffIndexRepository.upstream") } : {}),

@@ -2807,6 +2807,14 @@
             }
           },
           {
+            "name": "containerPath",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "commit",
             "in": "query",
             "required": true,
@@ -2982,6 +2990,14 @@
           },
           {
             "name": "submodule",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "containerPath",
             "in": "query",
             "required": true,
             "schema": {
@@ -5931,11 +5947,19 @@
               "$ref": "#/components/schemas/DiffIndexCommit"
             }
           },
+          "containerPath": {
+            "type": "string",
+            "description": "ContainerPath identifies an `UnmappedRepository`; empty for a mapped repository."
+          },
           "diffBase": {
             "type": "string"
           },
           "diffBaseKind": {
             "$ref": "#/components/schemas/DiffBaseKind"
+          },
+          "error": {
+            "type": "string",
+            "description": "Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty."
           },
           "files": {
             "type": "array",
@@ -5950,7 +5974,7 @@
           "repository": {
             "type": "integer",
             "format": "int64",
-            "description": "Repository indexes the task's mapped repositories, independently of response ordering."
+            "description": "Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when\nContainerPath is set."
           },
           "submodule": {
             "type": "string",
@@ -10535,6 +10559,7 @@
         "properties": {
           "repositories": {
             "type": "array",
+            "description": "Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits.",
             "items": {
               "$ref": "#/components/schemas/DiffIndexRepository"
             }

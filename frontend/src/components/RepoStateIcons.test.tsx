@@ -7,7 +7,7 @@ import { Route, Router } from "@solidjs/router";
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 
-import RepoStateIcons, { diffStatState } from "./RepoStateIcons";
+import RepoStateIcons, { diffStatState, UnmappedReposMarker } from "./RepoStateIcons";
 
 function renderWithRouter(ui: () => JSX.Element) {
   return render(() => (
@@ -61,6 +61,28 @@ it("renders dense markers with an accessible state summary", () => {
   expect(screen.getByText("−2")).toBeInTheDocument();
   expect(screen.getByText("3")).toBeInTheDocument();
   expect(screen.getByText("2")).toBeInTheDocument();
+});
+
+it("links unmapped repositories to the first diff, and only discloses clean reference clones", () => {
+  const reference = {
+    containerPath: "/home/user/src/reference",
+    changed: 0,
+    untracked: 0,
+    unpushed: 0,
+    stashes: 0,
+    atRisk: false,
+  };
+  const work = { ...reference, containerPath: "/home/user/src/my parser", untracked: 1, atRisk: true };
+  const [repos, setRepos] = createSignal([reference]);
+  renderWithRouter(() => (
+    <UnmappedReposMarker repos={repos()} diffHref="/task/@abc/diff" onNavigateIntent={() => undefined} />
+  ));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 repository not synchronized to the host" })).toBeInTheDocument();
+  setRepos([reference, work]);
+  expect(
+    screen.getByRole("link", { name: "2 repositories not synchronized to the host, 1 with unsaved work" }),
+  ).toHaveAttribute("href", "/task/@abc/diff?repository=%2Fhome%2Fuser%2Fsrc%2Fmy%20parser");
 });
 
 it("does not render a clean repository", () => {

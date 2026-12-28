@@ -1409,15 +1409,20 @@ const (
 
 // DiffIndexRepository describes one repository in a diff index.
 type DiffIndexRepository struct {
-	// Repository indexes the task's mapped repositories, independently of response ordering.
+	// Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when
+	// ContainerPath is set.
 	Repository int `json:"repository"`
 	// Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root.
 	Submodule string `json:"submodule"`
-	Name      string `json:"name"`
-	Branch    string `json:"branch"`
-	Upstream  string `json:"upstream,omitempty"`
-	Ahead     int    `json:"ahead"`
-	Behind    int    `json:"behind"`
+	// ContainerPath identifies an [UnmappedRepository]; empty for a mapped repository.
+	ContainerPath string `json:"containerPath,omitempty"`
+	// Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty.
+	Error    string `json:"error,omitempty"`
+	Name     string `json:"name"`
+	Branch   string `json:"branch"`
+	Upstream string `json:"upstream,omitempty"`
+	Ahead    int    `json:"ahead"`
+	Behind   int    `json:"behind"`
 
 	// Files compares DiffBase to the current worktree, including untracked files.
 	Files        []DiffIndexFileStat   `json:"files"`
@@ -1429,16 +1434,19 @@ type DiffIndexRepository struct {
 
 // TaskDiffIndexResp is the response for GET /api/caic/v2/tasks/{id}/diff/index.
 type TaskDiffIndexResp struct {
+	// Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits.
 	Repositories []DiffIndexRepository `json:"repositories"`
 }
 
 // FileDiffReq selects a committed file or HEAD-to-worktree file patch.
 type FileDiffReq struct {
-	Submodule    string
-	Repository   int
-	Commit       string
-	Path         string
-	OriginalPath string
+	Submodule  string
+	Repository int
+	// ContainerPath selects an [UnmappedRepository] instead of Repository and Submodule.
+	ContainerPath string
+	Commit        string
+	Path          string
+	OriginalPath  string
 }
 
 // Validate checks that the file patch selector is well formed.
@@ -1448,6 +1456,9 @@ func (r *FileDiffReq) Validate() error {
 	// separators in Git paths but are on Windows hosts.
 	if r.Submodule != "" && (r.Submodule == "." || !fs.ValidPath(r.Submodule) || strings.ContainsAny(r.Submodule, "\\\x00")) {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "submodule must be a relative Git path"}
+	}
+	if r.ContainerPath != "" && (r.Repository != 0 || r.Submodule != "") {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "containerPath excludes repository and submodule"}
 	}
 	if r.Repository < 0 {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repository must be non-negative"}
@@ -1466,16 +1477,18 @@ func (r *FileDiffReq) Validate() error {
 
 // RangeDiffReq selects an immutable-base-to-worktree patch, including untracked files.
 type RangeDiffReq struct {
-	Submodule    string
-	Repository   int
-	Base         string
-	Path         string
-	OriginalPath string
+	Submodule  string
+	Repository int
+	// ContainerPath selects an [UnmappedRepository] instead of Repository and Submodule.
+	ContainerPath string
+	Base          string
+	Path          string
+	OriginalPath  string
 }
 
 // Validate checks the complete range selector before any runtime access.
 func (r *RangeDiffReq) Validate() error {
-	selector := FileDiffReq{Repository: r.Repository, Submodule: r.Submodule, Path: r.Path, OriginalPath: r.OriginalPath}
+	selector := FileDiffReq{Repository: r.Repository, Submodule: r.Submodule, ContainerPath: r.ContainerPath, Path: r.Path, OriginalPath: r.OriginalPath}
 	if err := selector.Validate(); err != nil {
 		return err
 	}

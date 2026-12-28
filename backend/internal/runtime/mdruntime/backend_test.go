@@ -1527,6 +1527,42 @@ func TestBackend(t *testing.T) {
 		})
 	})
 
+	t.Run("UnmappedStatus", func(t *testing.T) {
+		t.Parallel()
+		// A new branch in a plain clone has no upstream; only the remote HEAD
+		// that git clone records gives its commits a base.
+		clone := filepath.Join(t.TempDir(), "clone")
+		origin := initStatusRepo(t)
+		runTestGit(t, origin, "clone", "--quiet", "--config", "user.email=caic@example.com", "--config", "user.name=caic test", origin, clone)
+		base := runTestGitOutput(t, clone, "rev-parse", "HEAD")
+		runTestGit(t, clone, "checkout", "--quiet", "-b", "fix")
+		if err := os.WriteFile(filepath.Join(clone, "committed.txt"), []byte("committed clone line\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runTestGit(t, clone, "add", ".")
+		runTestGit(t, clone, "commit", "-m", "Change clone")
+		if err := os.WriteFile(filepath.Join(clone, "new.txt"), []byte("untracked clone line\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b := newTestBackend(t, &fakeMDClient{getResult: &gitCommandContainer{}})
+		status, err := b.UnmappedStatus(t.Context(), "docker:ctr", clone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.Branch != "fix" || status.Ahead != 1 || status.DiffBase != base || len(status.Commits) != 1 || len(status.DiffStat) != 2 || len(status.Uncommitted) != 1 {
+			t.Fatalf("status = %+v", status)
+		}
+		t.Run("UnmappedFileDiff", func(t *testing.T) {
+			t.Parallel()
+			for path, want := range map[string]string{"committed.txt": "+committed clone line", "new.txt": "+untracked clone line"} {
+				patch, err := b.UnmappedFileDiff(t.Context(), "docker:ctr", clone, "", path, "", base)
+				if err != nil || !strings.Contains(patch, want) {
+					t.Errorf("patch %s: %q, %v", path, patch, err)
+				}
+			}
+		})
+	})
+
 	t.Run("Stop", func(t *testing.T) {
 		t.Parallel()
 		ctr := &fakeMDContainer{name: "ctr-1"}

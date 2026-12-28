@@ -60,7 +60,15 @@ bench(
         const taskId = `task-${task}`;
         return Promise.all([
           cache.loadIndex(taskId),
-          cache.loadPatch({ taskId, repository: "0", submodule: "", commit: "", path: "file.go", originalPath: "" }),
+          cache.loadPatch({
+            taskId,
+            repository: "0",
+            submodule: "",
+            containerPath: "",
+            commit: "",
+            path: "file.go",
+            originalPath: "",
+          }),
         ]);
       }),
     );
@@ -88,6 +96,7 @@ bench(
         taskId: "task",
         repository: "0",
         submodule: "",
+        containerPath: "",
         commit: "immutable",
         path: `file-${file}`,
         originalPath: "",

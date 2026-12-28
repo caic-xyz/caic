@@ -432,24 +432,29 @@ func (h *taskHandlers) handleGetDiffIndex(w http.ResponseWriter, r *http.Request
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
-// fileDiffTarget resolves the task/repository and rejects the other endpoint's selector.
-func (h *taskHandlers) fileDiffTarget(r *http.Request, incompatible string) (*taskmgr.Entry, int, error) {
+// fileDiffTarget resolves the task and the selectors that both patch endpoints
+// share, and rejects the other endpoint's selector. The repository index is 0
+// when containerPath selects an unmapped repository instead.
+func (h *taskHandlers) fileDiffTarget(r *http.Request, incompatible string) (*taskmgr.Entry, *v2.FileDiffReq, error) {
 	entry, err := h.getTask(r)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
-	repository, err := strconv.Atoi(r.URL.Query().Get("repository"))
-	if err != nil {
-		return nil, 0, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repository must be an integer"}
+	q := r.URL.Query()
+	req := &v2.FileDiffReq{Submodule: q.Get("submodule"), ContainerPath: q.Get("containerPath"), Path: q.Get("path"), OriginalPath: q.Get("originalPath")}
+	if v := q.Get("repository"); v != "" || req.ContainerPath == "" {
+		if req.Repository, err = strconv.Atoi(v); err != nil {
+			return nil, nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repository must be an integer"}
+		}
 	}
-	if r.URL.Query().Has(incompatible) {
-		return nil, 0, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: incompatible + " is not supported by this endpoint"}
+	if q.Has(incompatible) {
+		return nil, nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: incompatible + " is not supported by this endpoint"}
 	}
-	return entry, repository, nil
+	return entry, req, nil
 }
 
 func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request) {
-	entry, repository, err := h.fileDiffTarget(r, "base")
+	entry, req, err := h.fileDiffTarget(r, "base")
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -457,14 +462,13 @@ func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request)
 	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
-	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v2.FileDiffReq{
-		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Commit: r.URL.Query().Get("commit"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
-	})
+	req.Commit = r.URL.Query().Get("commit")
+	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, req)
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
 func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request) {
-	entry, repository, err := h.fileDiffTarget(r, "commit")
+	entry, req, err := h.fileDiffTarget(r, "commit")
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -472,8 +476,8 @@ func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request
 	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
-	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, v2.RangeDiffReq{
-		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Base: r.URL.Query().Get("base"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
+	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, &v2.RangeDiffReq{
+		Repository: req.Repository, Submodule: req.Submodule, ContainerPath: req.ContainerPath, Base: r.URL.Query().Get("base"), Path: req.Path, OriginalPath: req.OriginalPath,
 	})
 	writeJSONResponse(r.Context(), w, resp, err)
 }

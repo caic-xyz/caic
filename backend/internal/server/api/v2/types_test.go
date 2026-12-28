@@ -159,6 +159,7 @@ func TestFileDiffReq(t *testing.T) {
 			{Repository: 1, Commit: "0123456789abcdef0123456789abcdef01234567", Path: "backend/main.go"},
 			{Repository: 0, Path: "renamed.go", OriginalPath: "old.go"},
 			{Repository: 0, Submodule: "lib with space/nested", Path: "file.go"},
+			{ContainerPath: "/home/user/src/parser", Path: "file.go"},
 		} {
 			if err := req.Validate(); err != nil {
 				t.Errorf("Validate(%+v): %v", req, err)
@@ -170,6 +171,8 @@ func TestFileDiffReq(t *testing.T) {
 		t.Parallel()
 		for _, req := range []FileDiffReq{
 			{Repository: -1, Path: "file.go"},
+			{Repository: 1, ContainerPath: "/home/user/src/parser", Path: "file.go"},
+			{Submodule: "lib", ContainerPath: "/home/user/src/parser", Path: "file.go"},
 			{Repository: 0, Submodule: "../escape", Path: "file.go"},
 			{Repository: 0, Submodule: "lib/../escape", Path: "file.go"},
 			{Repository: 0, Submodule: "/absolute", Path: "file.go"},
@@ -259,7 +262,7 @@ func TestRoutes(t *testing.T) {
 		if r.Path != "/api/caic/v2/tasks/{id}/diff/file" {
 			t.Fatalf("path = %q, want file diff path", r.Path)
 		}
-		want := []string{"repository", "submodule", "commit", "path", "originalPath"}
+		want := []string{"repository", "submodule", "containerPath", "commit", "path", "originalPath"}
 		if !slices.Equal(r.QueryParams, want) {
 			t.Fatalf("QueryParams = %v, want %v", r.QueryParams, want)
 		}

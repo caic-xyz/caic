@@ -15,7 +15,7 @@ import UnmappedIcon from "@material-symbols/svg-400/outlined/link_off.svg?solid"
 import type { DiffFileStat, GitRepositoryState, UnmappedRepository } from "@sdk/types.gen";
 import Tooltip from "./Tooltip";
 import { countLabel } from "../formatting";
-import { unmappedMeaning, unmappedRepoWork } from "../unmappedRepos";
+import { unmappedMeaning, unmappedRepoHasDiff, unmappedRepoWork } from "../unmappedRepos";
 
 import styles from "./RepoStateIcons.module.css";
 
@@ -171,22 +171,26 @@ export function UnmappedRepoIcons(props: { repo: UnmappedRepository }) {
 
 // UnmappedReposMarker summarizes a task's unmapped repositories: the link_off
 // badge followed by the summed work markers; its tooltip lists each repository.
-export function UnmappedReposMarker(props: { repos: readonly UnmappedRepository[] }) {
+// It links to the diff of the first repository that has one.
+export function UnmappedReposMarker(props: {
+  repos: readonly UnmappedRepository[];
+  diffHref: string;
+  onNavigateIntent: () => void;
+}) {
   const atRisk = () => props.repos.filter((repo) => repo.atRisk).length;
   const sum = (count: (repo: UnmappedRepository) => number) => props.repos.reduce((n, repo) => n + count(repo), 0);
   const label = () =>
     `${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"} ${unmappedMeaning.toLowerCase()}` +
     (atRisk() > 0 ? `, ${atRisk()} with unsaved work` : "");
-  return (
-    <Tooltip
-      class={`${styles.unmappedMarker} ${atRisk() > 0 ? styles.dirty : styles.muted}`}
-      label={label()}
-      stopActivationPropagation
-      text={[
-        unmappedMeaning,
-        ...props.repos.map((repo) => `${repo.containerPath} · ${unmappedRepoWork(repo) || "no unsaved work"}`),
-      ].join("\n")}
-    >
+  const text = () =>
+    [
+      unmappedMeaning,
+      ...props.repos.map((repo) => `${repo.containerPath} · ${unmappedRepoWork(repo) || "no unsaved work"}`),
+    ].join("\n");
+  const markerClass = () => `${styles.unmappedMarker} ${atRisk() > 0 ? styles.dirty : styles.muted}`;
+  const diffPath = () => props.repos.find(unmappedRepoHasDiff)?.containerPath;
+  const markers = () => (
+    <>
       <UnmappedIcon class={styles.icon} aria-hidden="true" />
       <UnmappedWorkMarkers
         failed={props.repos.some((repo) => repo.error)}
@@ -194,7 +198,42 @@ export function UnmappedReposMarker(props: { repos: readonly UnmappedRepository[
         unpushed={sum((repo) => repo.unpushed)}
         stashes={sum((repo) => repo.stashes)}
       />
-    </Tooltip>
+    </>
+  );
+  return (
+    <Show
+      when={diffPath()}
+      fallback={
+        <Tooltip class={markerClass()} label={label()} stopActivationPropagation text={text()}>
+          {markers()}
+        </Tooltip>
+      }
+    >
+      {(path) => (
+        <Tooltip
+          text={text()}
+          trigger={(trigger) => (
+            <A
+              {...trigger}
+              class={`${styles.link} ${markerClass()}`}
+              href={`${props.diffHref}?repository=${encodeURIComponent(path())}`}
+              aria-label={label()}
+              onFocus={() => {
+                trigger.onFocus();
+                props.onNavigateIntent();
+              }}
+              onPointerEnter={() => props.onNavigateIntent()}
+              onPointerDown={(event) => {
+                trigger.onPointerDown(event);
+                props.onNavigateIntent();
+              }}
+            >
+              {markers()}
+            </A>
+          )}
+        />
+      )}
+    </Show>
   );
 }
 

@@ -450,6 +450,12 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 	if _, err := router.UnmappedRepos(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := router.UnmappedStatus(t.Context(), id, "/home/user/src/parser"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := router.UnmappedFileDiff(t.Context(), id, "/home/user/src/parser", "", "file.go", "", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := router.Processes(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
@@ -498,6 +504,8 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 		{"repo.status", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"repo.compact_status", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"repo.unmapped", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
+		{"repo.unmapped_status", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
+		{"repo.unmapped_file_diff", metrics.KindHistogram, metrics.UnitSeconds, "docker"},
 		{"container.disk_usage", metrics.KindHistogram, metrics.UnitSeconds, ""},
 		{"container.list", metrics.KindHistogram, metrics.UnitSeconds, ""},
 		// Sizes and counts share the pipeline with durations but not the unit.

@@ -409,7 +409,7 @@ var Routes = []apispec.Route{
 		Category:    "Tasks",
 		Path:        "/api/caic/v2/tasks/{id}/diff/range",
 		Resp:        reflect.TypeFor[FileDiffResp](),
-		QueryParams: []string{"repository", "submodule", "base", "path", "originalPath"},
+		QueryParams: []string{"repository", "submodule", "containerPath", "base", "path", "originalPath"},
 	},
 	{
 		Name:        "getTaskFileDiff",
@@ -418,7 +418,7 @@ var Routes = []apispec.Route{
 		Category:    "Tasks",
 		Path:        "/api/caic/v2/tasks/{id}/diff/file",
 		Resp:        reflect.TypeFor[FileDiffResp](),
-		QueryParams: []string{"repository", "submodule", "commit", "path", "originalPath"},
+		QueryParams: []string{"repository", "submodule", "containerPath", "commit", "path", "originalPath"},
 	},
 	{
 		Name:     "getTaskRepoStatus",

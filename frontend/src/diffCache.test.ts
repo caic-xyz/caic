@@ -11,6 +11,7 @@ const selector = (taskId: string, commit: string): FileDiffSelector => ({
   taskId,
   repository: "0",
   submodule: "",
+  containerPath: "",
   commit,
   path: "file.go",
   originalPath: "",

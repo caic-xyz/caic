@@ -383,6 +383,39 @@ func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runt
 	return slices.Clone(UnmappedFixture), nil
 }
 
+// unmappedPatch adds the one untracked file of the changes that UnmappedStatus reports.
+const unmappedPatch = `diff --git a/escape.go b/escape.go
+new file mode 100644
+--- /dev/null
++++ b/escape.go
+@@ -0,0 +1,3 @@
++package parser
++
++const escape = '\\'
+`
+
+// UnmappedStatus implements [runtime.Repository] for the clone of
+// [UnmappedFixture] that holds work.
+func (*RuntimeBackend) UnmappedStatus(_ context.Context, _ runtime.ID, containerPath string) (runtime.RepositoryStatus, error) {
+	u := &UnmappedFixture[0]
+	if containerPath != u.ContainerPath {
+		return runtime.RepositoryStatus{}, fmt.Errorf("no changes in %s", containerPath)
+	}
+	return runtime.RepositoryStatus{
+		Branch: u.Branch, Upstream: "origin/main", DiffBase: "89abcdef0123456789abcdef0123456789abcdef", DiffBaseKind: runtime.DiffBaseMergeBase,
+		DiffStat:    []runtime.GitFileStat{{Path: "escape.go", LinesAdded: 3}},
+		Uncommitted: []runtime.GitFileStatus{{Path: "escape.go", IndexStatus: "?", WorktreeStatus: "?", LinesAdded: 3}},
+	}, nil
+}
+
+// UnmappedFileDiff implements [runtime.Repository].
+func (*RuntimeBackend) UnmappedFileDiff(_ context.Context, _ runtime.ID, containerPath, _, path, _, _ string) (string, error) {
+	if containerPath != UnmappedFixture[0].ContainerPath || path != "escape.go" {
+		return "", fmt.Errorf("no patch for %s in %s", path, containerPath)
+	}
+	return unmappedPatch, nil
+}
+
 // Stop implements [runtime.Lifecycle].
 func (b *RuntimeBackend) Stop(_ context.Context, id runtime.ID) error { return b.setExited(id, true) }
 

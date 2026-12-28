@@ -28,6 +28,12 @@ export function unmappedRepoWork(repo: UnmappedRepository): string {
   return parts.join(", ");
 }
 
+// unmappedRepoHasDiff reports whether the diff view lists the repository: the
+// diff index leaves out clean reference clones.
+export function unmappedRepoHasDiff(repo: UnmappedRepository): boolean {
+  return !!repo.error || repo.changed + repo.untracked + repo.unpushed > 0;
+}
+
 // purgeConfirmation is the purge prompt for a task. It names each unmapped
 // repository whose work the purge loses.
 export function purgeConfirmation(title: string, branch: string, unmapped: readonly UnmappedRepository[]): string {

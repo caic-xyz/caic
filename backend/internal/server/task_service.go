@@ -13,13 +13,16 @@ import (
 	"os"
 	"path"
 	"runtime/trace"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/gomodedev/gomode"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/caic-xyz/caic/backend/internal/tailscale"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
@@ -1057,18 +1060,38 @@ type taskRepositoryView struct {
 	Status     *runtime.RepositoryStatus
 }
 
+// unmappedGitTimeout bounds one Git read in an unmapped repository. No
+// checkout, which holds the timeout of mapped reads, owns it.
+const unmappedGitTimeout = time.Minute
+
+// unmappedProbes bounds the concurrent status probes of one diff index.
+const unmappedProbes = 4
+
+// taskDiffIndex describes the changes of the task's mapped repositories, then of
+// its unmapped ones.
 func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (*v2.TaskDiffIndexResp, error) {
+	out, err := s.mappedDiffIndex(ctx, entry)
+	if err != nil {
+		return nil, err
+	}
+	out.Repositories = append(out.Repositories, s.unmappedDiffIndex(ctx, entry.Task())...)
+	return out, nil
+}
+
+// mappedDiffIndex describes the changes of the task's mapped repositories; a
+// task without one has none.
+func (s *taskService) mappedDiffIndex(ctx context.Context, entry *taskmgr.Entry) (*v2.TaskDiffIndexResp, error) {
 	defer trace.StartRegion(ctx, "task.diff.index").End()
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
 		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
-	primaryName := ""
-	if primary := t.Primary(); primary != nil {
-		primaryName = primary.Name
+	primary := t.Primary()
+	if primary == nil {
+		return &v2.TaskDiffIndexResp{Repositories: []v2.DiffIndexRepository{}}, nil
 	}
-	checkout, ok := s.taskMgr.Checkouts.Checkout(primaryName)
+	checkout, ok := s.taskMgr.Checkouts.Checkout(primary.Name)
 	if !ok {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "unknown repo"}
 	}
@@ -1081,77 +1104,147 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	repositories := make([]v2.DiffIndexRepository, len(views))
-	for i, view := range views {
-		status := view.Status
-		commits := make([]v2.DiffIndexCommit, len(status.Commits))
-		for j, commit := range status.Commits {
-			stat := make([]v2.DiffIndexFileStat, len(commit.Stat))
-			for k, file := range commit.Stat {
-				stat[k] = v2.DiffIndexFileStat{
-					OriginalPath: file.OriginalPath,
-					Path:         file.Path,
-					LinesAdded:   file.LinesAdded,
-					LinesDeleted: file.LinesDeleted,
-					OldSize:      apiconv.BinarySize(file.Binary, file.OldSize),
-					NewSize:      apiconv.BinarySize(file.Binary, file.NewSize),
-				}
-			}
-			commits[j] = v2.DiffIndexCommit{
-				SHA:          commit.SHA,
-				Subject:      commit.Subject,
-				Decorations:  commit.Decorations,
-				AuthoredDate: commit.AuthoredDate,
-				Behind:       commit.Behind,
-				Stat:         stat,
-			}
-		}
-		uncommitted := make([]v2.DiffIndexFileStatus, len(status.Uncommitted))
-		for j, file := range status.Uncommitted {
-			uncommitted[j] = v2.DiffIndexFileStatus{
-				Path:           file.Path,
-				OriginalPath:   file.OriginalPath,
-				IndexStatus:    file.IndexStatus,
-				WorktreeStatus: file.WorktreeStatus,
-				LinesAdded:     file.LinesAdded,
-				LinesDeleted:   file.LinesDeleted,
-				OldSize:        apiconv.BinarySize(file.Binary, file.OldSize),
-				NewSize:        apiconv.BinarySize(file.Binary, file.NewSize),
-			}
-		}
-		files := make([]v2.DiffIndexFileStat, len(status.DiffStat))
-		for j, file := range status.DiffStat {
-			files[j] = v2.DiffIndexFileStat{Path: file.Path, OriginalPath: file.OriginalPath, LinesAdded: file.LinesAdded, LinesDeleted: file.LinesDeleted, OldSize: apiconv.BinarySize(file.Binary, file.OldSize), NewSize: apiconv.BinarySize(file.Binary, file.NewSize)}
-		}
-		repositories[i] = v2.DiffIndexRepository{
-			Files:        files,
-			DiffBase:     status.DiffBase,
-			DiffBaseKind: v2.DiffBaseKind(status.DiffBaseKind),
-			Repository:   view.Repository,
-			Submodule:    view.Submodule,
-			Name:         view.Name,
-			Branch:       status.Branch,
-			Upstream:     status.Upstream,
-			Ahead:        status.Ahead,
-			Behind:       status.Behind,
-			Commits:      commits,
-			Uncommitted:  uncommitted,
-		}
+	for i := range views {
+		view := &views[i]
+		repositories[i] = diffIndexRepository(view.Status)
+		repositories[i].Repository = view.Repository
+		repositories[i].Submodule = view.Submodule
+		repositories[i].Name = view.Name
 	}
 	return &v2.TaskDiffIndexResp{Repositories: repositories}, nil
 }
 
-func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, req v2.FileDiffReq) (*v2.FileDiffResp, error) {
+// unmappedDiffIndex describes each unmapped repository of the task's latest scan
+// that holds changes or unpushed commits. Clean reference clones have nothing to
+// show and would each cost a probe. A repository that cannot be read reports its
+// own error and leaves the others intact.
+func (s *taskService) unmappedDiffIndex(ctx context.Context, t *taskrun.Task) []v2.DiffIndexRepository {
+	id := t.RuntimeInstanceID()
+	snap := t.Snapshot()
+	var paths []string
+	for i := range snap.UnmappedRepos {
+		if u := &snap.UnmappedRepos[i]; u.Error != "" || u.Changed+u.Untracked+u.Unpushed > 0 {
+			paths = append(paths, u.ContainerPath)
+		}
+	}
+	out := make([]v2.DiffIndexRepository, len(paths))
+	var group errgroup.Group
+	group.SetLimit(unmappedProbes)
+	for i, p := range paths {
+		group.Go(func() error {
+			gitCtx, cancel := context.WithTimeout(ctx, unmappedGitTimeout)
+			defer cancel()
+			status, err := s.runtimes.UnmappedStatus(gitCtx, id, p)
+			out[i] = diffIndexRepository(&status)
+			if err != nil {
+				s.log.WarnContext(ctx, "read unmapped repository status failed", "task", t.ID, "path", p, "err", err)
+				out[i].Error = "failed to read the repository status"
+			}
+			out[i].Repository = -1
+			out[i].ContainerPath = p
+			out[i].Name = p
+			return nil
+		})
+	}
+	_ = group.Wait() // Each repository reports its own error.
+	return out
+}
+
+// diffIndexRepository converts a repository's Git state; the caller identifies the repository.
+func diffIndexRepository(status *runtime.RepositoryStatus) v2.DiffIndexRepository {
+	commits := make([]v2.DiffIndexCommit, len(status.Commits))
+	for j, commit := range status.Commits {
+		stat := make([]v2.DiffIndexFileStat, len(commit.Stat))
+		for k, file := range commit.Stat {
+			stat[k] = v2.DiffIndexFileStat{
+				OriginalPath: file.OriginalPath,
+				Path:         file.Path,
+				LinesAdded:   file.LinesAdded,
+				LinesDeleted: file.LinesDeleted,
+				OldSize:      apiconv.BinarySize(file.Binary, file.OldSize),
+				NewSize:      apiconv.BinarySize(file.Binary, file.NewSize),
+			}
+		}
+		commits[j] = v2.DiffIndexCommit{
+			SHA:          commit.SHA,
+			Subject:      commit.Subject,
+			Decorations:  commit.Decorations,
+			AuthoredDate: commit.AuthoredDate,
+			Behind:       commit.Behind,
+			Stat:         stat,
+		}
+	}
+	uncommitted := make([]v2.DiffIndexFileStatus, len(status.Uncommitted))
+	for j, file := range status.Uncommitted {
+		uncommitted[j] = v2.DiffIndexFileStatus{
+			Path:           file.Path,
+			OriginalPath:   file.OriginalPath,
+			IndexStatus:    file.IndexStatus,
+			WorktreeStatus: file.WorktreeStatus,
+			LinesAdded:     file.LinesAdded,
+			LinesDeleted:   file.LinesDeleted,
+			OldSize:        apiconv.BinarySize(file.Binary, file.OldSize),
+			NewSize:        apiconv.BinarySize(file.Binary, file.NewSize),
+		}
+	}
+	files := make([]v2.DiffIndexFileStat, len(status.DiffStat))
+	for j, file := range status.DiffStat {
+		files[j] = v2.DiffIndexFileStat{Path: file.Path, OriginalPath: file.OriginalPath, LinesAdded: file.LinesAdded, LinesDeleted: file.LinesDeleted, OldSize: apiconv.BinarySize(file.Binary, file.OldSize), NewSize: apiconv.BinarySize(file.Binary, file.NewSize)}
+	}
+	return v2.DiffIndexRepository{
+		Files:        files,
+		DiffBase:     status.DiffBase,
+		DiffBaseKind: v2.DiffBaseKind(status.DiffBaseKind),
+		Branch:       status.Branch,
+		Upstream:     status.Upstream,
+		Ahead:        status.Ahead,
+		Behind:       status.Behind,
+		Commits:      commits,
+		Uncommitted:  uncommitted,
+	}
+}
+
+func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, req *v2.FileDiffReq) (*v2.FileDiffResp, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
+	}
+	if req.ContainerPath != "" {
+		return s.unmappedFilePatch(ctx, entry.Task(), req.ContainerPath, req.Commit, "", req.Path, req.OriginalPath)
 	}
 	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, req.Commit, "", req.Path, req.OriginalPath)
 }
 
-func (s *taskService) taskRangeDiff(ctx context.Context, entry *taskmgr.Entry, req v2.RangeDiffReq) (*v2.FileDiffResp, error) {
+func (s *taskService) taskRangeDiff(ctx context.Context, entry *taskmgr.Entry, req *v2.RangeDiffReq) (*v2.FileDiffResp, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
+	if req.ContainerPath != "" {
+		return s.unmappedFilePatch(ctx, entry.Task(), req.ContainerPath, "", req.Base, req.Path, req.OriginalPath)
+	}
 	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, "", req.Base, req.Path, req.OriginalPath)
+}
+
+// unmappedFilePatch reads one file patch from the unmapped repository at
+// containerPath. The path comes from the client, so only a repository of the
+// task's latest scan is read.
+func (s *taskService) unmappedFilePatch(ctx context.Context, t *taskrun.Task, containerPath, commit, base, filePath, originalPath string) (*v2.FileDiffResp, error) {
+	defer trace.StartRegion(ctx, "task.diff.file").End()
+
+	id := t.RuntimeInstanceID()
+	if id == "" {
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
+	}
+	snap := t.Snapshot()
+	if !slices.ContainsFunc(snap.UnmappedRepos, func(u logv4.UnmappedRepo) bool { return u.ContainerPath == containerPath }) {
+		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "containerPath is not an unmapped repository of the task"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, unmappedGitTimeout)
+	defer cancel()
+	diff, err := s.runtimes.UnmappedFileDiff(ctx, id, containerPath, commit, filePath, originalPath, base)
+	if err != nil {
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
+	}
+	return &v2.FileDiffResp{Diff: diff}, nil
 }
 
 func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, repository int, submodule, commit, base, filePath, originalPath string) (*v2.FileDiffResp, error) {

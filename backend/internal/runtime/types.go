@@ -638,6 +638,13 @@ type Repository interface {
 	// one probe, in a stable order. A runtime whose instances cannot hold
 	// unmapped repositories reports none.
 	UnmappedRepos(ctx context.Context, id ID) ([]UnmappedRepo, error)
+	// UnmappedStatus is [Repository.RepositoryStatus] for the unmapped
+	// repository at containerPath, without its submodules. The caller vouches
+	// for containerPath: it comes from an [UnmappedRepo] of the instance.
+	UnmappedStatus(ctx context.Context, id ID, containerPath string) (RepositoryStatus, error)
+	// UnmappedFileDiff is [Repository.FileDiff] for the unmapped repository at
+	// containerPath, under the same condition as UnmappedStatus.
+	UnmappedFileDiff(ctx context.Context, id ID, containerPath, commit, path, originalPath, base string) (string, error)
 }
 
 // Monitor reads resource usage and lifecycle events.

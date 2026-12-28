@@ -1,4 +1,4 @@
-// Browser coverage for repositories outside the task's mappings: card rows, the detail header marker, and the purge warning.
+// Browser coverage for repositories outside the task's mappings: card rows, the detail header marker, their diff, and the purge warning.
 import { ok } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -37,11 +37,27 @@ test("a turn end reveals unmapped clones and the purge names the one at risk", a
     await expect(rows.nth(0).getByRole("button", { name: "Not synchronized to the host" })).toBeVisible();
     const marker = page
       .getByTestId("task-detail-header")
-      .getByRole("button", { name: "2 repositories not synchronized to the host, 1 with unsaved work" });
+      .getByRole("link", { name: "2 repositories not synchronized to the host, 1 with unsaved work" });
     // Summed parser work: 3 changed or untracked, 3 unpushed, 1 stash.
     await expect(marker).toHaveText("331");
     await card.screenshot({ path: test.info().outputPath("task-card-unmapped-repos.png") });
     await page.getByTestId("task-detail-header").screenshot({ path: test.info().outputPath("task-detail-header.png") });
+  });
+
+  await test.step("the header marker opens the diff of the clone holding work", async () => {
+    await page
+      .getByTestId("task-detail-header")
+      .getByRole("link", { name: "2 repositories not synchronized to the host, 1 with unsaved work" })
+      .click();
+    await expect(page).toHaveURL(/\/diff\?repository=/);
+    const picker = page.getByRole("combobox", { name: "Diff repository" });
+    await expect(picker).toHaveValue("/home/user/src/parser");
+    // The mapped repository comes first; the clean reference clone is left out.
+    await expect(picker.getByRole("option")).toHaveCount(2);
+    const changes = page.getByRole("region", { name: "Changes in /home/user/src/parser" });
+    await changes.getByRole("button", { name: "escape.go" }).click();
+    await expect(changes.getByText("+package parser")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("unmapped-diff.png") });
   });
 
   await test.step("purging asks first and names only the clone holding work", async () => {

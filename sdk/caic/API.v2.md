@@ -1814,8 +1814,10 @@ DiffIndexRepository describes one repository in a diff index.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repository` | `int` | Repository indexes the task's mapped repositories, independently of response ordering. | yes |
+| `repository` | `int` | Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when ContainerPath is set. | yes |
 | `submodule` | `string` | Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root. | yes |
+| `containerPath` | `string` | ContainerPath identifies an `UnmappedRepository`; empty for a mapped repository. |  |
+| `error` | `string` | Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty. |  |
 | `name` | `string` |  | yes |
 | `branch` | `string` |  | yes |
 | `upstream` | `string` |  |  |
@@ -1833,7 +1835,7 @@ TaskDiffIndexResp is the response for GET /api/caic/v2/tasks/{id}/diff/index.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repositories` | `DiffIndexRepository[]` |  | yes |
+| `repositories` | `DiffIndexRepository[]` | Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits. | yes |
 
 ### FileDiffResp
 

@@ -180,6 +180,16 @@ func (f *FakeBackend) UnmappedRepos(context.Context, runtime.ID) ([]runtime.Unma
 	return slices.Clone(f.unmapped), f.unmappedErr
 }
 
+// UnmappedStatus implements [runtime.Repository].
+func (f *FakeBackend) UnmappedStatus(context.Context, runtime.ID, string) (runtime.RepositoryStatus, error) {
+	return f.RepositoryStatusValue, nil
+}
+
+// UnmappedFileDiff implements [runtime.Repository].
+func (f *FakeBackend) UnmappedFileDiff(context.Context, runtime.ID, string, string, string, string, string) (string, error) {
+	return f.FileDiffOutput, nil
+}
+
 // SetUnmappedRepos sets what later UnmappedRepos calls report for every instance.
 func (f *FakeBackend) SetUnmappedRepos(repos []runtime.UnmappedRepo, err error) {
 	f.mu.Lock()

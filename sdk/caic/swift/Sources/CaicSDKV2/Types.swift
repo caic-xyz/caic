@@ -3495,10 +3495,15 @@ public struct DiffIndexFileStatus: Codable {
 
 /// DiffIndexRepository describes one repository in a diff index.
 public struct DiffIndexRepository: Codable {
-    /// Repository indexes the task's mapped repositories, independently of response ordering.
+    /// Repository indexes the task's mapped repositories, independently of response ordering. It is -1 when
+    /// ContainerPath is set.
     public let repository: Int
     /// Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root.
     public let submodule: String
+    /// ContainerPath identifies an `UnmappedRepository`; empty for a mapped repository.
+    public let containerPath: String?
+    /// Error is set when an unmapped repository cannot be read; its changes are then unknown, not empty.
+    public let error: String?
     public let name: String
     public let branch: String
     public let upstream: String?
@@ -3511,9 +3516,11 @@ public struct DiffIndexRepository: Codable {
     public let commits: [DiffIndexCommit]
     public let uncommitted: [DiffIndexFileStatus]
 
-    public init(repository: Int, submodule: String, name: String, branch: String, upstream: String? = nil, ahead: Int, behind: Int, files: [DiffIndexFileStat], diffBase: String, diffBaseKind: DiffBaseKind, commits: [DiffIndexCommit], uncommitted: [DiffIndexFileStatus]) {
+    public init(repository: Int, submodule: String, containerPath: String? = nil, error: String? = nil, name: String, branch: String, upstream: String? = nil, ahead: Int, behind: Int, files: [DiffIndexFileStat], diffBase: String, diffBaseKind: DiffBaseKind, commits: [DiffIndexCommit], uncommitted: [DiffIndexFileStatus]) {
         self.repository = repository
         self.submodule = submodule
+        self.containerPath = containerPath
+        self.error = error
         self.name = name
         self.branch = branch
         self.upstream = upstream
@@ -3529,6 +3536,7 @@ public struct DiffIndexRepository: Codable {
 
 /// TaskDiffIndexResp is the response for GET /api/caic/v2/tasks/{id}/diff/index.
 public struct TaskDiffIndexResp: Codable {
+    /// Repositories lists the mapped repositories, then the unmapped ones that hold changes or unpushed commits.
     public let repositories: [DiffIndexRepository]
 
     public init(repositories: [DiffIndexRepository]) {
