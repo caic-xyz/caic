@@ -44,7 +44,7 @@ func TestNotificationFeed(t *testing.T) {
 			}
 			time.Sleep(2 * time.Hour)
 			got := feed.notifications(localOperatorContext(t.Context()), svc, "")
-			if len(got) != 1 || got[0].Title != "Quota available" {
+			if len(got) != 1 || got[0].Body != "Quota available" {
 				t.Fatalf("captured quota recovery=%+v", got)
 			}
 		})
@@ -152,7 +152,7 @@ func TestNotificationFeed(t *testing.T) {
 		tk.SetManualTitle("Updated attention title")
 		tasks, replays = capture()
 		updated := notificationSnapshot(t, feed, t.Context(), tasks, replays, "")
-		if len(updated) != 1 || updated[0].ID != current[0].ID || updated[0].Body != "Updated attention title" {
+		if len(updated) != 1 || updated[0].ID != current[0].ID || updated[0].Title != "Updated attention title" {
 			t.Errorf("equal-sequence metadata=%+v", updated)
 		}
 		oldTasks, oldReplays := tasks, replays
@@ -195,22 +195,6 @@ func TestNotificationFeed(t *testing.T) {
 			t.Fatal("least recently used owner retained")
 		}
 	})
-	t.Run("NumberedTask", func(t *testing.T) {
-		t.Parallel()
-		feed := newNotificationFeed()
-		tasks := make([]v2.Task, 4)
-		for i := range tasks {
-			tasks[i] = v2.Task{ID: ksid.NewID(), Title: "Other task", State: v2.TaskStateRunning}
-		}
-		tasks[3].Title = "Foreground notification investigation"
-		notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		tasks[3].State = v2.TaskStateWaiting
-		got := notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		if len(got) != 1 || got[0].Title != "Task #4 is waiting" || got[0].Body != "Foreground notification investigation" {
-			t.Fatalf("numbered notification = %#v", got)
-		}
-	})
-
 	t.Run("CarriesActiveTask", func(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
@@ -248,13 +232,13 @@ func TestNotificationFeed(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			state v2.TaskState
-			title string
+			body  string
 		}{
-			{v2.TaskStateWaiting, "Task #1 is waiting"},
-			{v2.TaskStateAsking, "Task #1 has a question"},
-			{v2.TaskStateCrashed, "Task #1 crashed"},
-			{v2.TaskStateFailed, "Task #1 failed"},
-			{v2.TaskStateHasPlan, "Task #1 has a plan ready"},
+			{v2.TaskStateWaiting, "Waiting for you"},
+			{v2.TaskStateAsking, "Has a question"},
+			{v2.TaskStateCrashed, "Crashed"},
+			{v2.TaskStateFailed, "Failed"},
+			{v2.TaskStateHasPlan, "Has a plan ready"},
 		} {
 			t.Run(string(tc.state), func(t *testing.T) {
 				t.Parallel()
@@ -267,7 +251,7 @@ func TestNotificationFeed(t *testing.T) {
 				notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				task.State = tc.state
 				got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
-				if len(got) != 1 || got[0].Title != tc.title || got[0].Body != "Review plan" || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
+				if len(got) != 1 || got[0].Title != "Review plan" || got[0].Body != tc.body || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
 					t.Fatalf("attention notification = %#v", got)
 				}
 				first := got[0]
@@ -374,13 +358,13 @@ func TestNotificationFeed(t *testing.T) {
 				task.RateLimit = v2.TaskRateLimit{Blocked: true, ResetsAt: apidto.FromTime(time.Now().Add(time.Hour))}
 				blocked := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				// The first snapshot is the silent baseline; a later block alerts.
-				if i > 0 && (len(blocked) != 1 || blocked[0].Title != "Task #1 is out of quota") {
+				if i > 0 && (len(blocked) != 1 || blocked[0].Body != "Out of quota") {
 					t.Fatalf("out-of-quota occurrence = %#v", blocked)
 				}
 				task.State, task.RateLimit = v2.TaskStateWaiting, v2.TaskRateLimit{}
 				got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				// The reset announces only the recovery, not a second "is waiting" alert.
-				if len(got) != 1 || got[0].Title != "Quota available" || got[0].ID == previous {
+				if len(got) != 1 || got[0].Body != "Quota available" || got[0].ID == previous {
 					t.Fatalf("quota recovery occurrence = %#v", got)
 				}
 				previous = got[0].ID
@@ -401,7 +385,7 @@ func TestNotificationFeed(t *testing.T) {
 		tasks[0], tasks[1] = tasks[1], tasks[0]
 		tasks[0].Title = "Renamed task"
 		got := notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		if len(got) != 1 || got[0].Title != "Task #1 is waiting" || got[0].Body != "Renamed task" || got[0].ID != first.ID || got[0].URL != first.URL || got[0].ItemID != first.ItemID {
+		if len(got) != 1 || got[0].Title != "Renamed task" || got[0].Body != "Waiting for you" || got[0].ID != first.ID || got[0].URL != first.URL || got[0].ItemID != first.ItemID {
 			t.Fatalf("reordered notification = %#v; originally %#v", got, first)
 		}
 	})
@@ -444,13 +428,13 @@ func TestNotificationFeed(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("notifications = %#v, want one", got)
 	}
-	if got[0].Title != "Quota available" || got[0].Body != "Build feature can continue." || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
+	if got[0].Title != "Build feature" || got[0].Body != "Quota available" || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
 		t.Fatalf("notification = %#v", got[0])
 	}
 	if got := snapshot(v2.TaskStateWaiting); len(got) != 1 {
 		t.Fatalf("notifications after repeated availability = %#v, want one retained event", got)
 	}
-	if got := snapshot(v2.TaskStateOutOfQuota); len(got) != 1 || got[0].Title != "Task #1 is out of quota" {
+	if got := snapshot(v2.TaskStateOutOfQuota); len(got) != 1 || got[0].Body != "Out of quota" {
 		t.Fatalf("quota blocked again = %#v, want only the out-of-quota alert", got)
 	}
 	snapshot(v2.TaskStateWaiting)

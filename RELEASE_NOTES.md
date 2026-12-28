@@ -128,6 +128,9 @@
 - Returning to a task is faster when you switch among more than eight: the server keeps the processed history of 32 tasks that are not open, up from 8, instead of processing it again.
 - A subagent's view lays out only the rows on screen, so a long transcript opens a little faster.
 - Browser notifications about tasks close when you return to the caic tab that showed them, and a hidden caic tab no longer shows one while another caic tab is visible in the same browser.
+- Browser notifications cover the same task changes as Go Mode's: also a crash and a failure, and also the task that is open in the hidden tab. They used to skip the open task.
+- Task notifications in the browser and in Go Mode read the same: the task's title, then what happened, such as "Has a question". Go Mode's no longer show a task number, which only means something in a voice session.
+- Selecting a browser notification opens its task. It only brought the caic tab to the front.
 
 ## Documentation updates
 

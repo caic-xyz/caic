@@ -901,25 +901,30 @@ describe("App task-list SSE recovery", () => {
     taskDiffCache.evictTask("prefetched");
   });
 
-  it("does not alert for a ready task already open in the detail pane", async () => {
+  it("alerts for the open task while the page is hidden", async () => {
+    const shown = hideWithBrowserAlerts();
     renderApp("/task/@selected+work");
     await waitForTaskEventsSubscription();
     dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ id: "selected", state: "running" })] });
-    dispatchSSE({
-      kind: "upsert",
-      upsert: makeTask({ id: "selected", state: "waiting", rateLimit: { blocked: true } }),
-    });
-    dispatchSSE({
-      kind: "upsert",
-      upsert: makeTask({ id: "selected", state: "waiting", rateLimit: { blocked: false } }),
-    });
-    expect(notifications.notify).not.toHaveBeenCalled();
+    dispatchSSE({ kind: "patch", patch: { id: "selected", state: "asking" } });
+    expect(shown.map((alert) => alert.tag)).toEqual(["caic-task-selected"]);
+  });
 
-    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ id: "other", state: "running" })] });
-    dispatchSSE({ kind: "upsert", upsert: makeTask({ id: "other", state: "waiting" }) });
-    expect(notifications.notify).toHaveBeenCalledWith("other", "do something is ready", "caic-waiting-other", {
-      enabled: true,
-    });
+  it("alerts for a crash and for a task that fails to start, but not for one that the user stops", async () => {
+    const shown = hideWithBrowserAlerts();
+    renderApp();
+    await waitForTaskEventsSubscription();
+    const tasks = [
+      makeTask({ id: "crash", state: "running" }),
+      makeTask({ id: "start", state: "provisioning" }),
+      makeTask({ id: "stop", state: "running" }),
+    ];
+    dispatchSSE({ kind: "snapshot", snapshot: tasks, complete: true });
+    dispatchSSE({ kind: "patch", patch: { id: "stop", state: "stopping" } });
+    dispatchSSE({ kind: "patch", patch: { id: "stop", state: "stopped" } });
+    dispatchSSE({ kind: "patch", patch: { id: "crash", state: "crashed" } });
+    dispatchSSE({ kind: "patch", patch: { id: "start", state: "failed" } });
+    expect(shown.map((alert) => alert.tag)).toEqual(["caic-task-crash", "caic-task-start"]);
   });
 
   it("shows no browser notification for a task already waiting in the page's first snapshot", async () => {
@@ -940,7 +945,7 @@ describe("App task-list SSE recovery", () => {
     dispatchSSE({ kind: "snapshot", snapshot: running, complete: true });
 
     dispatchSSE({ kind: "patch", patch: { id: "live", state: "waiting" } });
-    expect(shown).toEqual([{ title: "do something is ready", tag: "caic-waiting-live" }]);
+    expect(shown).toEqual([{ title: "do something", tag: "caic-task-live" }]);
 
     networkOnline(false);
     networkOnline(true);
@@ -950,8 +955,8 @@ describe("App task-list SSE recovery", () => {
     // A later snapshot of the same state is not a new transition.
     dispatchSSE({ kind: "snapshot", snapshot: ready, complete: true });
     expect(shown).toEqual([
-      { title: "do something is ready", tag: "caic-waiting-live" },
-      { title: "do something is ready", tag: "caic-waiting-gap" },
+      { title: "do something", tag: "caic-task-live" },
+      { title: "do something", tag: "caic-task-gap" },
     ]);
   });
 
@@ -1013,19 +1018,13 @@ describe("App task-list SSE recovery", () => {
     await waitFor(() => {
       expect(notifications.notify).toHaveBeenCalledWith(
         "recovered",
-        "do something quota is available",
-        "caic-event-recovered",
-        {
-          enabled: true,
-        },
+        expect.objectContaining({ title: "do something", body: "Quota available" }),
+        { enabled: true },
       );
       expect(notifications.notify).toHaveBeenCalledWith(
         "recovered",
-        "do something is ready",
-        "caic-waiting-recovered",
-        {
-          enabled: true,
-        },
+        expect.objectContaining({ title: "do something", body: "Waiting for you" }),
+        { enabled: true },
       );
     });
   });
@@ -1066,16 +1065,12 @@ describe("App task-list SSE recovery", () => {
     expect(api.getTask).toHaveBeenCalledOnce();
     expect(notifications.notify).toHaveBeenCalledWith(
       "recovered",
-      "authoritative task is out of quota",
-      "caic-waiting-recovered",
-      {
-        enabled: true,
-      },
+      expect.objectContaining({ title: "authoritative task", body: "Out of quota" }),
+      { enabled: true },
     );
     expect(notifications.notify).toHaveBeenCalledWith(
       "recovered",
-      "authoritative task quota is available",
-      "caic-event-recovered",
+      expect.objectContaining({ title: "authoritative task", body: "Quota available" }),
       { enabled: true },
     );
   });
@@ -1123,11 +1118,8 @@ describe("App task-list SSE recovery", () => {
     await waitFor(() => expect(document.querySelector("[data-task-id='recovered']")).toHaveTextContent("waiting"));
     expect(notifications.notify).toHaveBeenCalledWith(
       "recovered",
-      "authoritative task is ready",
-      "caic-waiting-recovered",
-      {
-        enabled: true,
-      },
+      expect.objectContaining({ title: "authoritative task", body: "Waiting for you" }),
+      { enabled: true },
     );
 
     recoveryFetch.resolve(makeTask({ id: "recovered", state: "running" }));
@@ -2124,11 +2116,8 @@ describe("App repo chips: No repository", () => {
     await waitFor(() => {
       expect(notifications.notify).toHaveBeenCalledWith(
         "task1",
-        "do something quota is available",
-        "caic-event-task1",
-        {
-          enabled: true,
-        },
+        expect.objectContaining({ title: "do something", body: "Quota available" }),
+        { enabled: true },
       );
     });
   });

@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@gomodedev/gomode": "github:gomodedev/gomode#b632682141d4af1c710948c4fcce1f56bfab69b7",
+    "@gomodedev/gomode": "github:gomodedev/gomode#522f5c327660d7e876fb9f8323021895d5f65bcc",
     "@material-symbols/svg-400": "0.49.0",
     "@novnc/novnc": "1.7.0",
     "@observablehq/plot": "0.6.19",

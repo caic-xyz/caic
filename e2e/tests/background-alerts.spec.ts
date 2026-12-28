@@ -21,11 +21,12 @@ test("a hidden tab alerts only when no other caic tab is visible", async ({ page
   await background.addInitScript(() => {
     class RecordedNotification {
       static permission: NotificationPermission = "granted";
-      onclick = null;
+      onclick: (() => void) | null = null;
       onclose = null;
       constructor(_title: string, options: NotificationOptions) {
         document.documentElement.dataset["alerts"] =
           `${document.documentElement.dataset["alerts"] ?? ""}${options.tag} `;
+        window.addEventListener(`select ${options.tag}`, () => this.onclick?.());
       }
       close() {}
     }
@@ -51,6 +52,10 @@ test("a hidden tab alerts only when no other caic tab is visible", async ({ page
   // The second alert proves that the first turn's alert was withheld, not late.
   // Tasks of parallel tests may alert too.
   const html = background.locator("html");
-  await expect(html).toHaveAttribute("data-alerts", new RegExp(`caic-waiting-${unseen} `));
-  await expect(html).not.toHaveAttribute("data-alerts", new RegExp(`caic-waiting-${seen} `));
+  await expect(html).toHaveAttribute("data-alerts", new RegExp(`caic-task-${unseen} `));
+  await expect(html).not.toHaveAttribute("data-alerts", new RegExp(`caic-task-${seen} `));
+
+  // Selecting the alert opens its task.
+  await background.evaluate((tag) => window.dispatchEvent(new Event(`select ${tag}`)), `caic-task-${unseen}`);
+  await expect(background).toHaveURL(new RegExp(`/task/@${unseen}`));
 });

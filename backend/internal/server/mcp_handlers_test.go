@@ -331,7 +331,7 @@ func TestMCPReleasedNotifications(t *testing.T) {
 				t.Fatalf("notification resource = %s, err %v", data, err)
 			}
 			var alerts []serviceNotification
-			if err := json.Unmarshal([]byte(resource.Contents[0].Text), &alerts); err != nil || len(alerts) != 1 || alerts[0].ItemID != id.String() || alerts[0].Title != "Task #1 is waiting" {
+			if err := json.Unmarshal([]byte(resource.Contents[0].Text), &alerts); err != nil || len(alerts) != 1 || alerts[0].ItemID != id.String() || alerts[0].Body != "Waiting for you" {
 				t.Fatalf("delivered alerts = %#v, err %v", alerts, err)
 			}
 			t.Logf("mutation-to-alert resource ready: %s elapsed=%s", version, time.Since(alertStarted))

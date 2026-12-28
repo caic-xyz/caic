@@ -155,8 +155,8 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 	generation := f.generations[owner] + 1
 	f.generations[owner] = generation
 	// The feed is a snapshot of actionable alerts, so task changes withdraw old
-	// occurrences before new ones are added. Display numbers follow current order;
-	// destinations and occurrence identities always use the stable task ID.
+	// occurrences before new ones are added. Destinations and occurrence identities
+	// always use the stable task ID.
 	events := f.events[owner][:0]
 	for j := range f.events[owner] {
 		event := &f.events[owner][j]
@@ -168,12 +168,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 		if task.State != event.state {
 			continue
 		}
-		if event.quotaRecovery {
-			event.Body = taskTitle(task) + " can continue."
-		} else {
-			event.Title = taskNotificationTitle(task.State, i+1)
-			event.Body = taskTitle(task)
-		}
+		event.Title = taskTitle(task)
 		events = append(events, *event)
 	}
 	f.events[owner] = events
@@ -189,7 +184,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 		// activity and request timing cannot manufacture another one.
 		// The quota recovery alert below announces the end of a quota block.
 		quotaReset := old.state == v2.TaskStateOutOfQuota && task.State == v2.TaskStateWaiting
-		if old.seen != 0 && old.timelineID == replay.timelineID && (old.state != task.State || old.seq != seq) && !quotaReset && taskNotificationTitle(task.State, i+1) != "" {
+		if old.seen != 0 && old.timelineID == replay.timelineID && (old.state != task.State || old.seq != seq) && !quotaReset && taskNotificationBody(task.State) != "" {
 			// Retention above kept only same-state events; the new occurrence
 			// supersedes the one from before an unobserved round trip.
 			f.events[owner] = slices.DeleteFunc(f.events[owner], func(e serviceNotification) bool {
@@ -201,8 +196,8 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 				ID:        occurrence,
 				ItemID:    id,
 				URL:       "/task/@" + id,
-				Title:     taskNotificationTitle(task.State, i+1),
-				Body:      taskTitle(task),
+				Title:     taskTitle(task),
+				Body:      taskNotificationBody(task.State),
 				ExpiresAt: now.Add(24 * time.Hour),
 				state:     task.State,
 			})
@@ -214,8 +209,8 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 			ID:            fmt.Sprintf("quota-recovered-%s-%s-%d", id, now.Format(time.RFC3339Nano), generation),
 			ItemID:        id,
 			URL:           "/task/@" + id,
-			Title:         "Quota available",
-			Body:          taskTitle(task) + " can continue.",
+			Title:         taskTitle(task),
+			Body:          "Quota available",
 			ExpiresAt:     now.Add(24 * time.Hour),
 			state:         task.State,
 			quotaRecovery: true,
@@ -262,20 +257,25 @@ func (f *notificationFeed) retainOwnerLocked(owner string) {
 	f.owners[owner] = f.ownerClock
 }
 
-func taskNotificationTitle(state v2.TaskState, number int) string {
+// taskNotificationBody says what happened to the task that the alert's title
+// names. It holds no task number: numbers follow the current list and mean
+// something only beside the task catalog that a voice session holds. It returns
+// "" for a state that alerts nobody. The browser uses the same words; see
+// alertBodies in frontend/src/taskAlerts.ts.
+func taskNotificationBody(state v2.TaskState) string {
 	switch state {
 	case v2.TaskStateWaiting:
-		return fmt.Sprintf("Task #%d is waiting", number)
+		return "Waiting for you"
 	case v2.TaskStateOutOfQuota:
-		return fmt.Sprintf("Task #%d is out of quota", number)
+		return "Out of quota"
 	case v2.TaskStateAsking:
-		return fmt.Sprintf("Task #%d has a question", number)
+		return "Has a question"
 	case v2.TaskStateCrashed:
-		return fmt.Sprintf("Task #%d crashed", number)
+		return "Crashed"
 	case v2.TaskStateFailed:
-		return fmt.Sprintf("Task #%d failed", number)
+		return "Failed"
 	case v2.TaskStateHasPlan:
-		return fmt.Sprintf("Task #%d has a plan ready", number)
+		return "Has a plan ready"
 	default:
 		return ""
 	}

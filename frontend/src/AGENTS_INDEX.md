@@ -90,11 +90,10 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `newBuild.test.ts`: Tests which responses report a new frontend build.
 - `newBuild.ts`: Tracks whether the server serves another frontend build than the one this page runs.
 - `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
-- `pageVisibility.ts`: Shares page visibility between caic tabs, so a hidden tab knows when another one is on screen.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.
-- `quota.ts`: Shared quota helpers for task-card countdowns and recovery notifications.
+- `quota.ts`: Task quota countdown shared by task cards and details.
 - `quotaTargets.test.ts`: Tests quota-aware harness ordering and conservative availability labels.
 - `quotaTargets.ts`: Orders harness choices for quota recovery without claiming unknown capacity.
 - `resourceLevel.test.ts`: Tests host and task level thresholds and host-pressure attribution to the contributing tasks.
@@ -132,6 +131,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `syncActivity.ts`: Folds the records of each push attempt into one entry anchored in the transcript, outside elidable turns.
 - `tailscaleKey.test.ts`: Tests token loading, non-admin hiding, verified saves, tag saves, superseded responses, and expiry wording.
 - `tailscaleKey.ts`: Loads, saves, and removes the server's Tailscale API access token, and saves its node tags, on behalf of an administrator.
+- `taskAlerts.ts`: Decides which task state changes alert the user, and words the alerts as the Go Mode feed does.
 - `taskCards.ts`: Finds the cards of the sidebar task list. The voice task list marks its links with the same attribute.
 - `taskEventTimeline.ts`: Shares current-context history, server summaries, disclosure reads, and turn timelines across selected-task subviews.
 - `taskFile.test.ts`: Tests bounded text and compressed STEP reads, sniffed previews, and transfer cancellation.

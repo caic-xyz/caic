@@ -27,6 +27,7 @@ import type {
   Repo,
   PendingInput,
   Task,
+  TaskState,
   UsageResp,
   ImageConstraints,
   CacheMappingResp,
@@ -53,8 +54,7 @@ import { accountKey, isConfirmedLoggedOut, useAuth } from "./AuthContext";
 import { clearDrafts, saveDrafts, takeDrafts } from "./draftStorage";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
-import { announceVisibility, whenNoPageVisible } from "./pageVisibility";
-import { QuotaRecoveryTracker } from "./quota";
+import { taskAlert } from "./taskAlerts";
 import { taskCard } from "./taskCards";
 import { nextAliveTask, taskIdsAfter } from "./taskSections";
 import { idleTaskStates } from "./taskStates";
@@ -780,49 +780,22 @@ function createAppStore() {
     setPrefEffort(selectedHarness(), selectedModel(), effort);
   };
 
-  // Track previous task states to detect transitions to "waiting".
-  let prevStates = new Map<string, string>();
-  const notifiedTaskIDs = new Set<string>();
-  const dismissAlerts = () => {
-    for (const id of notifiedTaskIDs) notifications.dismissNotification(id);
-    notifiedTaskIDs.clear();
-  };
-  // The visible task list already shows what the alerts announced.
-  const dismissAlertsInView = () => {
-    if (document.visibilityState === "visible") dismissAlerts();
-  };
-  document.addEventListener("visibilitychange", dismissAlertsInView);
-  onCleanup(() => {
-    document.removeEventListener("visibilitychange", dismissAlertsInView);
-    dismissAlerts();
-  });
-  onCleanup(announceVisibility());
-  const notifyTask = (id: string, title: string, tag: string) => {
-    notifiedTaskIDs.add(id);
-    void whenNoPageVisible(() => {
-      // The alert may have been dismissed while the other tabs were checked.
-      if (!notifiedTaskIDs.has(id)) return;
-      notifications.notify(id, title, tag, { enabled: hostMode.browserNotificationsEnabled() });
-    });
-  };
-  const quotaRecoveryTracker = new QuotaRecoveryTracker();
-  const notifyQuotaRecoveries = (currentTasks: Task[]) => {
-    for (const task of quotaRecoveryTracker.update(currentTasks)) {
-      if (selectedId() === task.id) continue;
-      notifyTask(task.id, `${task.title} quota is available`, `caic-event-${task.id}`);
-    }
-  };
+  // Last seen task states, to detect the changes that alert.
+  let prevStates = new Map<string, TaskState>();
+  onCleanup(notifications.followPage());
   const checkAndNotify = (task: Task) => {
-    const needsInput = idleTaskStates.has(task.state);
-    const prevState = prevStates.get(task.id);
-    const prevNeedsInput = prevState !== undefined && idleTaskStates.has(prevState);
-    if (needsInput && prevState === "running" && selectedId() !== task.id) {
-      const outcome = task.state === "out_of_quota" ? "is out of quota" : "is ready";
-      notifyTask(task.id, `${task.title} ${outcome}`, `caic-waiting-${task.id}`);
-    } else if (!needsInput && prevNeedsInput) {
-      notifiedTaskIDs.delete(task.id);
+    const previous = prevStates.get(task.id);
+    if (previous === undefined || previous === task.state) return;
+    const alert = taskAlert(previous, task);
+    if (alert === null) {
       notifications.dismissNotification(task.id);
+      return;
     }
+    notifications.notify(
+      task.id,
+      { ...alert, tag: `caic-task-${task.id}`, open: () => navigateToTask(task.id) },
+      { enabled: hostMode.browserNotificationsEnabled() },
+    );
   };
   const applyAuthoritativeTask = (task: Task) => {
     const previous = tasks().find((candidate) => candidate.id === task.id);
@@ -830,7 +803,6 @@ function createAppStore() {
     checkAndNotify(task);
     prevStates.set(task.id, task.state);
     upsertTask(task);
-    notifyQuotaRecoveries(tasks());
   };
   const applyTaskPatch = (id: string, patch: Record<string, unknown>) => {
     if (patch["state"] === "purged") {
@@ -839,9 +811,9 @@ function createAppStore() {
       invalidateTaskDiff(id);
     }
     if (typeof patch["state"] === "string") {
-      const newState = patch["state"];
+      const newState = patch["state"] as TaskState;
       const existing = tasks().find((task) => task.id === id);
-      if (existing) checkAndNotify({ ...existing, state: newState } as Task);
+      if (existing) checkAndNotify({ ...existing, state: newState });
       prevStates.set(id, newState);
     }
     setTasks((prev) => {
@@ -852,7 +824,6 @@ function createAppStore() {
       next[idx] = applyWirePatch(current, patch);
       return next;
     });
-    notifyQuotaRecoveries(tasks());
   };
 
   const updateWellKnownCacheSizes = (sizes: CacheSize[]) => {
@@ -1240,7 +1211,6 @@ function createAppStore() {
               setTaskSnapshotComplete(complete);
               if (complete) setInitialTasksReady(true);
               setTaskStreamReady(true);
-              notifyQuotaRecoveries(reconciled);
               if (event.focus && event.focus !== latestFocus) {
                 latestFocus = event.focus;
                 setTaskFocusRequest(event.focus);
@@ -1282,7 +1252,6 @@ function createAppStore() {
             prevStates.delete(event.delete);
             forgetTask(event.delete);
             setTasks((prev) => prev.filter((t) => t.id !== event.delete));
-            notifyQuotaRecoveries(tasks());
           } else if (event.kind === "repos" && event.repos) {
             const updatedRepos = event.repos;
             setRepos((prev) => {

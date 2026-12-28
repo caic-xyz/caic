@@ -1,31 +1,4 @@
-// Shared quota helpers for task-card countdowns and recovery notifications.
-
-import type { Task } from "@sdk/types.gen";
-
-/** Tracks out-of-quota tasks and reports their one-time recovery transition. */
-export class QuotaRecoveryTracker {
-  private blockedTaskIDs = new Set<string>();
-
-  /**
-   * Records the current quota state and returns tasks that went from out of quota to waiting.
-   * Tasks that leave for another state are not reported: they are no longer blocked on quota.
-   */
-  update(tasks: Task[]): Task[] {
-    const nextBlockedTaskIDs = new Set<string>();
-    const recovered: Task[] = [];
-
-    for (const task of tasks) {
-      if (task.state === "out_of_quota") {
-        nextBlockedTaskIDs.add(task.id);
-      } else if (task.state === "waiting" && this.blockedTaskIDs.has(task.id)) {
-        recovered.push(task);
-      }
-    }
-
-    this.blockedTaskIDs = nextBlockedTaskIDs;
-    return recovered;
-  }
-}
+// Task quota countdown shared by task cards and details.
 
 export function formatQuotaCountdown(resetsAt: Date | undefined, now: number): string {
   const diffMs = (resetsAt?.getTime() ?? Number.NaN) - now;
