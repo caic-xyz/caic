@@ -19,6 +19,8 @@ jobs:
           - ubuntu-latest
           - macos-latest
     runs-on: ${{ matrix.os }}
+    # A step can hang, such as a checkout, and the default limit is 6 hours.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         # The SDK check compares with the previous release tag.
@@ -72,6 +74,7 @@ jobs:
   screenshots:
     name: "screenshots: ubuntu-latest"
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         # Generating the SDKs compares with the previous release tag.
@@ -102,6 +105,7 @@ jobs:
   smoke:
     name: "smoke: ubuntu-latest"
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Use scratch storage for md images and Go temporary files

@@ -6,6 +6,9 @@ After changes to the built assets,
 `make build` regenerates the tracked `backend/frontend/dist/*.br` files; CI
 fails if the build leaves the worktree dirty.
 
+After changes to what the interface renders, run `make screenshots-update` and
+commit the images it rewrites in `e2e/screenshots/`; CI fails when one is stale.
+
 ## Test Local Go Mode Changes
 
 Use a temporary link to test unreleased `~/src/gomode` frontend changes:
