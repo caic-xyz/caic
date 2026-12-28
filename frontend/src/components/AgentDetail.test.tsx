@@ -3,7 +3,7 @@ import { defined, fixtureHistoryResponse, historyManifest, historyResponse } fro
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { Router } from "@solidjs/router";
-import { render, screen, cleanup, waitFor } from "@solidjs/testing-library";
+import { render, screen, cleanup, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { FakeEventSource } from "@tests/eventSource";
@@ -106,13 +106,20 @@ describe("subagent view", () => {
       index: 0,
       message: { kind: "text", ts: recordID * 1000, source: { agentID: "child" }, text: { text } },
     });
+    const loaded = (recordID: number, skill: string): HistoryEvent => ({
+      recordID,
+      index: 0,
+      message: { kind: "skillLoad", ts: recordID * 1000, source: { agentID: "child" }, skillLoad: { skill } },
+    });
     const events = [
       run(1, "001", "running", "first prompt"),
       said(2, "first work"),
-      run(3, "001", "completed", "first result"),
-      run(4, "002", "running", "second prompt"),
-      said(5, "second work"),
-      run(6, "002", "completed", "second result"),
+      loaded(3, "first-skill"),
+      run(4, "001", "completed", "first result"),
+      run(5, "002", "running", "second prompt"),
+      said(6, "second work"),
+      loaded(7, "second-skill"),
+      run(8, "002", "completed", "second result"),
     ];
     vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
@@ -121,8 +128,8 @@ describe("subagent view", () => {
     const activity: HistoryActivity = {
       ...defined(historyManifest(events, "").metadata.activities?.[0]),
       runs: [
-        { runID: "001", sectionID: "1", status: "completed", startedAt: new Date(1000), endedAt: new Date(3000) },
-        { runID: "002", sectionID: "1", status: "completed", startedAt: new Date(4000), endedAt: new Date(6000) },
+        { runID: "001", sectionID: "1", status: "completed", startedAt: new Date(1000), endedAt: new Date(4000) },
+        { runID: "002", sectionID: "1", status: "completed", startedAt: new Date(5000), endedAt: new Date(8000) },
       ],
     };
     const [current, setCurrent] = createSignal(0);
@@ -144,6 +151,9 @@ describe("subagent view", () => {
       await waitFor(() => expect(view).toHaveTextContent(`${own} work`));
       expect(view).toHaveTextContent(`${own} prompt`);
       expect(view).toHaveTextContent(`${own} result`);
+      expect(within(view).getByRole("navigation", { name: "Skills loaded in this run" })).toHaveTextContent(
+        `${own}-skill`,
+      );
       expect(view).not.toHaveTextContent(other);
       expect(view).toHaveTextContent(`${i + 1} of 2`);
       expect(screen.getByRole("button", { name: "Previous subagent" }).hasAttribute("disabled")).toBe(i === 0);

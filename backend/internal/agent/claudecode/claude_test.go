@@ -182,8 +182,8 @@ func (f *fakeConn) ReadMessages(_ io.ReadCloser, intercept agent.MessageIntercep
 
 // TestWireFormatSkillAndModel tests the stateful ParseMessage behavior:
 // Skill tool results stay suppressed, analytics reads stay at the invocation,
-// only a successful main-agent Skill call loads a skill, and model-less usage
-// records are attributed to the session's active model.
+// only a successful Skill call loads a skill, and model-less usage records
+// are attributed to the session's active model.
 func TestWireFormatSkillAndModel(t *testing.T) {
 	t.Parallel()
 	const (
@@ -327,42 +327,37 @@ func TestWireFormatSkillAndModel(t *testing.T) {
 		}
 	})
 
-	t.Run("SubagentCallLoadsNothing", func(t *testing.T) {
+	t.Run("ConcurrentAgentsKeepTheirInjectedPaths", func(t *testing.T) {
 		t.Parallel()
-		perLine := parse(t, childUse, childResult, childInjection, otherResult)
-		if got := loads(perLine); len(got) != 0 {
-			t.Errorf("loads = %+v, want none", got)
+		// Each agent's injection follows records of the other agent.
+		perLine := parse(t, mainUse, childUse, mainResult, childResult, injection, childInjection)
+		want := []agent.SkillLoadMessage{
+			{Skill: "code-quality", Path: "/home/user/.claude/skills/code-quality/SKILL.md"},
+			{Source: v4.MessageSource{DelegationToolUseID: "agent_1"}, Skill: "review", Path: "/home/user/.claude/skills/review/SKILL.md"},
 		}
-		if len(perLine[0]) != 1 {
-			t.Fatalf("msgs = %#v, want the analytics read", perLine[0])
-		}
-		if read, ok := perLine[0][0].(*agent.SkillReadMessage); !ok || read.Skill != "review" {
-			t.Errorf("msgs[0] = %#v, want the review read", perLine[0][0])
+		if got := loads(perLine); !reflect.DeepEqual(got, want) {
+			t.Errorf("loads = %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("SubagentFileReadLoadsNothing", func(t *testing.T) {
+	t.Run("SubagentFileReadKeepsItsSource", func(t *testing.T) {
 		t.Parallel()
-		read := func(parent string) string {
-			return `{"type":"assistant","parent_tool_use_id":` + parent + `,"message":{"model":"m","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/home/user/.agents/skills/review/SKILL.md"}}],"usage":{}}}`
+		perLine := parse(t, `{"type":"assistant","parent_tool_use_id":"agent_1","message":{"model":"m","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/home/user/.agents/skills/review/SKILL.md"}}],"usage":{}}}`)
+		want := []agent.SkillLoadMessage{{Source: v4.MessageSource{DelegationToolUseID: "agent_1"}, Skill: "review", Path: "/home/user/.agents/skills/review/SKILL.md", SourceToolUseID: "t1"}}
+		if got := loads(perLine); !reflect.DeepEqual(got, want) {
+			t.Errorf("loads = %+v, want %+v", got, want)
 		}
-		for _, line := range []struct {
-			parent string
-			loads  int
-		}{{"null", 1}, {`"agent_1"`, 0}} {
-			msgs := parse(t, read(line.parent))[0]
-			var reads, got int
-			for _, m := range msgs {
-				switch m.(type) {
-				case *agent.SkillReadMessage:
-					reads++
-				case *agent.SkillLoadMessage:
-					got++
-				}
-			}
-			if reads != 1 || got != line.loads {
-				t.Errorf("parent %s: reads = %d, loads = %d, want 1 and %d", line.parent, reads, got, line.loads)
-			}
+	})
+
+	t.Run("BackgroundSubagentCallOutlivesTheTurn", func(t *testing.T) {
+		t.Parallel()
+		perLine := parse(t, childUse, turnResult, childResult, childInjection)
+		if len(perLine[2]) != 0 {
+			t.Errorf("msgs = %#v, want the Skill result suppressed", perLine[2])
+		}
+		got := loads(perLine)
+		if len(got) != 1 || got[0].Skill != "review" || got[0].Path != "/home/user/.claude/skills/review/SKILL.md" {
+			t.Errorf("loads = %+v, want review with its path", got)
 		}
 	})
 

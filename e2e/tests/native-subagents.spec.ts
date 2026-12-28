@@ -20,6 +20,10 @@ for (const width of [390, 1280]) {
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/agents\//);
       await expect(view.getByText("Read me before you judge me.")).toBeVisible();
+      await expect(
+        view.getByRole("navigation", { name: "Skills loaded in this run" }).getByRole("link", { name: "review" }),
+      ).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Loaded skills" })).toHaveCount(0);
       await expect(cards.first()).toHaveAttribute("aria-current", "page");
       // The conversation stays beside the view when there is room for both.
       await expect(conversation).toBeVisible({ visible: width === 1280 });

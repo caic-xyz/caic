@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -214,8 +215,8 @@ type wireFormat struct {
 	turnQueue          turnQueue
 	widgetTracker      *WidgetTracker
 	// pendingSkillUses maps a Skill tool use ID to the skill its success
-	// loads into the main context, until the paired tool result arrives. The
-	// value is empty for a call naming no skill and for a subagent's call.
+	// loads into the calling agent's context, until the paired tool result
+	// arrives. The value is empty for a call naming no skill.
 	pendingSkillUses map[agent.ToolKey]string
 	// foregroundBash holds the Bash calls whose result will carry their output,
 	// until it arrives. A call interrupted before its result stays.
@@ -223,12 +224,13 @@ type wireFormat struct {
 	// askSources retains Ask ownership across controls and retries until completion.
 	askSources       map[agent.ToolKey]v4.MessageSource
 	questionRequests map[string]recordedQuestion
-	// loadedSkill is the skill whose Skill call succeeded. Its load waits one
-	// record for the synthetic injection that names the skill directory.
-	loadedSkill *agent.SkillLoadMessage
-	// skills lists the skills that the Skill tool loaded in this session, each
-	// once. Claude Code re-attaches them to the context after a compaction and
-	// reports that only in its own transcript; see EVIDENCE.md.
+	// loadedSkills holds, per agent, the skill whose Skill call succeeded. Its
+	// load waits for that agent's next record, the synthetic injection that names
+	// the skill directory; records of concurrent agents can arrive in between.
+	loadedSkills map[agent.ToolKey]*agent.SkillLoadMessage
+	// skills lists the skills that the main agent's Skill calls loaded in this
+	// session, each once. Claude Code re-attaches them to the context after a
+	// compaction and reports that only in its own transcript; see EVIDENCE.md.
 	skills []agent.SkillFile
 }
 
@@ -246,6 +248,7 @@ func newWireFormat() *wireFormat {
 		turnQueue:          turnQueue{queued: make(map[string]string), childTools: make(map[string]struct{})},
 		widgetTracker:      newWidgetTracker(),
 		pendingSkillUses:   make(map[agent.ToolKey]string),
+		loadedSkills:       make(map[agent.ToolKey]*agent.SkillLoadMessage),
 		foregroundBash:     make(map[agent.ToolKey]struct{}),
 		askSources:         make(map[agent.ToolKey]v4.MessageSource),
 		questionRequests:   make(map[string]recordedQuestion),
@@ -258,22 +261,19 @@ func newWireFormat() *wireFormat {
 // tracking for streaming deltas, session-model attribution for model-less
 // usage records, Skill tool-result suppression, and skill loads.
 //
-// The analytics SkillReadMessage stays at the Skill invocation. A main-agent
-// call that succeeds also yields a SkillLoadMessage on the record that follows
-// its tool result: Claude Code names the skill directory only in that
+// The analytics SkillReadMessage stays at the Skill invocation. A call that
+// succeeds also yields a SkillLoadMessage on the calling agent's next record
+// after its tool result: Claude Code names the skill directory only in that
 // synthetic injection. For a skill loaded before a compaction, the injection
-// names no directory and the load takes the earlier path. Each compaction
-// boundary is followed by a load of every skill that the Skill tool loaded,
-// because they stay in context; a skill opened as a file does not. A subagent
-// record carries parent_tool_use_id; its loads are not in the main
-// context, so the wire layer drops them.
+// names no directory and the main agent's load takes the earlier path. Each
+// compaction boundary is followed by a load of every skill that the main
+// agent's Skill calls loaded, because they stay in context; a skill opened as a
+// file does not. A subagent's load carries the subagent's provenance.
 func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	msgs, record, err := parseMessageWithTracker(line, w.widgetTracker)
 	if err != nil {
 		return nil, err
 	}
-	loaded := w.loadedSkill
-	w.loadedSkill = nil
 	for _, message := range msgs {
 		if init, ok := message.(*agent.InitMessage); ok && init.SessionID != "" && !record.source.IsChild() {
 			if init.SessionID != w.sessionID {
@@ -425,20 +425,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		w.retireQuestion(record.cancelRequestID)
 	}
 	msgs = w.apply(&record.source, record.reasoningEstimate, msgs, line)
-	if loaded != nil && agent.ToolKeyForSource(loaded.Provenance(), "") == agent.ToolKeyForSource(&record.source, "") {
-		loaded.Path = skillPath(record.user)
-	}
-	if loaded != nil {
-		i := slices.IndexFunc(w.skills, func(f agent.SkillFile) bool { return f.Name == loaded.Skill })
-		switch {
-		case i < 0:
-			w.skills = append(w.skills, agent.SkillFile{Name: loaded.Skill, Path: loaded.Path})
-		case loaded.Path == "":
-			loaded.Path = w.skills[i].Path
-		default:
-			w.skills[i].Path = loaded.Path
-		}
-	}
+	loads := w.releaseLoads(&record)
 	var boundary *agent.SystemMessage
 	out := msgs[:0]
 	for _, msg := range msgs {
@@ -452,21 +439,13 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 			// Track the read so its paired tool result stays suppressed, even
 			// when the read itself is dropped below for lacking a skill name.
 			if m.ToolUseID != "" {
-				load := m.Skill
-				if subagent {
-					load = ""
-				}
-				w.pendingSkillUses[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)] = load
+				w.pendingSkillUses[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)] = m.Skill
 			}
 			if m.Skill == "" {
 				// Parse-level placeholder for an unexpected Skill input shape;
 				// keep it out of the timeline like the pre-skill-read behavior.
 				keep = false
 			}
-		case *agent.SkillLoadMessage:
-			// An inferred load from a file read; a subagent's read is not in
-			// the main context.
-			keep = !subagent
 		case *agent.ToolResultMessage:
 			if load, ok := w.pendingSkillUses[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)]; ok {
 				delete(w.pendingSkillUses, agent.ToolKeyForSource(m.Provenance(), m.ToolUseID))
@@ -474,20 +453,24 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 				// itself is already recorded.
 				keep = false
 				if load != "" && m.Error == "" {
-					if w.loadedSkill != nil {
-						// Another success before the next record; no
+					caller := agent.ToolKeyForSource(m.Provenance(), "")
+					if previous := w.loadedSkills[caller]; previous != nil {
+						// Another success before the agent's next record; no
 						// injection can name both directories.
-						out = append(out, w.loadedSkill)
+						out = append(out, previous)
 					}
-					w.loadedSkill = &agent.SkillLoadMessage{Source: *m.Provenance(), Skill: load}
+					w.loadedSkills[caller] = &agent.SkillLoadMessage{Source: *m.Provenance(), Skill: load}
 				}
 			}
 		case *agent.ResultMessage:
 			if m.Source.IsChild() {
 				break
 			}
-			// A turn boundary drops skill reads whose result never arrived.
-			clear(w.pendingSkillUses)
+			// A turn boundary drops the main agent's skill reads whose result
+			// never arrived. A background subagent's calls outlive the turn.
+			maps.DeleteFunc(w.pendingSkillUses, func(key agent.ToolKey, _ string) bool {
+				return key.DelegationToolUseID == ""
+			})
 		}
 		if keep {
 			out = append(out, msg)
@@ -504,8 +487,8 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		}
 		out = append(retired, out...)
 	}
-	if loaded != nil {
-		out = append([]agent.Message{loaded}, out...)
+	if len(loads) != 0 {
+		out = append(loads, out...)
 	}
 	return w.addBashOutput(record.user, out), nil
 }
@@ -626,6 +609,40 @@ func (w *wireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 // NewStreamTrim implements agent.StreamTrimmer; see stream_trim.go.
 func (*wireFormat) NewStreamTrim() agent.StreamTrim {
 	return &streamTrim{stopped: make(map[streamBlock]struct{})}
+}
+
+// releaseLoads returns the pending skill loads that the record settles: its own
+// agent's, with the directory that the record names, and the main agent's of a
+// session that the record's session replaced.
+func (w *wireFormat) releaseLoads(record *decodedLine) []agent.Message {
+	var out []agent.Message
+	owner := agent.ToolKeyForSource(&record.source, "")
+	if owner.ThreadID != "" && !record.source.IsChild() {
+		for key, load := range w.loadedSkills {
+			if key.DelegationToolUseID == "" && key.ThreadID != owner.ThreadID {
+				delete(w.loadedSkills, key)
+				out = append(out, load)
+			}
+		}
+	}
+	load := w.loadedSkills[owner]
+	if load == nil {
+		return out
+	}
+	delete(w.loadedSkills, owner)
+	load.Path = skillPath(record.user)
+	if !load.Source.IsChild() {
+		i := slices.IndexFunc(w.skills, func(f agent.SkillFile) bool { return f.Name == load.Skill })
+		switch {
+		case i < 0:
+			w.skills = append(w.skills, agent.SkillFile{Name: load.Skill, Path: load.Path})
+		case load.Path == "":
+			load.Path = w.skills[i].Path
+		default:
+			w.skills[i].Path = load.Path
+		}
+	}
+	return append(out, load)
 }
 
 // noBashOutput is the text Claude Code reports for a command that printed

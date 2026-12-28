@@ -1,4 +1,4 @@
-// AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
+// AgentDetail shows one subagent run beside the conversation: its loaded skills, prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
 
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show } from "solid-js";
 import { A } from "@solidjs/router";
@@ -19,6 +19,7 @@ import { aggregateMessageGroups, IncrementalMessageGrouper } from "../grouping";
 import { createActivityHistory } from "../historyDisclosure";
 import type { AgentListNavigationState } from "../openAgent";
 import { createHistoryScroll } from "../historyScroll";
+import { loadedSkills } from "../loadedSkills";
 import { NativeActivityTracker, nativeTerminal } from "../nativeSubagents";
 import { abortOnUserScroll, REVEAL_TIMEOUT_MS, revealElement, waitForElement } from "../revealElement";
 import { useTaskStartDir, useTaskTimeline } from "../TaskTimelineContext";
@@ -28,6 +29,7 @@ import HistoryStatus from "./HistoryStatus";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import { NativeAgentSummary } from "./NativeSubagents";
 import RetryButton from "./RetryButton";
+import SkillStrip from "./SkillStrip";
 import TaskViewHeader from "./TaskViewHeader";
 import { TaskStartDirContext } from "./ToolCallCard";
 import { GroupContent, GroupTiming, hasGroupTiming } from "./TranscriptGroup";
@@ -178,6 +180,7 @@ function AgentTranscript(props: {
     undefined,
     { equals: false },
   );
+  const skills = createMemo(() => loadedSkills(messages()));
   const tracker = new NativeActivityTracker();
   const folded = createMemo(() => tracker.derive(messages()).find((value) => value.id === activity().id));
 
@@ -241,6 +244,7 @@ function AgentTranscript(props: {
       onClick={(event) => scroll.openToolCall(event)}
     >
       <div ref={content} class={styles.content}>
+        <SkillStrip taskId={props.taskId} skills={skills()} label="Skills loaded in this run" />
         <Show when={folded()?.prompt}>
           {(prompt) => (
             <section aria-label="Prompt">

@@ -1158,6 +1158,14 @@ def emit_native_subagents_turn(turns: int) -> None:
                 },
             }
         )
+    emit(
+        {
+            "type": "skill_load",
+            "skill": "review",
+            "path": "/home/user/.agents/skills/review/SKILL.md",
+            "source": {"agentID": "token-validation" if visual else "joker"},
+        }
+    )
     for identity, status, result in (
         (
             "joker",

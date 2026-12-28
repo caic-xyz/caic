@@ -1613,7 +1613,7 @@ func TestWireFormat(t *testing.T) {
 			}
 		}
 	})
-	t.Run("ChildThreadSkillReadLoadsNothing", func(t *testing.T) {
+	t.Run("ChildThreadSkillLoadKeepsItsSource", func(t *testing.T) {
 		t.Parallel()
 		// Observed shape: spawned child threads run the same
 		// skill read as the root thread on the root session's wire.
@@ -1621,25 +1621,25 @@ func TestWireFormat(t *testing.T) {
 		if _, err := wire.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"thread/started","params":{"thread":{"id":"root"}}}`)); err != nil {
 			t.Fatal(err)
 		}
-		for _, line := range []struct {
-			thread string
-			loads  int
-		}{{"child", 0}, {"root", 1}} {
-			msgs, err := wire.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"item/started","params":{"item":{"id":"item_` + line.thread + `","type":"commandExecution","command":"cat /home/user/.agents/skills/code-quality/SKILL.md","cwd":"/repo","status":"inProgress"},"threadId":"` + line.thread + `","turnId":"turn_1"}}`))
+		for _, thread := range []string{"child", "root"} {
+			msgs, err := wire.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"item/started","params":{"item":{"id":"item_` + thread + `","type":"commandExecution","command":"cat /home/user/.agents/skills/code-quality/SKILL.md","cwd":"/repo","status":"inProgress"},"threadId":"` + thread + `","turnId":"turn_1"}}`))
 			if err != nil {
 				t.Fatal(err)
 			}
 			var reads, loads int
 			for _, m := range msgs {
-				switch m.(type) {
+				switch m := m.(type) {
 				case *agent.SkillReadMessage:
 					reads++
 				case *agent.SkillLoadMessage:
 					loads++
+					if m.Source.ThreadID != thread || m.Source.IsChild() != (thread == "child") {
+						t.Errorf("%s thread: load source = %+v", thread, m.Source)
+					}
 				}
 			}
-			if reads != 1 || loads != line.loads {
-				t.Errorf("%s thread: reads = %d, loads = %d, want 1 and %d", line.thread, reads, loads, line.loads)
+			if reads != 1 || loads != 1 {
+				t.Errorf("%s thread: reads = %d, loads = %d, want 1 and 1", thread, reads, loads)
 			}
 		}
 	})

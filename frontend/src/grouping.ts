@@ -1035,11 +1035,7 @@ class RawGroupStream {
         // Metadata-only; repository summaries load the current diff state separately.
         return PUSH_NOOP;
       case "skillLoad":
-        if (isChildEvent(ev)) {
-          this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);
-          return PUSH_STRUCTURAL;
-        }
-        // Rendered by TaskDetail's loaded-skill links.
+        // Rendered by the loaded-skill links of TaskDetail and AgentDetail.
         return PUSH_NOOP;
       case "thinking": {
         // A final thinking event replaces any preceding thinkingDelta: either

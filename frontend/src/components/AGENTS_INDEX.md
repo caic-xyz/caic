@@ -9,7 +9,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
 - `AgentDetail.module.css`: Styles for one subagent run's view: header summary, run stepper, and scrolling transcript.
 - `AgentDetail.test.tsx`: Tests one subagent run's view: per-run content, live suffixes, cancellation, result echoes, and the revealed tool call.
-- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
+- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its loaded skills, prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
 - `AgentList.module.css`: Styles for the list of a task's subagent runs.
 - `AgentList.tsx`: AgentList lists every subagent run of a task in the order of its conversation rows, including runs inside collapsed contexts.
 - `AgentTimeLabel.module.css`: Styles for the subagent count and time on collapsible transcript rows.
@@ -154,8 +154,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `SetupHistory.module.css`: Collapsible container setup log disclosure and preformatted output.
 - `SetupHistory.test.tsx`: Tests SetupHistory open-by-default log loading and retry recovery on failed setup reads.
 - `SetupHistory.tsx`: SetupHistory lazily discloses container setup logs and collapses automatically once the agent starts.
-- `SkillStrip.module.css`: Loaded skill strip and links for task contexts, archived sessions, and child transcripts.
-- `SkillStrip.tsx`: SkillStrip renders loaded skill links for a task context, archived section, or child transcript.
+- `SkillStrip.module.css`: Loaded skill strip and links for task contexts, archived sessions, and subagent runs.
+- `SkillStrip.tsx`: SkillStrip renders loaded skill links for a task context, archived section, or subagent run.
 - `StatsCharts.module.css`: Styles for compact task resource, token, and tool-time charts.
 - `StatsCharts.tsx`: Shared resource history charts plus the task's per-turn token lanes and its tool-time breakdown.
 - `StatsIcon.module.css`: Styles for the compact task Performance route link.

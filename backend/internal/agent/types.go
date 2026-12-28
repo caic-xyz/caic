@@ -198,8 +198,7 @@ type ToolUseMessage struct {
 // reads keep their ordinary tool presentation.
 //
 // A reported read counts the invocation at its timestamp, whatever its
-// outcome and whichever agent made it; [SkillLoadMessage] reports what entered
-// the main agent's context.
+// outcome; [SkillLoadMessage] reports what entered an agent's context.
 //
 // Its JSON encoding is derived from harness records on replay; keep JSON
 // field names and their meanings backward-compatible with logs written by
@@ -223,10 +222,11 @@ type SkillReadMessage struct {
 	Inferred bool `json:"inferred,omitzero"`
 }
 
-// SkillLoadMessage records that a skill entered the main agent's context, or
-// stayed in it through a compaction. The loads after a compaction boundary are
-// the skills of the new context. A failed call and a subagent's load produce none. It is never rendered as a
-// timeline entry.
+// SkillLoadMessage records that a skill entered the context of the agent that
+// its Source names, or stayed in the main agent's through a compaction. The
+// loads after a compaction boundary are the skills of the new context. A failed
+// call produces none, nor does a subagent whose harness does not stream its tool
+// calls. It is never rendered as a timeline entry.
 //
 // A harness-reported load (Claude Code's Skill tool) is emitted confirmed. An
 // inferred load carries SourceToolUseID and is confirmed by [SkillReadTracker]

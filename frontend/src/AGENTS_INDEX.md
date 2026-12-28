@@ -79,6 +79,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `images.ts`: Owns Blob draft previews, picker validation, queued attachment restoration, and browser captures.
 - `index.tsx`: Application entry point — mounts the router and top-level providers.
 - `liveDuration.ts`: Reactive elapsed durations tick only while an observed operation is running.
+- `loadedSkills.test.ts`: Tests loadedSkills merging of repeated, pathless, and home-relative loads.
+- `loadedSkills.ts`: Lists the skills that a subagent run loaded, merging repeated loads of one skill.
 - `localServer.ts`: Loopback origin detection: navigator.onLine describes network interfaces,
 - `logos.ts`: Maps quota providers and coding-agent harnesses to Vite-bundled, content-hashed logo URLs.
 - `menuFocus.ts`: Moves keyboard focus between the enabled items of an open menu.

@@ -352,6 +352,7 @@ func TestSectionIndex(t *testing.T) {
 			{Kind: v2.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Model: "gpt-6.2-sol", Effort: "medium", Prompt: strings.Repeat("prompt", 100), Status: v2.EventNativeSubagentStatusRunning}},
 			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality"}},
 			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality", Path: "/quality/SKILL.md"}},
+			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "child-skill"}, Source: v2.EventMessageSource{AgentID: "child"}},
 			{Kind: v2.EventKindResult, Ts: 300, Result: &v2.EventResult{Result: strings.Repeat("result", 100), Duration: 0.1, DurationAPI: 0.05, Usage: v2.EventUsage{InputTokens: 10}}},
 			{Kind: v2.EventKindSystem, System: &v2.EventSystem{Subtype: "compact_boundary"}},
 			{Kind: v2.EventKindNativeSubagent, Ts: 400, NativeSubagent: &v2.EventNativeSubagent{ID: "child", Status: v2.EventNativeSubagentStatusCompleted, Result: strings.Repeat("child result", 100)}},

@@ -237,7 +237,9 @@ matching transcript records.
 
 A subagent's assistant and user records carry `parent_tool_use_id`, the
 delegating tool use. Its `Skill` calls and file reads load nothing into the
-main context. A `role: user` record's inline `tool_result.tool_use_id` pairs
+main context. The injection after its successful `Skill` call carries the same
+`parent_tool_use_id`: the 400 newest files of a local task cache hold 286 such
+calls and 262 injections that name a directory. A `role: user` record's inline `tool_result.tool_use_id` pairs
 with the child's own invocation; the enclosing `parent_tool_use_id` identifies
 delegation ownership, not the completed tool. Role-less direct result bodies
 carry their top-level tool reference without delegation ownership.

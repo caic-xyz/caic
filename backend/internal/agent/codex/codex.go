@@ -756,15 +756,11 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 	if record.turnCompleted != nil && record.source.IsChild() {
 		msgs = nil
 	}
-	// Child reads count in analytics; their loads never enter root context, and
-	// a child turn start cannot start the parent turn.
+	// A child turn start cannot start the parent turn.
 	if record.source.IsChild() {
 		msgs = slices.DeleteFunc(msgs, func(m agent.Message) bool {
-			switch m.(type) {
-			case *agent.SkillLoadMessage, *agent.TurnStartedMessage:
-				return true
-			}
-			return false
+			_, ok := m.(*agent.TurnStartedMessage)
+			return ok
 		})
 	}
 	commands, err := w.backgroundCommands.parse(codex.Method(probe.Method), &record)
@@ -1064,8 +1060,7 @@ func (w *wireFormat) scopeSource(s *taskslogv4.MessageSource) {
 
 // rootThreadID returns the session's root thread ID, or "" before the wire has
 // seen thread/started. A child thread's turn completion and items are compared
-// against it to keep the child's result out of the parent turn and its skill
-// loads out of the main context.
+// against it to keep the child's result out of the parent turn.
 func (w *wireFormat) rootThreadID() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()

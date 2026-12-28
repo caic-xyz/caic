@@ -896,6 +896,9 @@ describe("TaskDetail", () => {
     expect(
       within(screen.getByRole("navigation", { name: "Loaded skills" })).getByText("root-skill"),
     ).toBeInTheDocument();
+    expect(within(agent).getByRole("navigation", { name: "Skills loaded in this run" })).toHaveTextContent(
+      "child-skill",
+    );
     const progress = screen.getByText("Todos 0/1").closest("details");
     expect(progress?.textContent).toContain("Root todo");
     expect(progress?.textContent).not.toContain("Child todo");

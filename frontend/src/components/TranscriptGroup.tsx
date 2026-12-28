@@ -22,7 +22,6 @@ import { inputImageViewURL } from "../runtimePath";
 import AskQuestionCard from "./AskQuestionCard";
 import { TurnDurationLink } from "./InvocationDurations";
 import Markdown, { MarkdownRawToolbar } from "./Markdown";
-import SkillStrip from "./SkillStrip";
 import ThinkingCard from "./ThinkingCard";
 import TimingIcon from "./TimingIcon";
 import { toolGroupWork, ToolMessageGroup, toolResultText } from "./ToolCallCard";
@@ -128,7 +127,7 @@ export function GroupContent(props: {
       </Match>
       <Match when={group().kind === "other"}>
         <For each={group().events}>
-          {(ev) => <MessageItem ev={ev} taskId={props.taskId} turnTiming={props.turnTiming(ev)} now={props.now()} />}
+          {(ev) => <MessageItem ev={ev} turnTiming={props.turnTiming(ev)} now={props.now()} />}
         </For>
       </Match>
     </Switch>
@@ -305,7 +304,7 @@ function RateLimitBanner(props: { ev: EventMessage; now: number }) {
   );
 }
 
-function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: HistoryTurn; now: number }) {
+function MessageItem(props: { ev: EventMessage; turnTiming?: HistoryTurn; now: number }) {
   return (
     <Switch>
       <Match when={props.ev.rateLimit}>
@@ -322,13 +321,6 @@ function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: His
             </div>
           )}
         </For>
-      </Match>
-      <Match when={props.ev.skillLoad}>
-        <SkillStrip
-          taskId={props.taskId}
-          skills={props.ev.skillLoad ? [props.ev.skillLoad] : []}
-          label="Child loaded skill"
-        />
       </Match>
       <Match
         when={
