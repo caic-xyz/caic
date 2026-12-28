@@ -22,6 +22,7 @@ import {
   visualEpoch,
   visualPositionTime,
   visualRecordStrideMs,
+  visualRecordTime,
   visualTurnLengthMs,
 } from "./visual-fixtures";
 import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
@@ -44,6 +45,11 @@ export interface VisualPage {
    *  fixed clock shows its running tool calls with live times. Call before the
    *  page first loads the task's history. */
   startHistoryAt(id: string, startMs: number): void;
+  /** Keeps the time between a task's records instead of spacing them evenly,
+   *  counted from the first record after the prompt. For a scenario that its
+   *  fixture clock times across several turns. Call before the page first loads
+   *  the task's history. */
+  keepRecordTimes(id: string): void;
   /** Advertises the embedded voice gateway with these voice choices, so the
    *  next load shows the idle browser voice bar. Call before that load. */
   advertiseVoice(choices: VoiceChoicesResp): Promise<void>;
@@ -54,6 +60,9 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   // Histories are re-timed from the real task start, which is later than the
   // fixed clock: running work reads 0ms unless its scene moves the history.
   const historyStartByTask = new Map<string, number>();
+  const keptTasks = new Set<string>();
+  // The recorded time that a kept task's history starts from, once its manifest loaded.
+  const recordedOrigins = new Map<string, number>();
   const historyClock = (task: Task) => {
     const taskStart = task.startedAt?.getTime();
     if (taskStart === undefined) throw new Error("Visual task has no start timestamp");
@@ -84,6 +93,11 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   });
   await page.route(apiRoute("/usage/dashboard"), (route) => route.fulfill({ json: toWire(usageHistory()) }));
   await page.route(apiRoute("/server/system-stats"), (route) => route.fulfill({ json: toWire(systemStats()) }));
+  const recordedOrigin = (id: string) => {
+    const origin = recordedOrigins.get(id);
+    if (origin === undefined) throw new Error(`Visual history loaded before its manifest: ${id}`);
+    return origin;
+  };
   const historyResponse = async (route: Route) => {
     const response = await route.fetch();
     if (!response.ok()) throw new Error(`Visual history fetch failed: ${response.status()}`);
@@ -115,10 +129,17 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         const command = event.message.backgroundCommand;
         return command ? [[event.recordID, event.index, command.id, command.status]] : [];
       });
+      if (keptTasks.has(task.id)) {
+        const input = manifest.metadata.initialInput;
+        const first = input && validated.find((event) => event.recordID > input.recordID);
+        if (!first) throw new Error(`Visual history has no record after the prompt: ${task.id}`);
+        recordedOrigins.set(task.id, first.message.ts);
+      }
+      const origin = recordedOrigins.get(task.id) ?? null;
       const normalized = await page.evaluate(
-        ({ id, taskStart, start, timestamps, lifecycles, manifest }) => {
+        ({ id, taskStart, start, origin, timestamps, lifecycles, manifest }) => {
           const event = new CustomEvent("caic-visual-history", {
-            detail: { id, taskStart, start, timestamps, lifecycles, manifest },
+            detail: { id, taskStart, start, origin, timestamps, lifecycles, manifest },
           });
           window.dispatchEvent(event);
           return event.detail.manifest;
@@ -127,6 +148,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           id: task.id,
           taskStart,
           start,
+          origin,
           timestamps,
           lifecycles,
           manifest: toWire(manifest) as Wire<HistoryManifest>,
@@ -139,7 +161,9 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     const events = values.map((value: unknown) => {
       const event = validateHistoryEvent(value);
       // Raw record 1 is the log header; projected records begin at creation.
-      event.message.ts = visualPositionTime(start, event);
+      event.message.ts = keptTasks.has(task.id)
+        ? visualRecordTime(start, recordedOrigin(task.id), event.message.ts)
+        : visualPositionTime(start, event);
       return event;
     });
     await route.fulfill({ contentType: "application/json", body: historyArray(events) });
@@ -199,15 +223,23 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     type History = {
       taskStart: number;
       start: number;
+      // origin is the recorded time at start for a history that keeps its record times.
+      origin: number | null;
       timestamps: Map<string, number>;
       lifecycles: Lifecycle[];
     };
     const histories = new Map<string, History>();
+    // Mirrors visualPositionTime and visualRecordTime; the page cannot import them.
+    function recordTime(history: History, position: { recordID: number; index: number }, recorded: number | undefined) {
+      if (history.origin === null) return history.start + (position.recordID - 2) * stride + position.index;
+      if (recorded === undefined) throw new Error(`Visual history has no record ${position.recordID}`);
+      return history.start + Math.max(0, recorded - history.origin);
+    }
     function normalize(id: string, manifest: Wire<HistoryManifest>) {
       const history = histories.get(id);
       if (!history) throw new Error(`Visual task has no timestamp map: ${id}`);
       const positionTime = (position: { recordID: number; index: number }) =>
-        history.start + (position.recordID - 2) * stride + position.index;
+        recordTime(history, position, history.timestamps.get(`${position.recordID}:${position.index}`));
       for (const section of manifest.sections ?? []) {
         for (const event of [section.boundary, section.endBoundary]) if (event) event.message.ts = positionTime(event);
       }
@@ -242,6 +274,10 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           activity.startedAt = seconds(milliseconds(activity.startedAt) + offset);
         }
         if (activity.endedAt) activity.endedAt = seconds(milliseconds(activity.endedAt) + offset);
+        for (const run of activity.runs ?? []) {
+          if (run.startedAt) run.startedAt = seconds(milliseconds(run.startedAt) + offset);
+          if (run.endedAt) run.endedAt = seconds(milliseconds(run.endedAt) + offset);
+        }
       }
       // A command starts at its first running record and ends at its first
       // terminal record, both anchored on the task start like every position.
@@ -260,11 +296,12 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       }
     }
     window.addEventListener("caic-visual-history", (event) => {
-      const { id, taskStart, start, timestamps, lifecycles, manifest } = (
+      const { id, taskStart, start, origin, timestamps, lifecycles, manifest } = (
         event as CustomEvent<{
           id: string;
           taskStart: number;
           start: number;
+          origin: number | null;
           timestamps: [number, number, number][];
           lifecycles: [number, number, string, string][];
           manifest: Wire<HistoryManifest>;
@@ -275,6 +312,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       histories.set(id, {
         taskStart,
         start,
+        origin,
         timestamps: map,
         lifecycles: lifecycles.map(([recordID, index, commandID, status]) => ({
           recordID,
@@ -310,7 +348,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           };
           const history = histories.get(id);
           if (!history) throw new Error("Visual live history has no timestamp map");
-          const ts = history.start + (value.recordID - 2) * stride + value.index;
+          const ts = recordTime(history, value, value.message.ts);
           history.timestamps.set(`${value.recordID}:${value.index}`, value.message.ts);
           const command = value.message.backgroundCommand;
           if (command)
@@ -340,6 +378,9 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   return {
     startHistoryAt(id, startMs) {
       historyStartByTask.set(id, startMs);
+    },
+    keepRecordTimes(id) {
+      keptTasks.add(id);
     },
     async advertiseVoice(choices) {
       // The fake server has no voice gateway: discovery names an embedded

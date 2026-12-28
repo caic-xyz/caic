@@ -19,6 +19,13 @@ export function visualPositionTime(startMs: number, position: { recordID: number
   return startMs + (position.recordID - 2) * visualRecordStrideMs + position.index;
 }
 
+/** Capture time of a record in a history that keeps its record times. Records
+ *  before the origin, such as setup and the prompt, collapse onto the start:
+ *  real delays time them. */
+export function visualRecordTime(startMs: number, originMs: number, recordedMs: number): number {
+  return startMs + Math.max(0, recordedMs - originMs);
+}
+
 /** A completed turn's length on the visual clock. The server times a turn from
  *  its prompt record, so its length includes the real delay before the fake
  *  agent reads the prompt. A turn timed on the fake agent's fixture clock

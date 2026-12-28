@@ -1036,3 +1036,44 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await playVoiceSession(page);
   await convertPngsToWebp(screenshotRoot);
 });
+
+// Its own test, after the scenes above, keeps its task card out of their captures.
+test("generate subagent screenshots", async ({ page, api }) => {
+  const visual = await prepareVisualPage(page);
+  const [repo] = (await api.listRepos()) ?? [];
+  ok(repo);
+  const { id } = await api.createTask({
+    initialPrompt: { text: "Move login sessions from files to Postgres" },
+    repos: [{ name: repo.path }],
+    harness: "claude",
+    model: "opus-5.5",
+    effort: "high",
+  });
+  visual.keepRecordTimes(id);
+  await expect.poll(async () => (await api.getTask(id)).numTurns, { timeout: 30_000 }).toBe(4);
+  await waitForTaskState(api, id, "waiting", 30_000);
+  await waitForCISettle(api, [id]);
+
+  // Subagents that outlive the turn that started them, beside the turns by the clock.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  await page.goto(`/task/@${id}/perf`);
+  const work = page.getByTestId("performance-subagents");
+  await expect(work.getByTestId("work-timeline-lane")).toHaveCount(6);
+  await expect(work.getByTestId("work-timeline-run")).toHaveCount(5);
+  await captureScreenshotPair(page, "desktop", "task-performance");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-performance");
+
+  // A resumed subagent opens at one of its turns, beside the conversation.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  await page.goto(`/task/@${id}/agents/store#run-001`);
+  const view = page.getByTestId("agent-detail");
+  await expect(view.getByTestId("agent-turn")).toHaveCount(2);
+  await expect(view.getByText(/Refreshing a revoked session fails/)).toBeVisible();
+  await captureScreenshotPair(page, "desktop", "task-subagent");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-subagent");
+
+  await convertPngsToWebp(screenshotDir("desktop"));
+  await convertPngsToWebp(screenshotDir("mobile"));
+});

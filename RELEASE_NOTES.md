@@ -151,8 +151,3 @@
 - caic sends no request to GitHub or GitLab with a rate-limited token until the forge's reset time. It used to keep polling, which GitHub can answer with a ban.
 - A repository in the task list no longer shows the CI status of an earlier commit when the newest commit of its default branch has no checks.
 - With a GitHub App, a failed installation lookup, such as a timeout, no longer hides the CI status of all of the owner's repositories until the server restarts. Neither does one repository that the App cannot access.
-
-## Documentation updates
-
-- In `docs.caic.xyz/caic/voice.md`, explain the task counts beside the glasses clock: a dot with the number of tasks that wait for you and a ring with the number that work, a hidden count when it is zero, and the single item Halo shows.
-- On each `docs.caic.xyz/caic/` page that names an `/api/caic/v1/` path, such as the MCP endpoint `/api/caic/v1/mcp`, name the `/api/caic/v2/` path.

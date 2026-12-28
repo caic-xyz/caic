@@ -1133,6 +1133,262 @@ def emit_turn_timeline_records(turns: int) -> None:
     emit_result(turns, "Race tests passed", duration=last_timestamp_ms - queued)
 
 
+# Each step of a delegated run is a tool, its input, and its length in seconds, or the text the run writes.
+DelegationStep = tuple[str, dict, float] | str
+
+DELEGATION_STORE: list[DelegationStep] = [
+    "The file store has three callers. I'll keep its interface and add a Postgres implementation beside it.",
+    ("Bash", {"command": "git grep -n session.Store", "description": "Find the store's callers"}, 0.4),
+    ("Read", {"file_path": "backend/internal/session/store.go"}, 0.3),
+    ("Read", {"file_path": "backend/internal/session/file_store.go"}, 0.3),
+    ("Write", {"file_path": "backend/internal/session/postgres_store.go", "content": "package session\n" * 86}, 0.5),
+    ("Bash", {"command": "go test ./backend/internal/session/...", "description": "Test the session stores"}, 41.0),
+    "`Refresh` must extend a session without reviving a revoked one, so it updates only unexpired rows.",
+    (
+        "Edit",
+        {
+            "file_path": "backend/internal/session/postgres_store.go",
+            "old_string": "WHERE id = $1",
+            "new_string": "WHERE id = $1\n  AND expires_at > now()",
+        },
+        0.3,
+    ),
+    ("Bash", {"command": "make verify", "description": "Lint and type-check"}, 74.0),
+    ("Bash", {"command": "go test -race ./backend/...", "description": "Run the race tests"}, 163.0),
+]
+DELEGATION_CLEANUP: list[DelegationStep] = [
+    ("Read", {"file_path": "backend/internal/session/postgres_store.go"}, 0.3),
+    (
+        "Edit",
+        {
+            "file_path": "backend/internal/session/postgres_store.go",
+            "old_string": "return s",
+            "new_string": "go s.deleteExpired(ctx)\nreturn s",
+        },
+        0.4,
+    ),
+    ("Bash", {"command": "go test -race ./backend/internal/session/...", "description": "Run the race tests"}, 58.0),
+]
+DELEGATION_TESTS: list[DelegationStep] = [
+    ("Bash", {"command": "git grep -n MaxAge backend", "description": "Find the cookie lifetimes"}, 0.4),
+    ("Edit", {"file_path": "backend/internal/auth/cookie_test.go", "old_string": "}", "new_string": "}\n"}, 0.3),
+    ("Bash", {"command": "go test ./backend/internal/auth/...", "description": "Test cookie expiry"}, 34.0),
+]
+DELEGATION_IMPORT: list[DelegationStep] = [
+    ("Bash", {"command": "ls backend/migrations", "description": "List the migrations"}, 0.2),
+    ("Write", {"file_path": "backend/migrations/0012_sessions.sql", "content": "CREATE TABLE sessions ();\n"}, 0.3),
+    ("Bash", {"command": "make migrate-test", "description": "Import a copy of the session files"}, 96.0),
+]
+DELEGATION_REVIEW: list[DelegationStep] = [
+    ("Bash", {"command": "git diff origin/main", "description": "Read the change"}, 0.6),
+    ("Bash", {"command": "git grep -n expires_at", "description": "Find every expiry check"}, 0.7),
+]
+
+
+class Delegation:
+    """Schedules concurrent root turns and subagent runs as (time, message) pairs on one clock."""
+
+    def __init__(self) -> None:
+        self.records: list[tuple[int, dict]] = []
+
+    def at(self, seconds: float, record: dict) -> None:
+        self.records.append((round(seconds * 1000), record))
+
+    def run(
+        self,
+        start: float,
+        end: float,
+        subagent: dict,
+        steps: list[DelegationStep],
+        result: str,
+        tokens: tuple[int, int],
+    ) -> None:
+        """Spread the steps of one background run from start to end, with usage for each step.
+
+        tokens holds the context that the first call reads from cache and the output of each call.
+        """
+        source = {"agentID": subagent["id"]}
+        key = f"{subagent['id']}-{subagent['run_id']}"
+        lifecycle = {**subagent, "background": True}
+        self.at(start, {"type": "native_subagent", "subagent": {**lifecycle, "status": "running"}})
+        idle = (end - start - sum(step[2] for step in steps if not isinstance(step, str))) / (len(steps) + 1)
+        now = start
+        for i, step in enumerate(steps):
+            now += idle
+            usage = {
+                "input_tokens": 4,
+                "cache_creation_input_tokens": 1800 + i * 240,
+                "cache_read_input_tokens": tokens[0] + i * 2100,
+                "output_tokens": tokens[1],
+                "reasoning_output_tokens": 0,
+            }
+            self.at(
+                now, {"type": "usage", "usage": usage, "model": subagent["model"], "per_call": True, "source": source}
+            )
+            if isinstance(step, str):
+                self.at(now, {"type": "text", "text": step, "source": source})
+                continue
+            name, tool_input, length = step
+            tool = f"toolu_{key}_{i}"
+            self.at(now, {"type": "tool_use", "id": tool, "name": name, "input": tool_input, "source": source})
+            now += length
+            self.at(
+                now,
+                {"type": "tool_result", "tool_use_id": tool, "duration_ms": round(length * 1000), "source": source},
+            )
+        self.at(end, {"type": "native_subagent", "subagent": {**lifecycle, "status": "completed", "result": result}})
+
+    def tool(self, seconds: float, tool: str, name: str, tool_input: dict, length: float) -> None:
+        self.at(seconds, {"type": "tool_use", "id": tool, "name": name, "input": tool_input})
+        self.at(seconds + length, {"type": "tool_result", "tool_use_id": tool, "duration_ms": round(length * 1000)})
+
+    def spawn(self, seconds: float, subagent: dict) -> None:
+        """Launch a background subagent from the root; Claude Code reports no duration for the call."""
+        tool = subagent["tool_use_id"]
+        tool_input = {
+            "description": subagent["label"],
+            "prompt": subagent["prompt"],
+            "run_in_background": True,
+        }
+        self.at(seconds, {"type": "tool_use", "id": tool, "name": "Agent", "input": tool_input})
+        self.at(seconds, {"type": "tool_result", "tool_use_id": tool})
+
+    def result(self, start: float, end: float, turns: int, text: str, context: int) -> None:
+        self.at(
+            end,
+            {
+                "type": "result",
+                "subtype": "success",
+                "result": text,
+                "num_turns": turns,
+                "total_cost_usd": round(0.18 + context / 200000, 2),
+                "duration_ms": round((end - start) * 1000),
+                "duration_api_ms": 0,
+                "context_window": 200000,
+                "usage": {
+                    "input_tokens": 40,
+                    "output_tokens": context // 40,
+                    "cache_creation_input_tokens": context // 6,
+                    "cache_read_input_tokens": context,
+                    "reasoning_output_tokens": 300,
+                },
+            },
+        )
+
+    def play(self) -> None:
+        """Emit the schedule in time order, timed from the previous message by the fixture clock alone."""
+        with fixture_time():
+            started = last_timestamp_ms
+            for at, record in sorted(self.records, key=lambda item: item[0]):
+                advance_clock(max(0, started + at - 1 - last_timestamp_ms))
+                emit(record)
+
+
+def emit_delegation_turns(turns: int) -> None:
+    """Move work across subagents that outlive the turn that started them.
+
+    The first turn delegates to three background subagents and ends. Each one that
+    settles wakes a turn; the last of them resumes the first subagent and starts a
+    review. For captures of a subagent's view and of Performance.
+    """
+
+    def subagent(identity: str, run: str, label: str, model: str, effort: str, prompt: str) -> dict:
+        return {
+            "id": identity,
+            "run_id": run,
+            "tool_use_id": f"toolu_spawn_{identity}",
+            "label": label,
+            "model": model,
+            "effort": effort,
+            "prompt": prompt,
+        }
+
+    store = subagent(
+        "store",
+        "001",
+        "Implement the Postgres store",
+        "claude-opus-5-5",
+        "high",
+        "Add a Postgres implementation of session.Store. Keep the interface, and cover expiry and revocation.",
+    )
+    tests = subagent(
+        "tests", "001", "Cover cookie expiry", "claude-haiku-5-5", "medium", "Cover cookie expiry in the auth tests."
+    )
+    importer = subagent(
+        "import",
+        "001",
+        "Import the session files",
+        "claude-sonnet-5-5",
+        "medium",
+        "Write a migration that imports the session files.",
+    )
+    review = subagent(
+        "review",
+        "001",
+        "Review the migration",
+        "claude-opus-5-5",
+        "high",
+        "Review the diff for lost or revived sessions.",
+    )
+    cleanup = {**store, "run_id": "002", "prompt": "Also delete expired rows in the background."}
+    emit_text("I'll map the session code, then hand the store, the tests, and the import to subagents.")
+    plan = Delegation()
+    plan.tool(30, "toolu_map_grep", "Grep", {"pattern": "FileStore", "path": "backend"}, 0.9)
+    plan.tool(60, "toolu_map_read", "Read", {"file_path": "backend/internal/session/store.go"}, 0.4)
+    for seconds, item in ((140, store), (170, tests), (200, importer)):
+        plan.spawn(seconds, item)
+    plan.run(
+        142,
+        1180,
+        store,
+        DELEGATION_STORE,
+        "`PostgresStore` implements `session.Store`. Refreshing a revoked session fails, and all 24 tests pass.",
+        (31000, 640),
+    )
+    plan.run(172, 620, tests, DELEGATION_TESTS, "Six new cases cover cookie expiry. They pass.", (12000, 310))
+    plan.run(202, 900, importer, DELEGATION_IMPORT, "The migration imports 1,204 sessions in 3 s.", (18000, 420))
+    plan.at(270, {"type": "text", "text": "Three subagents are working. I'll check each result as it arrives."})
+    plan.result(0, 280, turns, "Work delegated", 42000)
+    plan.at(625, {"type": "turn_started"})
+    plan.tool(
+        626,
+        "toolu_check_tests",
+        "Bash",
+        {"command": "go test ./backend/internal/auth/...", "description": "Check the cookie tests"},
+        3.8,
+    )
+    plan.at(680, {"type": "text", "text": "The cookie tests pass against the file store. Next, the import."})
+    plan.result(625, 690, turns, "Cookie tests done", 51000)
+    plan.at(1185, {"type": "turn_started"})
+    plan.tool(1210, "toolu_check_diff", "Bash", {"command": "git diff --stat", "description": "List the changes"}, 0.5)
+    plan.at(
+        1270,
+        {
+            "type": "text",
+            "text": "The store and the import fit together. Expired rows still pile up, so I sent that back.",
+        },
+    )
+    plan.tool(
+        1280,
+        "toolu_resume_store",
+        "SendMessage",
+        {"to": "store", "summary": "Delete expired rows", "message": cleanup["prompt"]},
+        0.2,
+    )
+    plan.spawn(1300, review)
+    plan.run(1284, 1760, cleanup, DELEGATION_CLEANUP, "Expired rows are deleted every ten minutes.", (52000, 380))
+    plan.run(1302, 1640, review, DELEGATION_REVIEW, "No session is lost or revived.", (24000, 520))
+    plan.result(1185, 1330, turns, "Review started", 63000)
+    plan.at(1765, {"type": "turn_started"})
+    plan.tool(1790, "toolu_final", "Bash", {"command": "make test", "description": "Run all tests"}, 9.0)
+    plan.at(
+        1910,
+        {"type": "text", "text": "Login sessions now live in Postgres. The review found nothing, and all tests pass."},
+    )
+    plan.result(1765, 1920, turns, "Login sessions moved to Postgres", 74000)
+    plan.play()
+
+
 def emit_native_subagents_turn(turns: int) -> None:
     """Emit canonical concurrent activity; this is UI coverage, not harness evidence."""
     # Parent narration before, between, and after the runs gives the transcript
@@ -1605,6 +1861,9 @@ def main() -> None:
             break
         if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "limit request rates and run the race tests":
             emit_turn_timeline_turn(turns)
+            continue
+        if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "move login sessions from files to postgres":
+            emit_delegation_turns(turns)
             continue
         if NATURAL_NATIVE_RE.search(lower):
             emit_native_subagents_turn(turns)
