@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { HistoryActivity, HistoryActivityRun, HistoryManifest, HistoryTurn, HistoryTurnRow } from "@sdk/types.gen";
-import { agentRuns, longestAgentTime, runsInRowOrder, sumAgentTime, turnAgentTime, withoutSpans } from "./agentRuns";
+import { agentRuns, runsInRowOrder, sumAgentTime, turnAgentTime } from "./agentRuns";
 
 function run(runID: string, status: string, start: number, end: number | null): HistoryActivityRun {
   return {
@@ -41,7 +41,7 @@ function turn(number: number, start: number, end: number, row: Partial<HistoryTu
     usage: { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, reportedModel: "" },
     durationMs: end - start,
     durationAPIMs: 0,
-    row: { startedAt: new Date(start), ...row },
+    row,
   };
 }
 
@@ -93,13 +93,10 @@ describe("turnAgentTime", () => {
   const first = turn(1, 1_000, 2_000, {
     agentIDs: ["a", "b"],
     backgroundMs: 3_000,
-    background: [{ startedAt: new Date(1_500), endedAt: new Date(5_000) }],
-    idle: [{ state: "asking", startedAt: new Date(1_200), endedAt: new Date(1_400) }],
   });
   const last = turn(2, 5_000, 6_000, {
     agentIDs: ["b"],
     backgroundSince: new Date(6_000),
-    background: [{ startedAt: new Date(5_000) }],
   });
   it("sums rows and counts an agent once", () => {
     const total = sumAgentTime([turnAgentTime(first, false), turnAgentTime(last, false)]);
@@ -107,47 +104,10 @@ describe("turnAgentTime", () => {
       agents: new Set(["a", "b"]),
       ms: 3_000,
       liveSince: 6_000,
-      turns: [
-        { start: 1_000, end: 2_000 },
-        { start: 5_000, end: 6_000 },
-      ],
-      work: [
-        { start: 1_500, end: 5_000 },
-        { start: 5_000, end: null },
-      ],
-      idle: [{ state: "asking", start: 1_200, end: 1_400 }],
     });
   });
   it("drops a settled task's open work, whose end is unknown", () => {
-    const { ms, liveSince, work } = turnAgentTime(last, true);
-    assert.deepEqual({ ms, liveSince, work }, { ms: 0, liveSince: null, work: [] });
-  });
-  it("scales to the longest row, growing and idle time included, without rows that draw no timeline", () => {
-    const plain = turn(3, 20_000, 90_000);
-    const settled = [first, last, plain].map((item) => turnAgentTime(item, true));
-    assert.equal(longestAgentTime(settled, 0), 4_000);
-    assert.equal(longestAgentTime([sumAgentTime(settled.slice(0, 2))], 0), 5_000);
-    assert.equal(longestAgentTime([turnAgentTime(last, false)], 7_000), 8_000);
-  });
-});
-
-describe("withoutSpans", () => {
-  it("keeps the pieces around holes and drops a covered span", () => {
-    const holes = [
-      { start: 0, end: 20 },
-      { start: 40, end: 50 },
-      { start: 90, end: null },
-    ];
-    const got = withoutSpans(
-      [
-        { start: 10, end: 100 },
-        { start: 95, end: null },
-      ],
-      holes,
-    );
-    assert.deepEqual(got, [
-      { start: 20, end: 40 },
-      { start: 50, end: 90 },
-    ]);
+    const { ms, liveSince } = turnAgentTime(last, true);
+    assert.deepEqual({ ms, liveSince }, { ms: 0, liveSince: null });
   });
 });

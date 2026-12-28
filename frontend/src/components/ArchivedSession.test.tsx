@@ -81,9 +81,7 @@ describe("ArchivedSession", () => {
           <TaskTimelineProvider taskId="archived-link">
             <ArchivedSession
               turnAgentTime={() => null}
-              longestTurnMs={0}
               agentTime={null}
-              longestContextMs={0}
               section={section}
               taskId="archived-link"
               open={false}
@@ -141,9 +139,7 @@ describe("ArchivedSession", () => {
           <TaskTimelineProvider taskId="archived-skills">
             <ArchivedSession
               turnAgentTime={() => null}
-              longestTurnMs={0}
               agentTime={null}
-              longestContextMs={0}
               section={firstSection}
               taskId="archived-skills"
               open={openFirst()}
@@ -155,9 +151,7 @@ describe("ArchivedSession", () => {
             />
             <ArchivedSession
               turnAgentTime={() => null}
-              longestTurnMs={0}
               agentTime={null}
-              longestContextMs={0}
               section={secondSection}
               taskId="archived-skills"
               open={openSecond()}
@@ -208,9 +202,7 @@ describe("ArchivedSession", () => {
         <Show when={timeline.manifest()}>
           <ArchivedSession
             turnAgentTime={() => null}
-            longestTurnMs={0}
             agentTime={null}
-            longestContextMs={0}
             section={archivedSection}
             taskId="archived-turn-row"
             open

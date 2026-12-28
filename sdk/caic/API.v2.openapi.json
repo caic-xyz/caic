@@ -7954,27 +7954,6 @@
           "message"
         ]
       },
-      "HistoryIdleSpan": {
-        "type": "object",
-        "description": "HistoryIdleSpan is a period during which the task did not run, with the state\nits card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking\ncan overlap a turn or a subagent, which then waits or works meanwhile. Stopped\ncovers any time without a harness process, whatever ended it. EndedAt is\nabsent while the state lasts; a quota block ends at its reset, possibly in the\nfuture, and waiting follows it.",
-        "properties": {
-          "endedAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "startedAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "state": {
-            "$ref": "#/components/schemas/TaskState"
-          }
-        },
-        "required": [
-          "state",
-          "startedAt"
-        ]
-      },
       "HistoryManifest": {
         "type": "object",
         "description": "HistoryManifest discovers context sections without downloading their bodies.\nMetadata is mutable at Bootstrap.Through; bodies are immutable finite slices.",
@@ -8254,23 +8233,6 @@
           "retained"
         ]
       },
-      "HistoryTimeSpan": {
-        "type": "object",
-        "description": "HistoryTimeSpan is a period; EndedAt is absent while it lasts.",
-        "properties": {
-          "endedAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "startedAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          }
-        },
-        "required": [
-          "startedAt"
-        ]
-      },
       "HistoryToolTiming": {
         "type": "object",
         "description": "HistoryToolTiming aggregates completed tools across root and child actors.",
@@ -8528,20 +8490,13 @@
       },
       "HistoryTurnRow": {
         "type": "object",
-        "description": "HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,\nwhich is At minus DurationMS but not before the previous turn's At, until the\nnext turn's StartedAt. The task's work time is the sum over its turns of\nDurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.",
+        "description": "HistoryTurnRow is a turn's share of the task's elapsed time: from its start,\nwhich is At minus DurationMS but not before the previous turn's At, until the\nnext turn's start. The task's work time is the sum over its turns of\nDurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.",
         "properties": {
           "agentIDs": {
             "type": "array",
             "description": "AgentIDs names the activities that ran in the row, in order of their start.",
             "items": {
               "type": "string"
-            }
-          },
-          "background": {
-            "type": "array",
-            "description": "Background holds when subagents or commands that keep the task running\nworked, during the turn too, and Idle when the task waited. Each is oldest\nfirst, without overlap; asking can overlap the turn and background work.",
-            "items": {
-              "$ref": "#/components/schemas/HistoryTimeSpan"
             }
           },
           "backgroundMs": {
@@ -8552,21 +8507,8 @@
           "backgroundSince": {
             "type": "number",
             "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "idle": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HistoryIdleSpan"
-            }
-          },
-          "startedAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
-        },
-        "required": [
-          "startedAt"
-        ]
+        }
       },
       "HistoryTurnSpan": {
         "type": "object",

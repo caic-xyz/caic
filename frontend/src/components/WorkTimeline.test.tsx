@@ -26,7 +26,7 @@ function turn(number: number, start: number, end: number): HistoryTurn {
     usage: { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, reportedModel: "" },
     durationMs: (end - start) * minute,
     durationAPIMs: 0,
-    row: { startedAt: at(start) },
+    row: {},
   };
 }
 

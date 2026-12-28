@@ -2788,45 +2788,18 @@ An absent AgentID records a namespace that participates in ambiguity checks.
 | `namespace` | `string` |  | yes |
 | `agentID` | `string` |  |  |
 
-### HistoryTimeSpan
-
-HistoryTimeSpan is a period; EndedAt is absent while it lasts.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `startedAt` | `time (seconds)` |  | yes |
-| `endedAt` | `time (seconds)` |  |  |
-
-### HistoryIdleSpan
-
-HistoryIdleSpan is a period during which the task did not run, with the state
-its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
-can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
-covers any time without a harness process, whatever ended it. EndedAt is
-absent while the state lasts; a quota block ends at its reset, possibly in the
-future, and waiting follows it.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `state` | `TaskState` |  | yes |
-| `startedAt` | `time (seconds)` |  | yes |
-| `endedAt` | `time (seconds)` |  |  |
-
 ### HistoryTurnRow
 
-HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,
+HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
 which is At minus DurationMS but not before the previous turn's At, until the
-next turn's StartedAt. The task's work time is the sum over its turns of
+next turn's start. The task's work time is the sum over its turns of
 DurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `startedAt` | `time (seconds)` |  | yes |
 | `backgroundMs` | `int64` | BackgroundMS is the time that background work kept the task running after the turn ended, and BackgroundSince starts the part that still grows, which BackgroundMS excludes. |  |
 | `backgroundSince` | `time (seconds)` |  |  |
 | `agentIDs` | `string[]` | AgentIDs names the activities that ran in the row, in order of their start. |  |
-| `background` | `HistoryTimeSpan[]` | Background holds when subagents or commands that keep the task running worked, during the turn too, and Idle when the task waited. Each is oldest first, without overlap; asking can overlap the turn and background work. |  |
-| `idle` | `HistoryIdleSpan[]` |  |  |
 
 ### HistoryTurn
 

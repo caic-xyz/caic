@@ -14,9 +14,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `AgentList.tsx`: AgentList lists every subagent run of a task in the order of its conversation rows, including runs inside collapsed contexts.
 - `AgentTimeLabel.module.css`: Styles for the subagent count and time on collapsible transcript rows.
 - `AgentTimeLabel.tsx`: AgentTimeLabel shows on a turn's or context's row how many subagents ran and the time background work adds to its turn time.
-- `AgentTimeline.module.css`: Styles for the two lanes under a collapsed row, in the hues of the task states.
-- `AgentTimeline.test.tsx`: Tests that AgentTimeline draws rows to a shared scale and keeps short, growing, and waiting rows inside it.
-- `AgentTimeline.tsx`: AgentTimeline draws under a collapsed turn or context when its turns and background work ran, to scale with its peers.
 - `Alert.module.css`: One error style: a tinted danger box whose message wraps and whose actions reflow below it when narrow.
 - `Alert.test.tsx`: Tests that the alert announces its message, places its recovery actions, dismisses, and collapses technical details.
 - `Alert.tsx`: Reports an error in one style: an icon, the message, optional recovery actions, and optional technical details.

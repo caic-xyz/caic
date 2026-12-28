@@ -23,7 +23,6 @@ import { assignNativeAnchors } from "../nativeSubagents";
 import { SyncActivityTracker } from "../syncActivity";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import AgentTimeLabel from "./AgentTimeLabel";
-import AgentTimeline from "./AgentTimeline";
 import ContextEndIcon from "./ContextEndIcon";
 import { ContextDurationLink } from "./InvocationDurations";
 import Alert from "./Alert";
@@ -45,10 +44,7 @@ export default function ArchivedSession(props: {
   renderGroups: (groups: Accessor<MessageGroup[]>, position: (event: EventMessage) => string | null) => JSX.Element;
   renderRuns: () => JSX.Element;
   agentTime: AgentTime | null;
-  /** The longest elapsed time among the collapsible contexts, which scales the timeline. */
-  longestContextMs: number;
   turnAgentTime: (turn: number) => AgentTime | null;
-  longestTurnMs: number;
 }) {
   const cause = () => contextEndCause(props.section);
   const summary = () => {
@@ -76,7 +72,7 @@ export default function ArchivedSession(props: {
         <AgentTimeLabel time={props.agentTime} />
         <ContextDurationLink section={props.section} />
       </div>
-      <Show when={props.open} fallback={<AgentTimeline time={props.agentTime} longestMs={props.longestContextMs} />}>
+      <Show when={props.open}>
         <div class={styles.indentSession}>
           <SkillStrip taskId={props.taskId} skills={props.section.skills ?? []} label="Previous context skills" />
           <ArchivedSessionBody
@@ -85,7 +81,6 @@ export default function ArchivedSession(props: {
             expandedTurns={props.expandedTurns}
             onToggleTurn={props.onToggleTurn}
             turnAgentTime={props.turnAgentTime}
-            longestTurnMs={props.longestTurnMs}
           />
           {props.renderRuns()}
         </div>
@@ -100,7 +95,6 @@ function ArchivedSessionBody(props: {
   onToggleTurn: (event: MouseEvent, key: string) => void;
   renderGroups: (groups: Accessor<MessageGroup[]>, position: (event: EventMessage) => string | null) => JSX.Element;
   turnAgentTime: (turn: number) => AgentTime | null;
-  longestTurnMs: number;
 }) {
   const timeline = useTaskTimeline();
   const body = createHistoryDisclosure(
@@ -175,7 +169,6 @@ function ArchivedSessionBody(props: {
                 expanded={expanded()}
                 timing={fact()}
                 turnAgentTime={props.turnAgentTime}
-                longestTurnMs={props.longestTurnMs}
                 onToggle={(event) => props.onToggleTurn(event, key())}
               />
               <Show when={expanded()}>

@@ -164,7 +164,7 @@ function buildSectionTurns(opts: {
       model: "test-model",
       durationMs: 500,
       durationAPIMs: 400,
-      row: { startedAt: startedSec },
+      row: {},
       usage: {
         inputTokens: 100,
         outputTokens: 50,

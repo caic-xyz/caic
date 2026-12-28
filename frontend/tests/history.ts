@@ -153,7 +153,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
         usage: m.result.usage,
         durationMs: m.result.duration * 1000,
         durationAPIMs: m.result.durationAPI * 1000,
-        row: { startedAt: iso(promptAt || Math.max(sectionStart, previousEnd)) },
+        row: {},
         cost: m.result.cost,
       });
       waiting = turns.length - 1;

@@ -88,7 +88,6 @@ func newSectionIndex() sectionIndex {
 		current: v2.HistorySection{ID: "1", Skills: []v2.EventSkillLoad{}},
 		tools:   map[toolKey]toolStart{}, totals: map[string]v2.HistoryToolTiming{},
 		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, activityRuns: map[string][]activityRun{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1,
-		clock: workClock{quotas: map[quotaKey]time.Time{}},
 		turns: []v2.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
 	}
 }
@@ -1005,8 +1004,8 @@ func (s *sectionIndex) addSectionAsks(sections []v2.HistorySection) {
 	}
 }
 
-// fillRows lays the task's background work and idle time out over the rows of
-// its completed turns.
+// fillRows lays the task's background work and subagent runs out over the rows
+// of its completed turns.
 func (s *sectionIndex) fillRows(m *v2.HistoryMetadata) {
 	turns := m.Turns
 	if len(turns) == 0 {
@@ -1017,7 +1016,6 @@ func (s *sectionIndex) fillRows(m *v2.HistoryMetadata) {
 	for i := range turns {
 		end := unixMilli(turns[i].At)
 		starts[i] = min(end, max(previous, end-turns[i].DurationMS))
-		turns[i].Row.StartedAt = apidto.UnixMilli(starts[i])
 		previous = end
 	}
 	if m.RunningTurn != nil {
@@ -1039,19 +1037,12 @@ func (s *sectionIndex) fillRows(m *v2.HistoryMetadata) {
 	for _, sp := range s.clock.background {
 		each(sp, func(i int, cut span) {
 			row := &turns[i].Row
-			row.Background = append(row.Background, timeSpan(cut))
 			after := max(cut.start, unixMilli(turns[i].At))
 			if cut.end == 0 {
 				row.BackgroundSince = apidto.UnixMilli(after)
 			} else {
 				row.BackgroundMS += max(0, cut.end-after)
 			}
-		})
-	}
-	for _, sp := range s.clock.idleSpans() {
-		each(sp.span, func(i int, cut span) {
-			t := timeSpan(cut)
-			turns[i].Row.Idle = append(turns[i].Row.Idle, v2.HistoryIdleSpan{State: sp.state, StartedAt: t.StartedAt, EndedAt: t.EndedAt})
 		})
 	}
 	for _, run := range s.agentSpans() {

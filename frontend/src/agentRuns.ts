@@ -1,13 +1,6 @@
 // Splits native subagents into their runs and reads the background work that the server places in each turn's row.
 
-import type {
-  EventMessage,
-  HistoryActivity,
-  HistoryManifest,
-  HistoryTimeSpan,
-  HistoryTurn,
-  TaskState,
-} from "@sdk/types.gen";
+import type { EventMessage, HistoryActivity, HistoryManifest, HistoryTurn } from "@sdk/types.gen";
 
 // AgentRun is one run of a native subagent, shown as one card. Immutable.
 export interface AgentRun {
@@ -96,17 +89,6 @@ export function inRun(run: AgentRun, event: EventMessage): boolean {
   return (run.from === null || event.ts >= run.from) && (run.until === null || event.ts < run.until);
 }
 
-// TimeSpan is in epoch milliseconds; a null end still grows.
-export interface TimeSpan {
-  start: number;
-  end: number | null;
-}
-
-// IdleSpan is a period in which the task's card showed an idle state.
-export interface IdleSpan extends TimeSpan {
-  state: TaskState;
-}
-
 // AgentTime is the background work, by subagents or commands, around one or more root turns.
 export interface AgentTime {
   // agents holds the IDs of the subagents that ran in the rows.
@@ -115,15 +97,6 @@ export interface AgentTime {
   ms: number;
   // liveSince starts the part of that time that still grows, which ms excludes.
   liveSince: number | null;
-  // turns holds the turns themselves, and work when any of it ran.
-  turns: readonly TimeSpan[];
-  work: readonly TimeSpan[];
-  // idle holds when the task waited. Asking can overlap turns and work.
-  idle: readonly IdleSpan[];
-}
-
-function timeSpan(span: HistoryTimeSpan): TimeSpan {
-  return { start: span.startedAt.getTime(), end: span.endedAt?.getTime() ?? null };
 }
 
 // turnAgentTime reads a turn's row. settled marks a task whose open background
@@ -134,9 +107,6 @@ export function turnAgentTime(turn: HistoryTurn, settled: boolean): AgentTime {
     agents: new Set(row.agentIDs),
     ms: row.backgroundMs ?? 0,
     liveSince: settled ? null : (row.backgroundSince?.getTime() ?? null),
-    turns: [{ start: row.startedAt.getTime(), end: turn.at.getTime() }],
-    work: (row.background ?? []).map(timeSpan).filter((span) => !settled || span.end !== null),
-    idle: (row.idle ?? []).map((span) => ({ state: span.state, ...timeSpan(span) })),
   };
 }
 
@@ -146,49 +116,5 @@ export function sumAgentTime(times: readonly AgentTime[]): AgentTime {
     agents: new Set(times.flatMap((time) => [...time.agents])),
     ms: times.reduce((sum, time) => sum + time.ms, 0),
     liveSince: times.find((time) => time.liveSince !== null)?.liveSince ?? null,
-    turns: times.flatMap((time) => time.turns),
-    work: times.flatMap((time) => time.work),
-    idle: times.flatMap((time) => time.idle),
   };
-}
-
-// agentTimeBounds spans from the first turn's start until the last turn or work
-// ended, idle time included. liveMs is the time since liveSince. It is null
-// for rows without subagents or work after a turn, which draw no timeline.
-export function agentTimeBounds(time: AgentTime | null, liveMs: number): { start: number; end: number } | null {
-  const start = time?.turns[0]?.start;
-  if (!time || start === undefined) return null;
-  if (time.agents.size === 0 && time.ms === 0 && time.liveSince === null) return null;
-  const now = time.liveSince === null ? 0 : time.liveSince + liveMs;
-  const end = [...time.turns, ...time.work].reduce((max, span) => Math.max(max, span.end ?? 0), now);
-  return { start, end };
-}
-
-// longestAgentTime is the longest elapsed time in milliseconds among rows, or 0
-// when none draws a timeline.
-export function longestAgentTime(times: Iterable<AgentTime>, liveMs: number): number {
-  let longest = 0;
-  for (const time of times) {
-    const bounds = agentTimeBounds(time, liveMs);
-    if (bounds) longest = Math.max(longest, bounds.end - bounds.start);
-  }
-  return longest;
-}
-
-// withoutSpans cuts the holes, sorted and disjoint, out of the spans.
-export function withoutSpans(spans: readonly TimeSpan[], holes: readonly TimeSpan[]): TimeSpan[] {
-  return spans.flatMap((span) => {
-    const pieces: TimeSpan[] = [];
-    const end = span.end ?? Infinity;
-    let start = span.start;
-    for (const hole of holes) {
-      if (hole.start >= end) break;
-      const until = hole.end ?? Infinity;
-      if (until <= start) continue;
-      if (hole.start > start) pieces.push({ start, end: hole.start });
-      start = until;
-    }
-    if (start < end) pieces.push({ start, end: span.end });
-    return pieces;
-  });
 }

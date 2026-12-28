@@ -149,18 +149,10 @@ function decodeEventRateLimit(v: unknown): unknown {
 }
 
 function decodeHistoryTurnRow(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["backgroundSince", decodeTime], ["background", (v) => decodeArray(v, decodeHistoryTimeSpan)], ["idle", (v) => decodeArray(v, decodeHistoryIdleSpan)]]);
+  return decodeObject(v, [["backgroundSince", decodeTime]]);
 }
 
 function decodeHistoryActivityRun(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
-}
-
-function decodeHistoryTimeSpan(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
-}
-
-function decodeHistoryIdleSpan(v: unknown): unknown {
   return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
 }
 
