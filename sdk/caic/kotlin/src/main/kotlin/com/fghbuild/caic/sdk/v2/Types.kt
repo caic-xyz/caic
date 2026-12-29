@@ -1683,6 +1683,84 @@ object TaskBackgroundItemKindSerializer : KSerializer<TaskBackgroundItemKind> {
     }
 }
 
+@Serializable(with = TaskListEventKindSerializer::class)
+sealed interface TaskListEventKind {
+    val value: String
+    @Serializable
+    data object Snapshot : TaskListEventKind {
+        override val value = "snapshot"
+    }
+    @Serializable
+    data object Upsert : TaskListEventKind {
+        override val value = "upsert"
+    }
+    @Serializable
+    data object Patch : TaskListEventKind {
+        override val value = "patch"
+    }
+    @Serializable
+    data object Focus : TaskListEventKind {
+        override val value = "focus"
+    }
+    @Serializable
+    data object Delete : TaskListEventKind {
+        override val value = "delete"
+    }
+    @Serializable
+    data object Repos : TaskListEventKind {
+        override val value = "repos"
+    }
+    @Serializable
+    data object Warning : TaskListEventKind {
+        override val value = "warning"
+    }
+    @Serializable
+    data object Usage : TaskListEventKind {
+        override val value = "usage"
+    }
+    @Serializable
+    data object Health : TaskListEventKind {
+        override val value = "health"
+    }
+    @Serializable
+    data object Update : TaskListEventKind {
+        override val value = "update"
+    }
+    @Serializable
+    data object Heartbeat : TaskListEventKind {
+        override val value = "heartbeat"
+    }
+    @Serializable
+    data object Status : TaskListEventKind {
+        override val value = "status"
+    }
+    @Serializable
+    data class Other(override val value: String) : TaskListEventKind
+}
+
+object TaskListEventKindSerializer : KSerializer<TaskListEventKind> {
+    override val descriptor = PrimitiveSerialDescriptor("TaskListEventKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: TaskListEventKind) = encoder.encodeString(value.value)
+    override fun deserialize(decoder: Decoder): TaskListEventKind {
+        val v = decoder.decodeString()
+        return when (v) {
+            "snapshot" -> TaskListEventKind.Snapshot
+            "upsert" -> TaskListEventKind.Upsert
+            "patch" -> TaskListEventKind.Patch
+            "focus" -> TaskListEventKind.Focus
+            "delete" -> TaskListEventKind.Delete
+            "repos" -> TaskListEventKind.Repos
+            "warning" -> TaskListEventKind.Warning
+            "usage" -> TaskListEventKind.Usage
+            "health" -> TaskListEventKind.Health
+            "update" -> TaskListEventKind.Update
+            "heartbeat" -> TaskListEventKind.Heartbeat
+            "status" -> TaskListEventKind.Status
+            else -> TaskListEventKind.Other(v)
+        }
+    }
+}
+
 @Serializable(with = TaskStateSerializer::class)
 sealed interface TaskState {
     val value: String
@@ -1776,6 +1854,44 @@ object TaskStateSerializer : KSerializer<TaskState> {
     }
 }
 
+@Serializable(with = UpdateStateSerializer::class)
+sealed interface UpdateState {
+    val value: String
+    @Serializable
+    data object UpdateIdle : UpdateState {
+        override val value = "idle"
+    }
+    @Serializable
+    data object UpdateRunning : UpdateState {
+        override val value = "running"
+    }
+    @Serializable
+    data object UpdateInstalled : UpdateState {
+        override val value = "installed"
+    }
+    @Serializable
+    data object UpdateFailed : UpdateState {
+        override val value = "failed"
+    }
+    @Serializable
+    data class Other(override val value: String) : UpdateState
+}
+
+object UpdateStateSerializer : KSerializer<UpdateState> {
+    override val descriptor = PrimitiveSerialDescriptor("UpdateState", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: UpdateState) = encoder.encodeString(value.value)
+    override fun deserialize(decoder: Decoder): UpdateState {
+        val v = decoder.decodeString()
+        return when (v) {
+            "idle" -> UpdateState.UpdateIdle
+            "running" -> UpdateState.UpdateRunning
+            "installed" -> UpdateState.UpdateInstalled
+            "failed" -> UpdateState.UpdateFailed
+            else -> UpdateState.Other(v)
+        }
+    }
+}
+
 @Serializable(with = WarningCategorySerializer::class)
 sealed interface WarningCategory {
     val value: String
@@ -1850,7 +1966,7 @@ data class VersionResp(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val latest: String? = null,
     /** true when Latest > Current */
     val updateAvailable: Boolean,
-    /** non-empty when the GitHub check failed */
+    /** non-empty when the GitHub check failed or the server has no GitHub token for it */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val checkError: String? = null,
     /** true when manual updates are available for this build */
     val autoUpdateEnabled: Boolean,
@@ -3089,6 +3205,14 @@ data class ServerHealth(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: String? = null,
 )
 
+/** UpdateStatus describes the current or most recent requested server update. */
+@Serializable
+data class UpdateStatus(
+    val state: UpdateState,
+    /** why the update failed */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: String? = null,
+)
+
 /**
  * StreamHeartbeat proves transport liveness independently of mutable
  * observations. Every API SSE stream sends one first on each connection, then
@@ -3205,26 +3329,15 @@ data class UsageResp(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.
 
 /**
  * TaskListEvent is a discriminated-union event for the task list SSE stream.
- * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
  * Focus on a snapshot holds the current task for a conversation-scoped stream.
  * Complete is present on snapshots only: false preserves prior membership and drafts;
  * true certifies omissions after successful runtime/history restoration and DTO conversion.
- * kind=="upsert":   Upsert holds a newly created task.
- * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
- * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
- * kind=="delete":   Delete holds the string ID of the removed task.
- * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
- * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
- * kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
- * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
- * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
- * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
  */
 @Serializable
 data class TaskListEvent(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val focus: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val complete: Boolean? = null,
-    val kind: String,
+    val kind: TaskListEventKind,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val snapshot: List<Task>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upsert: Task? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val patch: Map<String, JsonElement>? = null,
@@ -3233,6 +3346,7 @@ data class TaskListEvent(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val warning: Warning? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val status: TaskListRestorationStatus? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val health: ServerHealth? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val update: UpdateStatus? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val heartbeat: StreamHeartbeat? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val usage: UsageResp? = null,
 )

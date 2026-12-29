@@ -1043,7 +1043,7 @@ func (f *shrinkingFileRuntime) FileSize(ctx context.Context, id runtime.ID, path
 func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 	for {
 		e := readTaskListEvent(t, r)
-		if e.Kind != "health" && e.Kind != "usage" && e.Kind != "heartbeat" {
+		if e.Kind != v2.TaskListEventKindHealth && e.Kind != v2.TaskListEventKindUpdate && e.Kind != v2.TaskListEventKindUsage && e.Kind != v2.TaskListEventKindHeartbeat {
 			return e
 		}
 	}
@@ -1138,19 +1138,19 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 
 		// Clients arm their stall watchdog from the first frame's period.
 		hb := readTaskListEvent(t, r)
-		if hb.Kind != "heartbeat" || hb.Heartbeat == nil || hb.Heartbeat.Period.AsDuration() <= 0 {
+		if hb.Kind != v2.TaskListEventKindHeartbeat || hb.Heartbeat == nil || hb.Heartbeat.Period.AsDuration() <= 0 {
 			t.Fatalf("first event = %+v, want heartbeat with a period", hb)
 		}
 
 		// The pass state is emitted as a status event before the snapshot so the
 		// client's indicator and empty-list handling are correct on first paint.
 		initEv := readNextTaskListEvent(t, r)
-		if initEv.Kind != "status" || initEv.Status == nil || !initEv.Status.Loading || initEv.Status.Error != "" {
+		if initEv.Kind != v2.TaskListEventKindStatus || initEv.Status == nil || !initEv.Status.Loading || initEv.Status.Error != "" {
 			t.Fatalf("initial event = %+v, want kind status with loading=true", initEv)
 		}
 
 		snap := readNextTaskListEvent(t, r)
-		if snap.Kind != "snapshot" {
+		if snap.Kind != v2.TaskListEventKindSnapshot {
 			t.Fatalf("second event = %+v, want kind snapshot", snap)
 		}
 		if snap.Status != nil {
@@ -1158,13 +1158,13 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 		}
 
 		repos := readNextTaskListEvent(t, r)
-		if repos.Kind != "repos" {
+		if repos.Kind != v2.TaskListEventKindRepos {
 			t.Fatalf("third event = %+v, want kind repos", repos)
 		}
 
 		s.taskMgr.CompleteRestoration(finish)
 		ev := readNextTaskListEvent(t, r)
-		if ev.Kind != "status" || ev.Status == nil || ev.Status.Loading || ev.Status.Error != wantErr {
+		if ev.Kind != v2.TaskListEventKindStatus || ev.Status == nil || ev.Status.Loading || ev.Status.Error != wantErr {
 			t.Fatalf("status = %+v, want settled status with error %q", ev, wantErr)
 		}
 	}
@@ -1185,17 +1185,17 @@ func TestTaskListCompleteSnapshotAfterRestoration(t *testing.T) {
 	r := connectTaskListStream(t, s, "")
 	readNextTaskListEvent(t, r) // restoration status
 	initial := readNextTaskListEvent(t, r)
-	if initial.Kind != "snapshot" || initial.Complete == nil || *initial.Complete {
+	if initial.Kind != v2.TaskListEventKindSnapshot || initial.Complete == nil || *initial.Complete {
 		t.Fatalf("initial snapshot = %+v, want explicit incomplete", initial)
 	}
 	readNextTaskListEvent(t, r) // repositories
 	s.taskMgr.CompleteRestoration(nil)
 	status := readNextTaskListEvent(t, r)
-	if status.Kind != "status" || status.Status == nil || status.Status.Loading {
+	if status.Kind != v2.TaskListEventKindStatus || status.Status == nil || status.Status.Loading {
 		t.Fatalf("completion status = %+v", status)
 	}
 	complete := readNextTaskListEvent(t, r)
-	if complete.Kind != "snapshot" || complete.Complete == nil || !*complete.Complete || complete.Snapshot == nil {
+	if complete.Kind != v2.TaskListEventKindSnapshot || complete.Complete == nil || !*complete.Complete || complete.Snapshot == nil {
 		t.Fatalf("completed snapshot = %+v", complete)
 	}
 }
@@ -1216,14 +1216,14 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	// connection's first snapshot.
 	connect := func() (net.Conn, *bufio.Reader, v2.TaskListEvent) {
 		conn, r := dialSSE(t, s, "/api/caic/v2/tasks/events")
-		if hb := readTaskListEvent(t, r); hb.Kind != "heartbeat" || hb.Heartbeat == nil {
+		if hb := readTaskListEvent(t, r); hb.Kind != v2.TaskListEventKindHeartbeat || hb.Heartbeat == nil {
 			t.Fatalf("first event = %+v, want heartbeat", hb)
 		}
-		if ev := readNextTaskListEvent(t, r); ev.Kind != "status" {
+		if ev := readNextTaskListEvent(t, r); ev.Kind != v2.TaskListEventKindStatus {
 			t.Fatalf("second event = %+v, want status", ev)
 		}
 		snap := readNextTaskListEvent(t, r)
-		if snap.Kind != "snapshot" || snap.Complete == nil || !*snap.Complete {
+		if snap.Kind != v2.TaskListEventKindSnapshot || snap.Complete == nil || !*snap.Complete {
 			t.Fatalf("third event = %+v, want complete snapshot", snap)
 		}
 		return conn, r, snap
@@ -1233,7 +1233,7 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	taskruntest.SetState(kept, task.StateRunning)
 	s.taskMgr.NotifyTaskChange()
 	for {
-		if ev := readNextTaskListEvent(t, a); ev.Kind == "patch" && string(ev.Patch["state"]) == `"running"` {
+		if ev := readNextTaskListEvent(t, a); ev.Kind == v2.TaskListEventKindPatch && string(ev.Patch["state"]) == `"running"` {
 			break
 		}
 	}
@@ -1253,10 +1253,10 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	if len(states) != 2 || states[kept.ID] != v2.TaskStateWaiting || states[added.ID] == "" {
 		t.Fatalf("reconnect snapshot states = %v, want kept waiting and added", states)
 	}
-	if ev := readNextTaskListEvent(t, b); ev.Kind != "repos" {
+	if ev := readNextTaskListEvent(t, b); ev.Kind != v2.TaskListEventKindRepos {
 		t.Fatalf("event after snapshot = %+v, want repos", ev)
 	}
-	if ev := readNextTaskListEvent(t, b); ev.Kind != "warning" || ev.Warning == nil || ev.Warning.Category != v2.WarningCategoryRuntimeRestoreFailed {
+	if ev := readNextTaskListEvent(t, b); ev.Kind != v2.TaskListEventKindWarning || ev.Warning == nil || ev.Warning.Category != v2.WarningCategoryRuntimeRestoreFailed {
 		t.Fatalf("event after repos = %+v, want the warning raised during the gap", ev)
 	}
 }
@@ -1270,7 +1270,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	r := connectTaskListStream(t, s, "")
 	readNextTaskListEvent(t, r)
 	initial := readNextTaskListEvent(t, r)
-	if initial.Kind != "snapshot" || len(initial.Snapshot) != 1 || initial.Complete == nil || !*initial.Complete {
+	if initial.Kind != v2.TaskListEventKindSnapshot || len(initial.Snapshot) != 1 || initial.Complete == nil || !*initial.Complete {
 		t.Fatalf("initial snapshot = %+v", initial)
 	}
 	readNextTaskListEvent(t, r)
@@ -1288,10 +1288,10 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	testTaskHandlers(s).warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("barrier")})
 	for {
 		event := readNextTaskListEvent(t, r)
-		if event.Kind == "delete" {
+		if event.Kind == v2.TaskListEventKindDelete {
 			t.Fatal("DTO failure produced a false deletion")
 		}
-		if event.Kind == "warning" {
+		if event.Kind == v2.TaskListEventKindWarning {
 			break
 		}
 	}
@@ -1299,7 +1299,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	s.taskMgr.NotifyTaskChange()
 	for {
 		event := readNextTaskListEvent(t, r)
-		if event.Kind == "snapshot" {
+		if event.Kind == v2.TaskListEventKindSnapshot {
 			if event.Complete == nil || !*event.Complete || len(event.Snapshot) != 1 {
 				t.Fatalf("recovered snapshot = %+v", event)
 			}
@@ -1328,7 +1328,7 @@ func TestTaskListIncompleteDTOOnConnect(t *testing.T) {
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			t.Fatal(err)
 		}
-		if event.Kind == "snapshot" {
+		if event.Kind == v2.TaskListEventKindSnapshot {
 			if event.Complete == nil || *event.Complete || len(event.Snapshot) != 0 {
 				t.Fatalf("failed conversion snapshot = %+v", event)
 			}
@@ -1355,7 +1355,7 @@ func TestTaskListToolFocus(t *testing.T) {
 		want   string
 	}{{a, first.String()}, {b, ""}, {inactive, ""}} {
 		for {
-			if e := readNextTaskListEvent(t, tab.stream); e.Kind == "snapshot" {
+			if e := readNextTaskListEvent(t, tab.stream); e.Kind == v2.TaskListEventKindSnapshot {
 				if e.Focus != tab.want || len(e.Snapshot) != 2 {
 					t.Fatalf("initial snapshot = %+v, want focus %q and both tasks", e, tab.want)
 				}
@@ -1381,7 +1381,7 @@ func TestTaskListToolFocus(t *testing.T) {
 			t.Fatalf("tool call for %s = %d: %s", tab.conversation, w.Code, w.Body.String())
 		}
 		for {
-			if e := readNextTaskListEvent(t, tab.stream); e.Kind == "focus" {
+			if e := readNextTaskListEvent(t, tab.stream); e.Kind == v2.TaskListEventKindFocus {
 				if e.Focus != tab.id.String() {
 					t.Fatalf("focus for %s = %q, want %q", tab.conversation, e.Focus, tab.id)
 				}
@@ -1393,10 +1393,10 @@ func TestTaskListToolFocus(t *testing.T) {
 	insertTestTask(s, marker, mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
 	for {
 		e := readNextTaskListEvent(t, inactive)
-		if e.Kind == "focus" {
+		if e.Kind == v2.TaskListEventKindFocus {
 			t.Fatalf("inactive task stream received focus %q", e.Focus)
 		}
-		if e.Kind == "upsert" && e.Upsert != nil && e.Upsert.ID == marker {
+		if e.Kind == v2.TaskListEventKindUpsert && e.Upsert != nil && e.Upsert.ID == marker {
 			break
 		}
 	}
@@ -1461,7 +1461,7 @@ func TestTaskListEventsReplayTransitions(t *testing.T) {
 	var states []string
 	for len(states) < 2 {
 		ev := readNextTaskListEvent(t, r)
-		if ev.Kind != "patch" || ev.Patch == nil {
+		if ev.Kind != v2.TaskListEventKindPatch || ev.Patch == nil {
 			continue
 		}
 		raw, ok := ev.Patch["state"]
@@ -1505,7 +1505,7 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 	var states []string
 	for len(states) < 2 {
 		ev := readNextTaskListEvent(t, r)
-		if ev.Kind != "patch" || ev.Patch == nil {
+		if ev.Kind != v2.TaskListEventKindPatch || ev.Patch == nil {
 			continue
 		}
 		raw, ok := ev.Patch["state"]

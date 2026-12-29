@@ -26,6 +26,13 @@ describe("groupTasksByRepo", () => {
     ]);
   });
 
+  it("lists a task whose stop failed with the active ones", () => {
+    const failed = { ...task("2", "stopping", "a"), error: "runtime is not responding" };
+    const [group] = groupTasksByRepo([failed, task("1", "stopping", "a")]);
+    expect(group?.active.map((t) => t.id)).toEqual(["2"]);
+    expect(group?.stopped.map((t) => t.id)).toEqual(["1"]);
+  });
+
   it("orders active tasks by numeric ID when lengths differ", () => {
     const groups = groupTasksByRepo([task("B", "running", "a"), task("1A", "running", "a")]);
     expect(groups[0]?.active.map((t) => t.id)).toEqual(["1A", "B"]);

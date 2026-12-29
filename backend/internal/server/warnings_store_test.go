@@ -17,6 +17,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
 
@@ -149,13 +150,13 @@ func TestWarningStore(t *testing.T) {
 		var id string
 		for range 2 {
 			r := connectTaskListStream(t, s, "")
-			for _, kind := range []string{"status", "snapshot", "repos"} {
+			for _, kind := range []v2.TaskListEventKind{v2.TaskListEventKindStatus, v2.TaskListEventKindSnapshot, v2.TaskListEventKindRepos} {
 				if got := readNextTaskListEvent(t, r); got.Kind != kind {
 					t.Fatalf("event = %+v, want %s", got, kind)
 				}
 			}
 			ev := readNextTaskListEvent(t, r)
-			if ev.Kind != "warning" || ev.Warning == nil || ev.Warning.Message != "CI unavailable" || ev.Warning.Category != "ci_poll_failed" || len(ev.Warning.Details) != 1 || ev.Warning.Details[0].Repo != "a" {
+			if ev.Kind != v2.TaskListEventKindWarning || ev.Warning == nil || ev.Warning.Message != "CI unavailable" || ev.Warning.Category != "ci_poll_failed" || len(ev.Warning.Details) != 1 || ev.Warning.Details[0].Repo != "a" {
 				t.Fatalf("warning event = %+v", ev)
 			}
 			if id != "" && ev.Warning.ID != id {

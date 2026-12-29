@@ -126,6 +126,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 	generation := r.purgeGeneration
 	purgeCtx, purgeCancel := context.WithCancel(context.WithoutCancel(ctx))
 	r.purgeCancel = purgeCancel
+	r.entry.setStopErr(nil)
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	r.manager.log.InfoContext(ctx, "purge scheduled", "task", t.ID, "instance", t.RuntimeInstanceID(), "state", state, "delay", delay)
 	r.wg.Go(func() {
@@ -175,6 +176,8 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 
 // Stop transitions the task to stopping and stops its runtime without purging it.
 // Failed and crashed tasks can retain a running instance after partial startup.
+// It retries a task left stopping by a stop that failed, unless a scheduled
+// purge owns the retry.
 func (r *Lifecycle) Stop(ctx context.Context) error {
 	ctx, release, err := r.ownerContext(ctx)
 	if err != nil {
@@ -193,10 +196,16 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 		r.operationMu.Unlock()
 		return conflict(CodeNoContainer, "task has no runtime instance to stop")
 	}
+	allowed := []task.State{task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateFailed, task.StateCrashed}
+	// Purge records its intent under purgeMu, so a retry cannot replace it.
+	r.purgeMu.Lock()
+	if !r.purgeScheduled {
+		allowed = append(allowed, task.StateStopping)
+	}
 	// Accept durable user intent before publishing a runtime transition or
 	// stopping the relay, so interrupted shutdown remains intentional.
-	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StateStopping, task.StateStopping,
-		task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateFailed, task.StateCrashed)
+	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StateStopping, task.StateStopping, allowed...)
+	r.purgeMu.Unlock()
 	if err != nil {
 		r.operationMu.Unlock()
 		return fmt.Errorf("persist stop intent: %w", err)
@@ -205,6 +214,7 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 		r.operationMu.Unlock()
 		return conflict(CodeInvalidTaskState, "task is not running or waiting")
 	}
+	r.entry.setStopErr(nil)
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	r.manager.log.InfoContext(ctx, "stop requested", "task", t.ID, "instance", t.RuntimeInstanceID(), "state", state)
 	// Transfer the reservation so purge can only take over after Stop settles.
@@ -1108,12 +1118,17 @@ func (r *Lifecycle) lockPurgeOperation(ctx context.Context, phase string) {
 	r.manager.log.DebugContext(ctx, "purge lifecycle lock acquired", "task", r.entry.Task().ID, "phase", phase, "wait", time.Since(start))
 }
 
-// stopTaskLocked publishes the stop result before releasing the lifecycle reservation.
+// stopTaskLocked publishes the stop result, or why the stop failed, before
+// releasing the lifecycle reservation. A failed stop leaves the task stopping.
 func (r *Lifecycle) stopTaskLocked(ctx context.Context) error {
 	res, err := r.agentRuntime.StopTask(ctx, r.entry.Task())
 	if res != nil {
 		r.entry.Finish(res)
 	}
+	if err != nil {
+		err = internalErr(err, "failed to stop the task")
+	}
+	r.entry.setStopErr(err)
 	return err
 }
 

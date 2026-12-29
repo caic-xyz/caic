@@ -377,10 +377,10 @@ func streamHeartbeat() *v2.StreamHeartbeat {
 // authoritative snapshot rather than leaving that loop blocked indefinitely.
 func emitTaskListEvent(stream *sse.Stream, ev *v2.TaskListEvent) error {
 	event := *ev
-	if event.Kind == "snapshot" && event.Snapshot == nil {
+	if event.Kind == v2.TaskListEventKindSnapshot && event.Snapshot == nil {
 		event.Snapshot = []v2.Task{}
 	}
-	if event.Kind == "repos" && event.Repos == nil {
+	if event.Kind == v2.TaskListEventKindRepos && event.Repos == nil {
 		event.Repos = []v2.Repo{}
 	}
 	data, err := json.Marshal(event)

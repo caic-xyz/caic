@@ -255,6 +255,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             autoFixPR={s.autoFixPR}
             onFixCI={s.fixCI}
             fixCIError={s.fixCIError}
+            fixCIPending={s.fixCIPending}
             voiceConnected={voiceConnected}
             getTaskNumber={getVoiceTaskNumber}
           />

@@ -5,6 +5,7 @@ import { A } from "@solidjs/router";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import DeleteIcon from "@material-symbols/svg-400/outlined/delete.svg?solid";
+import StopIcon from "@material-symbols/svg-400/outlined/stop_circle.svg?solid";
 import InfoIcon from "@material-symbols/svg-400/outlined/info.svg?solid";
 import ProcessesIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
@@ -118,6 +119,9 @@ interface TaskDetailHeaderProps {
   now: number;
   fullscreen: boolean;
   toggleFullscreen?: () => void;
+  /** The latest stop failed and left the task stopping, so Stop can retry it. */
+  stopFailed: boolean;
+  onStop: (id: string) => void;
   onPurge: (id: string) => void;
   onClose: () => void;
   onActionError: (error: ErrorMessage | null) => void;
@@ -557,6 +561,11 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
           <HistoryStatus cause={timeline.error()} />
         </Show>
       </div>
+      <Show when={props.stopFailed}>
+        <ActionButton label="Stop task" onClick={() => props.onStop(props.taskId)}>
+          <StopIcon width={20} height={20} aria-hidden="true" />
+        </ActionButton>
+      </Show>
       <Show when={props.taskState === "stopping"}>
         <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId)}>
           <DeleteIcon width={20} height={20} aria-hidden="true" />

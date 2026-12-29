@@ -151,13 +151,13 @@ func TestRuntimeRestoreMissingLog(t *testing.T) {
 			if err := json.Unmarshal([]byte(payload), &ev); err != nil {
 				t.Fatal(err)
 			}
-			if ev.Kind == "status" && (ev.Status == nil || ev.Status.Loading || !strings.Contains(ev.Status.Error, id)) {
+			if ev.Kind == v2.TaskListEventKindStatus && (ev.Status == nil || ev.Status.Loading || !strings.Contains(ev.Status.Error, id)) {
 				t.Fatalf("restoration status = %+v", ev.Status)
 			}
-			if ev.Kind == "snapshot" && (ev.Complete == nil || *ev.Complete) {
+			if ev.Kind == v2.TaskListEventKindSnapshot && (ev.Complete == nil || *ev.Complete) {
 				t.Fatal("failed runtime restoration emitted complete snapshot")
 			}
-			if ev.Kind == "warning" {
+			if ev.Kind == v2.TaskListEventKindWarning {
 				warning = ev.Warning
 				break
 			}

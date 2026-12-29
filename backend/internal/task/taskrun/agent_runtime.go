@@ -466,7 +466,7 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 			if h != nil {
 				err = errors.Join(err, h.Drain())
 			}
-			return nil, fmt.Errorf("runtime suspension unconfirmed: %w", err)
+			return nil, err
 		} else {
 			tlog.DebugContext(ctx, "stop: instance Stop succeeded", "dur", time.Since(cStart).Round(time.Millisecond))
 		}

@@ -3,6 +3,7 @@
 import type { Task, TaskState } from "@sdk/types.gen";
 
 import { naturalCompare } from "./ordering";
+import { stopFailed } from "./taskStates";
 
 type TaskSection = "active" | "stopped" | "purged";
 
@@ -18,16 +19,18 @@ export interface RepoGroup {
 const inputNeededTaskStates = new Set<TaskState>(["waiting", "asking", "has_plan"]);
 const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting", "out_of_quota"]);
 
-function taskSection(state: TaskState): TaskSection {
-  switch (state) {
+function taskSection(task: Task): TaskSection {
+  switch (task.state) {
     case "purged":
     case "purging":
     case "failed":
       return "purged";
     case "stopped":
-    case "stopping":
     case "crashed":
       return "stopped";
+    case "stopping":
+      // Its stop failed: the runtime may still run, and the user must see why.
+      return stopFailed(task.state, task.error) ? "active" : "stopped";
     case "pending":
     case "branching":
     case "provisioning":
@@ -77,7 +80,7 @@ export function groupTasksByRepo(tasks: readonly Task[]): RepoGroup[] {
   };
   for (const task of tasks) {
     const [primary, ...others] = task.repos ?? [];
-    groupOf(primary?.name ?? "")[taskSection(task.state)].push(task);
+    groupOf(primary?.name ?? "")[taskSection(task)].push(task);
     for (const other of others) groupOf(other.name);
   }
   for (const group of groups.values()) {

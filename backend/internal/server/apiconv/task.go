@@ -22,6 +22,7 @@ type TaskInput struct {
 	Task               *taskrun.Task
 	Snapshot           taskrun.Snapshot
 	Result             *task.Result
+	StopErr            error // Why the latest stop failed; describes a stopping task only.
 	Repos              []v2.TaskRepo
 	SudoPassword       string
 	ContextWindowLimit int
@@ -162,6 +163,13 @@ func Task(in *TaskInput) (v2.Task, error) {
 		}
 	} else {
 		out.DiffStat = DiffStat(snap.DiffStat)
+	}
+	if snap.State == task.StateStopping {
+		// An earlier result does not describe the stop.
+		out.Error = ""
+		if in.StopErr != nil {
+			out.Error = in.StopErr.Error()
+		}
 	}
 	out.TurnError = snap.TurnError
 	out.Background = v2.TaskBackground{Commands: snap.Background.Commands, Watches: snap.Background.Watches, Agents: snap.Background.Agents}

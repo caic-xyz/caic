@@ -110,7 +110,7 @@ class ApiClient(
     suspend fun getConfig(): Config = request("GET", "/api/caic/v2/server/config")
     /** Returns the current server version and checks for available updates. */
     suspend fun getVersion(): VersionResp = request("GET", "/api/caic/v2/server/version")
-    /** Triggers a background server auto-update to the latest release. */
+    /** Triggers a background server auto-update to the latest release. Requires administrator authority. */
     suspend fun triggerUpdate(): UpdateResp = request("POST", "/api/caic/v2/server/update")
     /** Returns the authenticated user's profile. */
     suspend fun getMe(): UserResp = request("GET", "/api/caic/v2/auth/me")

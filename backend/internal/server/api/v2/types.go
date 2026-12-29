@@ -646,25 +646,48 @@ type ServiceActiveTask struct {
 	ActiveTaskNumber int    `json:"activeTaskNumber,omitzero"`
 }
 
+// TaskListEventKind selects the payload of a [TaskListEvent].
+type TaskListEventKind string
+
+// Task list event kinds. Each names the field that holds its payload.
+const (
+	// TaskListEventKindSnapshot carries task data on connect and when restoration becomes complete.
+	TaskListEventKindSnapshot TaskListEventKind = "snapshot"
+	// TaskListEventKindUpsert carries a newly created task.
+	TaskListEventKindUpsert TaskListEventKind = "upsert"
+	// TaskListEventKindPatch carries only the changed fields of an existing task, and always its "id".
+	TaskListEventKindPatch TaskListEventKind = "patch"
+	// TaskListEventKindFocus carries the stable ID of the task selected in the stream's conversation.
+	TaskListEventKindFocus TaskListEventKind = "focus"
+	// TaskListEventKindDelete carries the ID of the removed task.
+	TaskListEventKindDelete TaskListEventKind = "delete"
+	// TaskListEventKindRepos carries the updated repo list, emitted when default-branch CI status changes.
+	TaskListEventKindRepos TaskListEventKind = "repos"
+	// TaskListEventKindWarning carries a categorized alert with identity and diagnostic details.
+	TaskListEventKindWarning TaskListEventKind = "warning"
+	// TaskListEventKindUsage carries the usage quota snapshot, emitted on connect and whenever it changes.
+	TaskListEventKindUsage TaskListEventKind = "usage"
+	// TaskListEventKindHealth carries last-observed machine CPU/memory health for server administrators.
+	TaskListEventKindHealth TaskListEventKind = "health"
+	// TaskListEventKindUpdate carries the progress of a requested server update, for administrators, emitted on connect
+	// and whenever it changes.
+	TaskListEventKindUpdate TaskListEventKind = "update"
+	// TaskListEventKindHeartbeat announces the stream's liveness period first on connect and repeats once per period,
+	// even if sampling stalls.
+	TaskListEventKindHeartbeat TaskListEventKind = "heartbeat"
+	// TaskListEventKindStatus carries runtime/history restoration state, emitted on connect and again whenever
+	// restoration transitions (in-progress -> completed | failed).
+	TaskListEventKindStatus TaskListEventKind = "status"
+)
+
 // TaskListEvent is a discriminated-union event for the task list SSE stream.
-// kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
 // Focus on a snapshot holds the current task for a conversation-scoped stream.
 // Complete is present on snapshots only: false preserves prior membership and drafts;
 // true certifies omissions after successful runtime/history restoration and DTO conversion.
-// kind=="upsert":   Upsert holds a newly created task.
-// kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-// kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
-// kind=="delete":   Delete holds the string ID of the removed task.
-// kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
-// kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
-// kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
-// kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
-// kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 type TaskListEvent struct {
 	Focus     string                     `json:"focus,omitempty"`
 	Complete  *bool                      `json:"complete,omitzero"`
-	Kind      string                     `json:"kind"`
+	Kind      TaskListEventKind          `json:"kind"`
 	Snapshot  []Task                     `json:"snapshot,omitzero"`
 	Upsert    *Task                      `json:"upsert,omitzero"`
 	Patch     map[string]jsontext.Value  `json:"patch,omitempty"`
@@ -673,6 +696,7 @@ type TaskListEvent struct {
 	Warning   *Warning                   `json:"warning,omitzero"`
 	Status    *TaskListRestorationStatus `json:"status,omitzero"`
 	Health    *ServerHealth              `json:"health,omitzero"`
+	Update    *UpdateStatus              `json:"update,omitzero"`
 	Heartbeat *StreamHeartbeat           `json:"heartbeat,omitzero"`
 	Usage     *UsageResp                 `json:"usage,omitzero"`
 }
@@ -1888,13 +1912,30 @@ type VersionResp struct {
 	Current      string `json:"current"`
 	Latest       string `json:"latest,omitempty"`     // empty when check failed
 	UpdateAvail  bool   `json:"updateAvailable"`      // true when Latest > Current
-	CheckError   string `json:"checkError,omitempty"` // non-empty when the GitHub check failed
+	CheckError   string `json:"checkError,omitempty"` // non-empty when the GitHub check failed or the server has no GitHub token for it
 	AutoUpdateOn bool   `json:"autoUpdateEnabled"`    // true when manual updates are available for this build
 }
 
 // UpdateResp is the response for POST /api/caic/v2/server/update.
 type UpdateResp struct {
 	Status string `json:"status"` // "started" or "already_up_to_date"
+}
+
+// UpdateState describes the lifecycle of a requested server update.
+type UpdateState string
+
+// Server update states.
+const (
+	UpdateIdle      UpdateState = "idle"      // none requested since the server started, or nothing to install
+	UpdateRunning   UpdateState = "running"   // downloading and installing
+	UpdateInstalled UpdateState = "installed" // the server restarts into the new version
+	UpdateFailed    UpdateState = "failed"
+)
+
+// UpdateStatus describes the current or most recent requested server update.
+type UpdateStatus struct {
+	State UpdateState `json:"state"`
+	Error string      `json:"error,omitempty"` // why the update failed
 }
 
 // CPUUsage measures one logical CPU over the sampling interval.

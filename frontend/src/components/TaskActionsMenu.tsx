@@ -24,6 +24,8 @@ interface TaskActionsMenuProps {
   active: boolean;
   recoverable: boolean;
   stopping?: boolean;
+  /** The latest stop failed and left the task stopping, so Stop can retry it. */
+  stopFailed?: boolean;
   waiting: boolean;
   purging: boolean;
   supportsCompact?: boolean;
@@ -80,7 +82,7 @@ export default function TaskActionsMenu(props: TaskActionsMenuProps) {
         <SyncIcon width="1em" height="1em" />
         Push to {props.baseBranch}
       </button>
-      <Show when={props.active}>
+      <Show when={props.active || props.stopFailed}>
         <button type="button" role="menuitem" class={`${styles.item} ${styles.danger}`} onClick={() => props.onStop()}>
           <StopIcon width="1em" height="1em" />
           Stop

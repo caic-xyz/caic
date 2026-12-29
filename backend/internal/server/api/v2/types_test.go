@@ -47,7 +47,7 @@ func TestTaskListEvent(t *testing.T) {
 
 	t.Run("successful restoration status stays explicit", func(t *testing.T) {
 		t.Parallel()
-		data, err := json.Marshal(TaskListEvent{Kind: "status", Status: &TaskListRestorationStatus{}})
+		data, err := json.Marshal(TaskListEvent{Kind: TaskListEventKindStatus, Status: &TaskListRestorationStatus{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestTaskListEvent(t *testing.T) {
 		// Non-snapshot events have zero-valued (nil) snapshot/repos, which
 		// omitzero correctly omits.
 		ev := TaskListEvent{
-			Kind:   "delete",
+			Kind:   TaskListEventKindDelete,
 			Delete: "abc123",
 		}
 		data, err := json.Marshal(ev)

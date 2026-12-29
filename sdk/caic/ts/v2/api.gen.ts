@@ -99,7 +99,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     getConfig: (signal?: AbortSignal): Promise<Config> => request<Config>("GET", "/api/caic/v2/server/config", undefined, undefined, signal, validateConfig),
     /** Returns the current server version and checks for available updates. */
     getVersion: (signal?: AbortSignal): Promise<VersionResp> => request<VersionResp>("GET", "/api/caic/v2/server/version", undefined, undefined, signal, validateVersionResp),
-    /** Triggers a background server auto-update to the latest release. */
+    /** Triggers a background server auto-update to the latest release. Requires administrator authority. */
     triggerUpdate: (signal?: AbortSignal): Promise<UpdateResp> => request<UpdateResp>("POST", "/api/caic/v2/server/update", undefined, undefined, signal, validateUpdateResp),
     /** Returns the authenticated user's profile. */
     getMe: (signal?: AbortSignal): Promise<UserResp> => request<UserResp>("GET", "/api/caic/v2/auth/me", undefined, undefined, signal, validateUserResp),

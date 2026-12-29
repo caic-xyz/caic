@@ -482,7 +482,7 @@ func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
 		if err := json.Unmarshal([]byte(f.data), &event); err != nil {
 			t.Fatal(err)
 		}
-		if event.Kind != "usage" {
+		if event.Kind != v2.TaskListEventKindUsage {
 			continue
 		}
 		windows := map[string]float64{}
@@ -541,16 +541,16 @@ func TestTaskListEventsUsage(t *testing.T) {
 			<-fetcher.entered
 			time.Sleep(streamHeartbeatInterval)
 			synctest.Wait()
-			kinds := map[string]int{}
+			kinds := map[v2.TaskListEventKind]int{}
 			for i := range events {
 				kinds[events[i].Kind]++
 			}
-			if kinds["snapshot"] == 0 || kinds["heartbeat"] != 2 || kinds["usage"] != 0 {
+			if kinds[v2.TaskListEventKindSnapshot] == 0 || kinds[v2.TaskListEventKindHeartbeat] != 2 || kinds[v2.TaskListEventKindUsage] != 0 {
 				t.Errorf("events during the provider read = %v", kinds)
 			}
 			close(fetcher.release)
 			synctest.Wait()
-			if last := events[len(events)-1]; last.Kind != "usage" || len(last.Usage.Providers) != 1 || last.Usage.Providers[0].RateLimits[0].Utilization != 0.25 {
+			if last := events[len(events)-1]; last.Kind != v2.TaskListEventKindUsage || len(last.Usage.Providers) != 1 || last.Usage.Providers[0].RateLimits[0].Utilization != 0.25 {
 				t.Errorf("event after the provider read = %+v", last)
 			}
 			cancel()
@@ -586,7 +586,7 @@ func TestTaskListEventsUsage(t *testing.T) {
 					wait()
 					got := 0
 					for i := range events {
-						if events[i].Kind == "usage" {
+						if events[i].Kind == v2.TaskListEventKindUsage {
 							got++
 						}
 					}

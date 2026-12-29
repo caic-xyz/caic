@@ -62,6 +62,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `runtime_processes.go`: HTTP handlers for runtime process inspection and signaling.
 - `server_handlers.go`: HTTP handlers for server configuration, preferences, repos, harnesses, caches, metrics, and voice token.
 - `server_handlers_test.go`: Tests release controls, server configuration, API parity, preferences, runtime mappings, and operation latency.
+- `server_update.go`: Progress of a requested server update, broadcast to the task-list event streams.
+- `server_update_test.go`: Server update states, joined requests, and administrator-only event delivery.
 - `skills/tasks/SKILL.md`: MCP Skills task-management instructions for caic's task and repository tools.
 - `static.go`: Serves embedded precompressed assets and caches streamed transcoded variants.
 - `static_test.go`: Tests and benchmarks static file serving, streamed asset transcoding, failure atomicity, and concurrent variant caching.

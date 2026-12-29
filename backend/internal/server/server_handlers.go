@@ -43,6 +43,7 @@ type serverHandlers struct {
 	version         string
 	updater         *autoupdate.Updater
 	updateInstalled func()
+	update          *serverUpdate
 
 	log               *slog.Logger
 	serverCtx         context.Context
@@ -113,26 +114,33 @@ func (h *serverHandlers) authProviders() []string {
 
 // getVersion returns the current server version and checks GitHub for the latest release.
 func (h *serverHandlers) getVersion(ctx context.Context, _ *api.EmptyReq) (*v2.VersionResp, error) {
-	current := h.version
-	available := h.updater != nil && h.forgeMgr.GitHubToken() != ""
-	resp := &v2.VersionResp{
-		Current:      current,
-		AutoUpdateOn: available && autoupdate.IsStable(autoupdate.Version()),
+	resp := &v2.VersionResp{Current: h.version}
+	if h.updater == nil {
+		// Embedded and fake hosts do not update themselves.
+		return resp, nil
 	}
-	if available {
-		latest, err := h.updater.Latest(ctx)
-		if err != nil {
-			resp.CheckError = err.Error()
-		} else {
-			resp.Latest = latest
-			resp.UpdateAvail = autoupdate.IsNewer(latest, current)
-		}
+	if h.forgeMgr.GitHubToken() == "" {
+		resp.CheckError = "the server needs a GitHub token"
+		return resp, nil
+	}
+	resp.AutoUpdateOn = autoupdate.IsStable(autoupdate.Version())
+	latest, err := h.updater.Latest(ctx)
+	if err != nil {
+		resp.CheckError = err.Error()
+	} else {
+		resp.Latest = latest
+		resp.UpdateAvail = autoupdate.IsNewer(latest, h.version)
 	}
 	return resp, nil
 }
 
-// triggerUpdate starts a background update check-and-install. Returns immediately.
+// triggerUpdate checks for a newer release and starts installing it in the
+// background; the task-list event stream reports the outcome. A second request joins an
+// installation that is running or waits for its restart.
 func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v2.UpdateResp, error) {
+	if err := authorizeAdmin(ctx, h.authStore); err != nil {
+		return nil, err
+	}
 	available := h.updater != nil && h.forgeMgr.GitHubToken() != ""
 	if !available {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeUpdateUnavailable, Message: "GitHub token not configured; cannot check for updates"}
@@ -145,17 +153,32 @@ func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v
 	if !autoupdate.IsStable(autoupdate.Version()) || !autoupdate.IsNewer(latest, autoupdate.Version()) {
 		return &v2.UpdateResp{Status: "already_up_to_date"}, nil
 	}
-	h.workers.Go(func() {
-		h.log.InfoContext(h.serverCtx, "update triggered by user", "current", current, "latest", latest)
-		installed, err := h.updater.Update(h.serverCtx)
-		if err != nil {
-			h.log.WarnContext(h.serverCtx, "background update failed", "err", err)
-		}
-		if installed != "" {
-			h.updateInstalled()
-		}
-	})
+	if h.update.start() {
+		h.log.InfoContext(ctx, "update triggered by user", "current", current, "latest", latest)
+		h.workers.Go(h.installUpdate)
+	}
 	return &v2.UpdateResp{Status: "started"}, nil
+}
+
+// installUpdate installs the latest release, publishes the outcome, and
+// requests a restart once a new executable is in place.
+func (h *serverHandlers) installUpdate() {
+	version, err := h.updater.Update(h.serverCtx)
+	if err != nil {
+		h.log.WarnContext(h.serverCtx, "background update failed", "err", err)
+	}
+	st := v2.UpdateStatus{State: v2.UpdateIdle}
+	if version != "" {
+		// An error after the commit does not undo the installation.
+		st.State = v2.UpdateInstalled
+	} else if err != nil {
+		st.State = v2.UpdateFailed
+		st.Error = err.Error()
+	}
+	h.update.finish(st)
+	if version != "" {
+		h.updateInstalled()
+	}
 }
 
 func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*v2.PreferencesResp, error) {
@@ -769,14 +792,14 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 }
 
 func (h *serverHandlers) getTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v2.TailscaleKeyResp, error) {
-	if err := h.authorizeAdmin(ctx); err != nil {
+	if err := authorizeAdmin(ctx, h.authStore); err != nil {
 		return nil, err
 	}
 	return h.tailscaleKey(ctx), nil
 }
 
 func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v2.SetTailscaleKeyReq) (*v2.TailscaleKeyResp, error) {
-	if err := h.authorizeAdmin(ctx); err != nil {
+	if err := authorizeAdmin(ctx, h.authStore); err != nil {
 		return nil, err
 	}
 	if err := h.tailscale.Save(ctx, strings.TrimSpace(req.APIKey)); err != nil {
@@ -789,7 +812,7 @@ func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v2.SetTailsca
 }
 
 func (h *serverHandlers) removeTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v2.TailscaleKeyResp, error) {
-	if err := h.authorizeAdmin(ctx); err != nil {
+	if err := authorizeAdmin(ctx, h.authStore); err != nil {
 		return nil, err
 	}
 	if err := h.tailscale.Remove(ctx); err != nil {
@@ -799,7 +822,7 @@ func (h *serverHandlers) removeTailscaleKey(ctx context.Context, _ *api.EmptyReq
 }
 
 func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v2.SetTailscaleTagsReq) (*v2.TailscaleKeyResp, error) {
-	if err := h.authorizeAdmin(ctx); err != nil {
+	if err := authorizeAdmin(ctx, h.authStore); err != nil {
 		return nil, err
 	}
 	if err := h.tailscale.SaveTags(ctx, req.Tags); err != nil {
@@ -829,10 +852,10 @@ func (h *serverHandlers) tailscaleKey(ctx context.Context) *v2.TailscaleKeyResp 
 
 // authorizeAdmin admits a user who is an active administrator now, not merely
 // when the session was issued. The auth-free local operator is an administrator.
-func (h *serverHandlers) authorizeAdmin(ctx context.Context) error {
+func authorizeAdmin(ctx context.Context, store *auth.Store) error {
 	p := requestPrincipalFromContext(ctx)
 	if p.kind == principalUser {
-		current, active := h.authStore.ActiveUser(p.user.ID)
+		current, active := store.ActiveUser(p.user.ID)
 		if active && current.AccountEpoch == p.user.AccountEpoch && current.Role.IsAdmin() {
 			return nil
 		}
@@ -843,7 +866,7 @@ func (h *serverHandlers) authorizeAdmin(ctx context.Context) error {
 // adminRoute checks authority before the typed handler can inspect media headers.
 func (h *serverHandlers) adminRoute(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := h.authorizeAdmin(r.Context()); err != nil {
+		if err := authorizeAdmin(r.Context(), h.authStore); err != nil {
 			writeError(r.Context(), w, err)
 			return
 		}
@@ -853,8 +876,7 @@ func (h *serverHandlers) adminRoute(next http.HandlerFunc) http.HandlerFunc {
 
 // routes returns the handler for server configuration, preferences, and repo
 // endpoints. Patterns are relative to the API version prefix, stripped at mount
-// time. config and version are also registered publicly on the root
-// mux (exempt from RequireUser); that exact-match registration takes precedence.
+// time. discoveryRoutes serves config publicly, exempt from RequireUser.
 func (h *serverHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /server/config", handle(h.getConfig))
@@ -880,12 +902,11 @@ func (h *serverHandlers) routes() http.Handler {
 	return m
 }
 
-// discoveryRoutes returns the public server discovery endpoints, accessible
+// discoveryRoutes returns the public server discovery endpoint, accessible
 // before login for auth provider discovery and frontend bootstrap.
 func (h *serverHandlers) discoveryRoutes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /server-info/config", handleJSON(h.getConfig, false))
-	m.HandleFunc("GET /server-info/version", handleJSON(h.getVersion, false))
 	// Unmatched /server-info/ paths must not fall through to the SPA.
 	m.Handle("/server-info/", http.NotFoundHandler())
 	m.Handle("/server-info", http.NotFoundHandler())

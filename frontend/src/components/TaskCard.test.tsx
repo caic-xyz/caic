@@ -1028,6 +1028,20 @@ describe("TaskCard", () => {
     expect(onPurge).toHaveBeenCalledTimes(2);
   });
 
+  it("offers stop again once a stop failed", () => {
+    const onStop = vi.fn();
+    const { unmount } = renderCard(() => (
+      <TaskCard {...props({ state: "stopping", error: "failed to stop the task", onStop })} />
+    ));
+    expect(screen.getByText(/failed to stop the task/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenCalledOnce();
+    unmount();
+
+    renderCard(() => <TaskCard {...props({ state: "stopping", onStop })} />);
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+  });
+
   it("stops a failed task with a retained runtime", () => {
     const onStop = vi.fn();
     const { getByRole, unmount } = renderCard(() => <TaskCard {...props({ state: "failed", onStop })} />);

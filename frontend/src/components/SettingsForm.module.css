@@ -144,6 +144,10 @@
   gap: 0.5rem;
 }
 
+.versionAlert {
+  margin-block: 0.5rem;
+}
+
 .oauthGrantList {
   display: grid;
   gap: 0.75rem;

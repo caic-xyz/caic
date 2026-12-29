@@ -29,7 +29,7 @@ var Routes = []apispec.Route{
 	},
 	{
 		Name:     "triggerUpdate",
-		Doc:      "Triggers a background server auto-update to the latest release.",
+		Doc:      "Triggers a background server auto-update to the latest release. Requires administrator authority.",
 		Method:   "POST",
 		Category: "Server",
 		Path:     "/api/caic/v2/server/update",

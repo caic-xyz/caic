@@ -28,6 +28,7 @@ import type {
   PendingInput,
   Task,
   TaskState,
+  UpdateStatus,
   UsageResp,
   ImageConstraints,
   CacheMappingResp,
@@ -276,8 +277,22 @@ function createAppStore() {
   const [revokingOAuthGrantID, setRevokingOAuthGrantID] = createSignal<string | null>(null);
   const [versionInfo, setVersionInfo] = createSignal<VersionResp | null>(null);
   const [versionCheckError, setVersionCheckError] = createSignal<ErrorMessage | null>(null);
-  const [updateStatus, setUpdateStatus] = createSignal<string>("");
-  const [updateError, setUpdateError] = createSignal<ErrorMessage | null>(null);
+  // The server's update as the task event stream reports it to administrators, and this page's request for one.
+  const [serverUpdate, setServerUpdate] = createSignal<UpdateStatus | null>(null);
+  const [requestingUpdate, setRequestingUpdate] = createSignal(false);
+  const [updateRequestStatus, setUpdateRequestStatus] = createSignal("");
+  const [updateRequestError, setUpdateRequestError] = createSignal<ErrorMessage | null>(null);
+  const serverUpdating = () => serverUpdate()?.state === "running" || serverUpdate()?.state === "installed";
+  const updating = () => requestingUpdate() || serverUpdating();
+  const updateStatus = () => {
+    if (serverUpdate()?.state === "running") return "Installing the update…";
+    if (serverUpdate()?.state === "installed") return "Update installed. The server is restarting…";
+    return updateRequestStatus();
+  };
+  const updateError = createMemo(() => {
+    const update = serverUpdate();
+    return update?.state === "failed" ? errorMessage(update.error ?? "", "update caic") : updateRequestError();
+  });
   const [refreshingHarness, setRefreshingHarness] = createSignal<Harness | null>(null);
   const [modelRefreshStatus, setModelRefreshStatus] = createSignal<
     { state: "success"; message: string } | { state: "error"; error: ErrorMessage } | null
@@ -297,7 +312,6 @@ function createAppStore() {
     for (const poll of imageRefreshPolls.values()) clearTimeout(poll);
   });
   const [checkingUpdate, setCheckingUpdate] = createSignal(false);
-  const [updating, setUpdating] = createSignal(false);
   let latestSettingsSave = 0;
   let settingsEditRevision = 0;
   let settingsSaveQueue = Promise.resolve();
@@ -1156,6 +1170,11 @@ function createAppStore() {
           if (event.kind === "health" && event.health) {
             const health = event.health;
             setServerHealth((previous) => (health.time || !previous ? health : { ...previous, error: health.error }));
+          } else if (event.kind === "update" && event.update) {
+            // A restarted server reports no update, and may run another version. Its stop can drop the installed event.
+            const restarted = serverUpdating() && event.update.state === "idle";
+            setServerUpdate(event.update);
+            if (restarted) void checkForUpdate();
           } else if (event.kind === "usage" && event.usage) {
             setUsage(event.usage);
           } else if (event.kind === "snapshot" && event.snapshot) {
@@ -1304,6 +1323,7 @@ function createAppStore() {
       lifetime.abort();
       taskConnection.stop();
       setServerHealth(null);
+      setServerUpdate(null);
       document.removeEventListener("visibilitychange", connectAll);
       stopObserving();
     });
@@ -1737,20 +1757,18 @@ function createAppStore() {
   }
 
   async function triggerServerUpdate() {
-    setUpdating(true);
-    setUpdateStatus("");
-    setUpdateError(null);
+    setRequestingUpdate(true);
+    setServerUpdate(null);
+    setUpdateRequestStatus("");
+    setUpdateRequestError(null);
     try {
+      // The task event stream reports the progress of a started update.
       const resp = await api.triggerUpdate();
-      setUpdateStatus(
-        resp.status === "started"
-          ? "Update started in background. The server will restart shortly."
-          : "Already up to date.",
-      );
+      if (resp.status !== "started") setUpdateRequestStatus("Already up to date.");
     } catch (e: unknown) {
-      setUpdateError(errorMessage(e, "update caic"));
+      setUpdateRequestError(errorMessage(e, "update caic"));
     } finally {
-      setUpdating(false);
+      setRequestingUpdate(false);
     }
   }
 
@@ -1822,7 +1840,10 @@ function createAppStore() {
   // Failed CI repairs, by repository path, shown under the repository's header.
   const [fixCIErrors, setFixCIErrors] = createSignal<Readonly<Record<string, ErrorMessage>>>({});
   const fixCIError = (repoPath: string) => fixCIErrors()[repoPath] ?? null;
+  const [startingCIFixes, setStartingCIFixes] = createSignal<ReadonlySet<string>>(new Set());
+  const fixCIPending = (repoPath: string) => startingCIFixes().has(repoPath);
   const fixCI = (repoPath: string) => {
+    setStartingCIFixes((prev) => new Set(prev).add(repoPath));
     setFixCIErrors(({ [repoPath]: _, ...rest }) => rest);
     void api
       .botFixCI({ repo: repoPath })
@@ -1831,6 +1852,13 @@ function createAppStore() {
       })
       .catch((err: unknown) => {
         setFixCIErrors((prev) => ({ ...prev, [repoPath]: errorMessage(err, "start a task to fix CI") }));
+      })
+      .finally(() => {
+        setStartingCIFixes((prev) => {
+          const next = new Set(prev);
+          next.delete(repoPath);
+          return next;
+        });
       });
   };
 
@@ -2040,6 +2068,7 @@ function createAppStore() {
     taskFocusRequest,
     fixCI,
     fixCIError,
+    fixCIPending,
     // input drafts
     inputDraft,
     setInputDraft,

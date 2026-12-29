@@ -2,7 +2,7 @@
 
 import { batch, createContext, createSignal, useContext, onCleanup, onMount, type ParentComponent } from "solid-js";
 
-import type { Config, UserResp } from "@sdk/types.gen";
+import { type Config, RoleAdmin, RoleSuperAdmin, type UserResp } from "@sdk/types.gen";
 import { APIError, createApiClient } from "@sdk/api.gen";
 import { api } from "./api";
 import { responseError, validatedClient } from "@gomodedev/gomode/web/Errors";
@@ -18,6 +18,8 @@ interface AuthState {
   providers: () => string[];
   /** The currently logged-in user, or null. */
   user: () => UserResp | null;
+  /** True for an administrator, including the operator of a server without auth. The server enforces it. */
+  isAdmin: () => boolean;
   frontendPreparation: () => FrontendPreparation | null;
   /** Sign out and clear the session cookie. */
   logout: () => Promise<void>;
@@ -123,6 +125,11 @@ export const AuthProvider: ParentComponent = (props) => {
     }
   });
 
+  const isAdmin = () => {
+    const role = user()?.role;
+    return providers().length === 0 || role === RoleAdmin || role === RoleSuperAdmin;
+  };
+
   const logout = async () => {
     if (disposed) return;
     const previousUser = user();
@@ -202,6 +209,7 @@ export const AuthProvider: ParentComponent = (props) => {
         checkError,
         providers,
         user,
+        isAdmin,
         frontendPreparation,
         logout,
         confirmLoggedOut,

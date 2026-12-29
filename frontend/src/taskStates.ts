@@ -25,6 +25,11 @@ export function canRevive(state: string): boolean {
   return state === "stopped" || state === "crashed";
 }
 
+/** A stopping task reports an error only once its stop failed; the user can then stop it again. */
+export function stopFailed(state: string, error: string | undefined): boolean {
+  return state === "stopping" && !!error;
+}
+
 /** Only running and idle tasks have finished startup and are still serving runtime requests. */
 export function runtimeAvailable(state: string): boolean {
   return state === "running" || idleTaskStates.has(state);

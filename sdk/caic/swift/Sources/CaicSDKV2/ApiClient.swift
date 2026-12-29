@@ -393,7 +393,7 @@ public final class ApiClient {
     public func getVersion() async throws -> VersionResp {
         try await request("GET", path: "/api/caic/v2/server/version")
     }
-    /// Triggers a background server auto-update to the latest release.
+    /// Triggers a background server auto-update to the latest release. Requires administrator authority.
     public func triggerUpdate() async throws -> UpdateResp {
         try await request("POST", path: "/api/caic/v2/server/update")
     }

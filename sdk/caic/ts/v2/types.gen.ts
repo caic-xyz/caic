@@ -565,6 +565,35 @@ export const TaskBackgroundItemKindAgent = "agent";
 export const TaskBackgroundItemKindCommand = "command";
 export const TaskBackgroundItemKindWatch = "watch";
 
+export type TaskListEventKind =
+  | "snapshot"
+  | "upsert"
+  | "patch"
+  | "focus"
+  | "delete"
+  | "repos"
+  | "warning"
+  | "usage"
+  | "health"
+  | "update"
+  | "heartbeat"
+  | "status";
+/**
+ * Supported values.
+ */
+export const TaskListEventKindSnapshot = "snapshot";
+export const TaskListEventKindUpsert = "upsert";
+export const TaskListEventKindPatch = "patch";
+export const TaskListEventKindFocus = "focus";
+export const TaskListEventKindDelete = "delete";
+export const TaskListEventKindRepos = "repos";
+export const TaskListEventKindWarning = "warning";
+export const TaskListEventKindUsage = "usage";
+export const TaskListEventKindHealth = "health";
+export const TaskListEventKindUpdate = "update";
+export const TaskListEventKindHeartbeat = "heartbeat";
+export const TaskListEventKindStatus = "status";
+
 export type TaskState =
   | "pending"
   | "branching"
@@ -599,6 +628,19 @@ export const TaskStatePurging = "purging";
 export const TaskStateCrashed = "crashed";
 export const TaskStateFailed = "failed";
 export const TaskStatePurged = "purged";
+
+export type UpdateState =
+  | "idle"
+  | "running"
+  | "installed"
+  | "failed";
+/**
+ * Supported values.
+ */
+export const UpdateIdle = "idle";
+export const UpdateRunning = "running";
+export const UpdateInstalled = "installed";
+export const UpdateFailed = "failed";
 
 export type WarningCategory =
   | "ci_poll_failed"
@@ -654,7 +696,7 @@ export interface VersionResp {
   latest?: string;
   /** true when Latest > Current */
   updateAvailable: boolean;
-  /** non-empty when the GitHub check failed */
+  /** non-empty when the GitHub check failed or the server has no GitHub token for it */
   checkError?: string;
   /** true when manual updates are available for this build */
   autoUpdateEnabled: boolean;
@@ -1850,6 +1892,13 @@ export interface ServerHealth {
   error?: string;
 }
 
+/** UpdateStatus describes the current or most recent requested server update. */
+export interface UpdateStatus {
+  state: UpdateState;
+  /** why the update failed */
+  error?: string;
+}
+
 /**
  * StreamHeartbeat proves transport liveness independently of mutable
  * observations. Every API SSE stream sends one first on each connection, then
@@ -1963,25 +2012,14 @@ export interface UsageResp {
 
 /**
  * TaskListEvent is a discriminated-union event for the task list SSE stream.
- * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
  * Focus on a snapshot holds the current task for a conversation-scoped stream.
  * Complete is present on snapshots only: false preserves prior membership and drafts;
  * true certifies omissions after successful runtime/history restoration and DTO conversion.
- * kind=="upsert":   Upsert holds a newly created task.
- * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
- * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
- * kind=="delete":   Delete holds the string ID of the removed task.
- * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
- * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
- * kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
- * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
- * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
- * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
  */
 export interface TaskListEvent {
   focus?: string;
   complete?: boolean;
-  kind: string;
+  kind: TaskListEventKind;
   snapshot?: Task[];
   upsert?: Task;
   patch?: { [key: string]: unknown};
@@ -1990,6 +2028,7 @@ export interface TaskListEvent {
   warning?: Warning;
   status?: TaskListRestorationStatus;
   health?: ServerHealth;
+  update?: UpdateStatus;
   heartbeat?: StreamHeartbeat;
   usage?: UsageResp;
 }

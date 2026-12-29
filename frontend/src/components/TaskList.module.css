@@ -147,7 +147,12 @@
   border-radius: var(--radius-sm);
 }
 
-.fixCIBtn:hover {
+.fixCIBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.fixCIBtn:hover:not(:disabled) {
   color: var(--color-on-danger);
   background: var(--color-danger);
 }

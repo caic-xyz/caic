@@ -643,6 +643,15 @@ describe("TaskDetail", () => {
     expect(onPurge).toHaveBeenCalledWith("abc");
   });
 
+  it("can retry a failed stop from the task's header", async () => {
+    const onStop = vi.fn();
+    await renderTaskDetail({ taskState: "stopping", error: "runtime is not responding", onStop });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Stop task" }));
+
+    expect(onStop).toHaveBeenCalledWith("abc");
+  });
+
   it("keeps conversation anchor keys unique across sessions, turns, and groups", async () => {
     const source = { threadID: "live", turnID: "turn", itemID: "item" };
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {

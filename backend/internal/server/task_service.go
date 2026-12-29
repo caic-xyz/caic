@@ -1577,6 +1577,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 		Task:               t,
 		Snapshot:           *snap,
 		Result:             entry.Result(),
+		StopErr:            entry.StopErr(),
 		Repos:              repos,
 		SudoPassword:       taskMgr.SudoPassword(ctx, t),
 		ContextWindowLimit: contextWindowLimit,

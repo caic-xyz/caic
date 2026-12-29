@@ -76,7 +76,7 @@ import { abortOnUserScroll, revealElement, REVEAL_TIMEOUT_MS, waitForElement, wh
 import { RootConversationProjection } from "../rootConversation";
 import { inputImageViewURL } from "../runtimePath";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
-import { canRevive, idleTaskStates, liveTaskStates } from "../taskStates";
+import { canRevive, idleTaskStates, liveTaskStates, stopFailed } from "../taskStates";
 import { agentToolPath } from "../taskPath";
 import { useAgentHref, useAgentRunHref, useOpenAgentRun } from "../openAgent";
 import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
@@ -1062,6 +1062,8 @@ export default function TaskDetail(props: Props) {
             taskId={props.taskId}
             agents={taskAgents()}
             taskState={props.taskState}
+            stopFailed={stopFailed(props.taskState, props.error)}
+            onStop={props.onStop}
             isActive={isActive()}
             cpuThrottled={props.cpuThrottled}
             title={props.title}

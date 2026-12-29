@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -38,10 +37,7 @@ func TestServerHandlers(t *testing.T) {
 	t.Parallel()
 	t.Run("tailscale_key", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := openTestAuthStore(t)
 		admin, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "admin"})
 		if err != nil {
 			t.Fatal(err)
@@ -582,10 +578,62 @@ func TestServerUpdates(t *testing.T) {
 		if err != nil || v.AutoUpdateOn || v.Latest != "" {
 			t.Fatalf("version = %+v, %v", v, err)
 		}
-		_, err = s.serverHandlers.triggerUpdate(t.Context(), &api.EmptyReq{})
+		_, err = s.serverHandlers.triggerUpdate(localOperatorContext(t.Context()), &api.EmptyReq{})
 		var ae *api.Error
 		if !errors.As(err, &ae) || ae.Code != api.CodeUpdateUnavailable {
 			t.Fatalf("update error = %v", err)
+		}
+	})
+	t.Run("missing token", func(t *testing.T) {
+		t.Parallel()
+		h := newTestRouter(t, nil).serverHandlers
+		u, err := autoupdate.New(autoupdate.Config{
+			Repository: "caic-xyz/caic", CurrentVersion: autoupdate.Version(), Binary: "caic", Log: logtest.New(t),
+			ArchiveName: func(string) string { return "caic.tar.gz" },
+			Client: &http.Client{Transport: updateTransport{request: func(*http.Request) (*http.Response, error) {
+				return nil, errors.New("checked without a token")
+			}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.updater = u
+		v, err := h.getVersion(t.Context(), &api.EmptyReq{})
+		if err != nil || v.CheckError != "the server needs a GitHub token" || v.Latest != "" || v.AutoUpdateOn {
+			t.Fatalf("version = %+v, %v", v, err)
+		}
+	})
+	t.Run("member", func(t *testing.T) {
+		t.Parallel()
+		store := openTestAuthStore(t)
+		member, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "member"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &serverHandlers{authStore: store}
+		_, err = h.triggerUpdate(auth.NewContext(t.Context(), &member), &api.EmptyReq{})
+		if ae, ok := errors.AsType[*api.Error](err); !ok || ae.Status != http.StatusForbidden {
+			t.Fatalf("update error = %v, want forbidden", err)
+		}
+	})
+	t.Run("installation failure", func(t *testing.T) {
+		t.Parallel()
+		h := newTestRouter(t, nil).serverHandlers
+		u, err := autoupdate.New(autoupdate.Config{
+			Repository: "caic-xyz/caic", CurrentVersion: "v0.1.0", Binary: "caic", Log: logtest.New(t),
+			ArchiveName: func(string) string { return "caic.tar.gz" },
+			Client: &http.Client{Transport: updateTransport{request: func(*http.Request) (*http.Response, error) {
+				return nil, errors.New("release API unavailable")
+			}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.updater = u
+		h.updateInstalled = func() { t.Error("failed update requested restart") }
+		h.installUpdate()
+		if st, _ := h.update.status(); st.State != v2.UpdateFailed || !strings.Contains(st.Error, "release API unavailable") {
+			t.Fatalf("status after the update = %+v", st)
 		}
 	})
 	t.Run("check failure", func(t *testing.T) {
@@ -608,7 +656,7 @@ func TestServerUpdates(t *testing.T) {
 		if err != nil || v.CheckError == "" || v.Latest != "" {
 			t.Fatalf("version = %+v, %v", v, err)
 		}
-		_, err = h.triggerUpdate(t.Context(), &api.EmptyReq{})
+		_, err = h.triggerUpdate(localOperatorContext(t.Context()), &api.EmptyReq{})
 		var ae *api.Error
 		if !errors.As(err, &ae) || ae.Code != api.CodeUpdateCheckFailed {
 			t.Fatalf("update error = %v", err)
@@ -639,7 +687,7 @@ func TestServerUpdates(t *testing.T) {
 		if err != nil || v.Current != "0.0.0" || v.Latest != "99.0.0" || v.AutoUpdateOn {
 			t.Fatalf("version = %+v, %v", v, err)
 		}
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		resp, err := h.triggerUpdate(ctx, &api.EmptyReq{})
 		cancel()
 		if err != nil {

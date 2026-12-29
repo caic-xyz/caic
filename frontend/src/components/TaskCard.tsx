@@ -56,7 +56,7 @@ import {
 } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatQuotaCountdown } from "../quota";
-import { canRevive, idleTaskStates } from "../taskStates";
+import { canRevive, idleTaskStates, stopFailed } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
@@ -447,7 +447,9 @@ export default function TaskCard(props: TaskCardProps) {
                 props.state !== "stopped" &&
                 props.state !== "crashed" &&
                 props.onStop &&
-                (!terminalStates.has(props.state) || (props.state === "failed" && !!props.runtime?.id))
+                (!terminalStates.has(props.state) ||
+                  stopFailed(props.state, props.error) ||
+                  (props.state === "failed" && !!props.runtime?.id))
               }
             >
               <span class={styles.purgeBtn}>
@@ -760,6 +762,7 @@ export default function TaskCard(props: TaskCardProps) {
               active={actionMenuActiveStates.has(props.state)}
               recoverable={isRecoverable()}
               stopping={props.state === "stopping"}
+              stopFailed={stopFailed(props.state, props.error)}
               waiting={idleTaskStates.has(props.state)}
               purging={props.state === "purging"}
               supportsCompact={props.supportsCompact}

@@ -2005,7 +2005,7 @@
         "tags": [
           "Server"
         ],
-        "description": "Triggers a background server auto-update to the latest release.",
+        "description": "Triggers a background server auto-update to the latest release. Requires administrator authority.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -10614,7 +10614,7 @@
       },
       "TaskListEvent": {
         "type": "object",
-        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nkind==\"snapshot\": Snapshot carries task data on connect and when restoration becomes complete.\nFocus on a snapshot holds the current task for a conversation-scoped stream.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.\nkind==\"upsert\":   Upsert holds a newly created task.\nkind==\"patch\":    Patch holds only the changed fields (always includes \"id\") for an existing task.\nkind==\"focus\":    Focus holds the stable task ID selected in the stream's conversation.\nkind==\"delete\":   Delete holds the string ID of the removed task.\nkind==\"repos\":    Repos holds the updated repo list (emitted when default-branch CI status changes).\nkind==\"warning\": Warning holds a categorized alert with identity and diagnostic details.\nkind==\"usage\":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.\nkind==\"health\": Health holds last-observed machine CPU/memory health for server administrators.\nkind==\"heartbeat\": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.\nkind==\"status\":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).",
+        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nFocus on a snapshot holds the current task for a conversation-scoped stream.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.",
         "properties": {
           "complete": {
             "type": "boolean"
@@ -10632,7 +10632,7 @@
             "$ref": "#/components/schemas/StreamHeartbeat"
           },
           "kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/TaskListEventKind"
           },
           "patch": {
             "type": "object",
@@ -10655,6 +10655,9 @@
           "status": {
             "$ref": "#/components/schemas/TaskListRestorationStatus"
           },
+          "update": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          },
           "upsert": {
             "$ref": "#/components/schemas/Task"
           },
@@ -10668,6 +10671,24 @@
         "required": [
           "kind"
         ]
+      },
+      "TaskListEventKind": {
+        "type": "string",
+        "enum": [
+          "snapshot",
+          "upsert",
+          "patch",
+          "focus",
+          "delete",
+          "repos",
+          "warning",
+          "usage",
+          "health",
+          "update",
+          "heartbeat",
+          "status"
+        ],
+        "description": "TaskListEventKind selects the payload of a `TaskListEvent`.\n\n- `snapshot`: TaskListEventKindSnapshot carries task data on connect and when restoration becomes complete.\n- `upsert`: TaskListEventKindUpsert carries a newly created task.\n- `patch`: TaskListEventKindPatch carries only the changed fields of an existing task, and always its \"id\".\n- `focus`: TaskListEventKindFocus carries the stable ID of the task selected in the stream's conversation.\n- `delete`: TaskListEventKindDelete carries the ID of the removed task.\n- `repos`: TaskListEventKindRepos carries the updated repo list, emitted when default-branch CI status changes.\n- `warning`: TaskListEventKindWarning carries a categorized alert with identity and diagnostic details.\n- `usage`: TaskListEventKindUsage carries the usage quota snapshot, emitted on connect and whenever it changes.\n- `health`: TaskListEventKindHealth carries last-observed machine CPU/memory health for server administrators.\n- `update`: TaskListEventKindUpdate carries the progress of a requested server update, for administrators, emitted on connect and whenever it changes.\n- `heartbeat`: TaskListEventKindHeartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.\n- `status`: TaskListEventKindStatus carries runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed)."
       },
       "TaskListRestorationStatus": {
         "type": "object",
@@ -10917,6 +10938,32 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "UpdateState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "running",
+          "installed",
+          "failed"
+        ],
+        "description": "UpdateState describes the lifecycle of a requested server update.\n\n- `idle`: none requested since the server started, or nothing to install\n- `running`: downloading and installing\n- `installed`: the server restarts into the new version"
+      },
+      "UpdateStatus": {
+        "type": "object",
+        "description": "UpdateStatus describes the current or most recent requested server update.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "why the update failed"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UpdateState"
+          }
+        },
+        "required": [
+          "state"
         ]
       },
       "UsageDashboardCacheWrite": {
@@ -11524,7 +11571,7 @@
           },
           "checkError": {
             "type": "string",
-            "description": "non-empty when the GitHub check failed"
+            "description": "non-empty when the GitHub check failed or the server has no GitHub token for it"
           },
           "current": {
             "type": "string"

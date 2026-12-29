@@ -42,6 +42,7 @@ function taskListProps(tasks: Task[]): Omit<TaskListProps, "selectedId"> {
     onDismissError: () => undefined,
     onSyncError: () => undefined,
     fixCIError: () => null,
+    fixCIPending: () => false,
     supportsCompact: () => false,
     harnessLogoUrl: () => undefined,
     actionPending: () => false,

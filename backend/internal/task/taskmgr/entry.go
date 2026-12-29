@@ -33,7 +33,7 @@ type entryTerminal struct {
 // Concurrency: task, lifecycle, and the history provenance fields are immutable after
 // registration. LogPath manages its own synchronization. The terminal state is
 // an immutable snapshot published through term; see entryTerminal. pendingInput,
-// loadedTask, monitorBranch, and cleanupOnce are guarded by mu and must only be
+// loadedTask, monitorBranch, stopErr, and cleanupOnce are guarded by mu and must only be
 // accessed through methods. historyMemo is guarded by historyGate.
 type Entry struct {
 	// Immutable.
@@ -66,6 +66,7 @@ type Entry struct {
 	pendingInput  *PendingInput
 	loadedTask    *taskhistory.LoadedTask
 	monitorBranch string
+	stopErr       error
 	cleanupOnce   sync.Once
 }
 
@@ -168,6 +169,14 @@ func (e *Entry) Result() *task.Result {
 	return e.term.Load().result
 }
 
+// StopErr returns why the latest stop left the runtime unconfirmed, or nil. It
+// describes the task only while its state is stopping.
+func (e *Entry) StopErr() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.stopErr
+}
+
 // entryInvalidationState combines task metadata with the result owned by Entry.
 // A result replacement retries the task sample, so classification never combines
 // task metadata with a result superseded while that metadata was captured.
@@ -234,12 +243,24 @@ func (e *Entry) Reset() {
 	e.mu.Unlock()
 }
 
+func (e *Entry) setStopErr(err error) {
+	e.mu.Lock()
+	e.stopErr = err
+	e.mu.Unlock()
+}
+
+// invalidationState reports the error that clients see: the failed stop's while
+// the task is stopping, the result's otherwise.
 func (e *Entry) invalidationState() entryInvalidationState {
 	for {
 		terminal := e.term.Load()
 		state := e.task.InvalidationState()
+		hasError := terminal.result != nil && terminal.result.Err != nil
+		if state.State == task.StateStopping {
+			hasError = e.StopErr() != nil
+		}
 		if e.term.Load() == terminal {
-			return entryInvalidationState{InvalidationState: state, HasError: terminal.result != nil && terminal.result.Err != nil}
+			return entryInvalidationState{InvalidationState: state, HasError: hasError}
 		}
 	}
 }

@@ -47,6 +47,8 @@ const baseProps: TaskDetailHeaderProps = {
   repoStates: pushedRepoStates,
   agents: [],
   fullscreen: false,
+  stopFailed: false,
+  onStop: () => {},
   onPurge: () => {},
   onClose: () => {},
   onActionError: () => {},

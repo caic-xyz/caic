@@ -872,6 +872,37 @@ public struct TaskBackgroundItemKind: Codable, Equatable, Hashable {
     }
 }
 
+public struct TaskListEventKind: Codable, Equatable, Hashable {
+    public let value: String
+
+    public init(_ value: String) { self.value = value }
+
+    public static let Snapshot = TaskListEventKind("snapshot")
+    public static let Upsert = TaskListEventKind("upsert")
+    public static let Patch = TaskListEventKind("patch")
+    public static let Focus = TaskListEventKind("focus")
+    public static let Delete = TaskListEventKind("delete")
+    public static let Repos = TaskListEventKind("repos")
+    public static let Warning = TaskListEventKind("warning")
+    public static let Usage = TaskListEventKind("usage")
+    public static let Health = TaskListEventKind("health")
+    public static let Update = TaskListEventKind("update")
+    public static let Heartbeat = TaskListEventKind("heartbeat")
+    public static let Status = TaskListEventKind("status")
+
+    public static func other(_ value: String) -> TaskListEventKind { TaskListEventKind(value) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = try c.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
 public struct TaskState: Codable, Equatable, Hashable {
     public let value: String
 
@@ -894,6 +925,29 @@ public struct TaskState: Codable, Equatable, Hashable {
     public static let Purged = TaskState("purged")
 
     public static func other(_ value: String) -> TaskState { TaskState(value) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = try c.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
+public struct UpdateState: Codable, Equatable, Hashable {
+    public let value: String
+
+    public init(_ value: String) { self.value = value }
+
+    public static let UpdateIdle = UpdateState("idle")
+    public static let UpdateRunning = UpdateState("running")
+    public static let UpdateInstalled = UpdateState("installed")
+    public static let UpdateFailed = UpdateState("failed")
+
+    public static func other(_ value: String) -> UpdateState { UpdateState(value) }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -1046,7 +1100,7 @@ public struct VersionResp: Codable {
     public let latest: String?
     /// true when Latest > Current
     public let updateAvailable: Bool
-    /// non-empty when the GitHub check failed
+    /// non-empty when the GitHub check failed or the server has no GitHub token for it
     public let checkError: String?
     /// true when manual updates are available for this build
     public let autoUpdateEnabled: Bool
@@ -3738,6 +3792,18 @@ public struct ServerHealth: Codable {
     }
 }
 
+/// UpdateStatus describes the current or most recent requested server update.
+public struct UpdateStatus: Codable {
+    public let state: UpdateState
+    /// why the update failed
+    public let error: String?
+
+    public init(state: UpdateState, error: String? = nil) {
+        self.state = state
+        self.error = error
+    }
+}
+
 /// StreamHeartbeat proves transport liveness independently of mutable
 /// observations. Every API SSE stream sends one first on each connection, then
 /// once per period. A client treats three silent periods as a stalled
@@ -3979,24 +4045,13 @@ public struct UsageResp: Codable {
 }
 
 /// TaskListEvent is a discriminated-union event for the task list SSE stream.
-/// kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
 /// Focus on a snapshot holds the current task for a conversation-scoped stream.
 /// Complete is present on snapshots only: false preserves prior membership and drafts;
 /// true certifies omissions after successful runtime/history restoration and DTO conversion.
-/// kind=="upsert":   Upsert holds a newly created task.
-/// kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-/// kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
-/// kind=="delete":   Delete holds the string ID of the removed task.
-/// kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
-/// kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
-/// kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
-/// kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-/// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
-/// kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 public struct TaskListEvent: Codable {
     public let focus: String?
     public let complete: Bool?
-    public let kind: String
+    public let kind: TaskListEventKind
     public let snapshot: [Task]?
     public let upsert: Task?
     public let patch: [String: JSONValue]?
@@ -4005,10 +4060,11 @@ public struct TaskListEvent: Codable {
     public let warning: Warning?
     public let status: TaskListRestorationStatus?
     public let health: ServerHealth?
+    public let update: UpdateStatus?
     public let heartbeat: StreamHeartbeat?
     public let usage: UsageResp?
 
-    public init(focus: String? = nil, complete: Bool? = nil, kind: String, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil, heartbeat: StreamHeartbeat? = nil, usage: UsageResp? = nil) {
+    public init(focus: String? = nil, complete: Bool? = nil, kind: TaskListEventKind, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil, update: UpdateStatus? = nil, heartbeat: StreamHeartbeat? = nil, usage: UsageResp? = nil) {
         self.focus = focus
         self.complete = complete
         self.kind = kind
@@ -4020,6 +4076,7 @@ public struct TaskListEvent: Codable {
         self.warning = warning
         self.status = status
         self.health = health
+        self.update = update
         self.heartbeat = heartbeat
         self.usage = usage
     }

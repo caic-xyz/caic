@@ -3,10 +3,12 @@
 import SettingsForm from "../components/SettingsForm";
 import { createEffect, onCleanup } from "solid-js";
 import { useAppState } from "../AppState";
+import { useAuth } from "../AuthContext";
 import { Layout } from "../components/Layout";
 
 export default function SettingsPage() {
   const s = useAppState();
+  const auth = useAuth();
   createEffect(() => {
     const names = s.runtimes().map((runtime) => runtime.name);
     for (const name of names) void s.loadImageRefreshStatus(name);
@@ -54,6 +56,7 @@ export default function SettingsPage() {
         oauthRevokeError={s.oauthRevokeError}
         revokingOAuthGrantID={s.revokingOAuthGrantID}
         revokeOAuthClientGrant={s.revokeOAuthClientGrant}
+        isAdmin={auth.isAdmin}
         versionInfo={s.versionInfo}
         versionCheckError={s.versionCheckError}
         checkingUpdate={s.checkingUpdate}

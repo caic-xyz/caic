@@ -58,6 +58,8 @@ type taskHandlers struct {
 
 	warnings    *WarningStore
 	systemStats *systemStats
+	update      *serverUpdate
+	authStore   *auth.Store
 	usage       *usageHandlers
 }
 
@@ -134,7 +136,22 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 	emitHealth := func() error {
 		health, changed := h.systemStats.health()
 		healthChanged = changed
-		return emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "health", Health: &health})
+		return emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindHealth, Health: &health})
+	}
+	var updateChanged <-chan struct{}
+	// Only administrators can start an update or act on its failure. Checking
+	// the role for each event also stops them after a demotion.
+	isAdmin := func() bool {
+		return mcpHasScope(ctx, mcpScopeServerAdmin) && authorizeAdmin(ctx, h.authStore) == nil
+	}
+	emitUpdate := func() error {
+		if !isAdmin() {
+			updateChanged = nil
+			return nil
+		}
+		st, changed := h.update.status()
+		updateChanged = changed
+		return emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindUpdate, Update: &st})
 	}
 	if h.ciSvc != nil {
 		h.pollCI(ctx)
@@ -194,7 +211,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		if first {
 			// Announce the liveness period before any other frame; clients arm
 			// their stall watchdog from it.
-			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindHeartbeat, Heartbeat: streamHeartbeat()}); err != nil {
 				h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
 				return
 			}
@@ -206,11 +223,11 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 				h.log.WarnContext(ctx, "marshal settled status", "err", err)
 				return
 			}
-			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot, Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
 				h.log.WarnContext(ctx, "marshal task list snapshot", "err", err)
 				return
 			}
-			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindRepos, Repos: *repoList}); err != nil {
 				h.log.WarnContext(ctx, "marshal repos snapshot", "err", err)
 				return
 			}
@@ -234,6 +251,10 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 					h.log.WarnContext(ctx, "emit server health", "err", err)
 					return
 				}
+			}
+			if err := emitUpdate(); err != nil {
+				h.log.WarnContext(ctx, "emit server update", "err", err)
+				return
 			}
 			first = false
 		} else {
@@ -268,7 +289,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 						// state, so advance the replay cursor past the retained
 						// history instead of resending it.
 						prevStateSeq[id] = replay.seq
-						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "upsert", Upsert: &out[i]}); err != nil {
+						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindUpsert, Upsert: &out[i]}); err != nil {
 							h.log.WarnContext(ctx, "marshal task upsert", "task", id, "err", err)
 							return
 						}
@@ -288,7 +309,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 							h.log.WarnContext(ctx, "marshal task state patch", "task", id, "err", err)
 							continue
 						}
-						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
+						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindPatch, Patch: patch}); err != nil {
 							h.log.WarnContext(ctx, "marshal task patch", "task", id, "err", err)
 							return
 						}
@@ -308,7 +329,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 							continue
 						}
 					}
-					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
+					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindPatch, Patch: patch}); err != nil {
 						h.log.WarnContext(ctx, "marshal task patch", "task", id, "err", err)
 						return
 					}
@@ -317,7 +338,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			// Emit deletes for removed tasks.
 			for id := range prevByID {
 				if _, ok := currentIDs[id]; !ok {
-					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "delete", Delete: id}); err != nil {
+					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindDelete, Delete: id}); err != nil {
 						h.log.WarnContext(ctx, "marshal task delete", "task", id, "err", err)
 						return
 					}
@@ -329,7 +350,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			// Emit repos update when default-branch CI status has changed.
 			if !bytes.Equal(reposJSON, prevReposJSON) {
 				prevReposJSON = reposJSON
-				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindRepos, Repos: *repoList}); err != nil {
 					h.log.WarnContext(ctx, "marshal repos update", "err", err)
 					return
 				}
@@ -340,7 +361,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		// authoritative, a fresh full snapshot cleans missed disconnect deletes,
 		// including tasks that never produced a delta on this connection.
 		if !wasFirst && complete && !prevComplete {
-			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot, Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
 				h.log.WarnContext(ctx, "marshal complete task-list snapshot", "err", err)
 				return
 			}
@@ -349,7 +370,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 
 		// Replay active alerts on connect, then emit diagnostic updates by revision.
 		for _, warn := range newWarnings {
-			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "warning", Warning: &warn.Warning}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindWarning, Warning: &warn.Warning}); err != nil {
 				h.log.WarnContext(ctx, "marshal warning", "err", err)
 				return
 			}
@@ -366,18 +387,23 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 					h.log.WarnContext(ctx, "emit server health", "err", err)
 					return
 				}
+			case <-updateChanged:
+				if err := emitUpdate(); err != nil {
+					h.log.WarnContext(ctx, "emit server update", "err", err)
+					return
+				}
 			case <-heartbeatTicker.C:
-				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindHeartbeat, Heartbeat: streamHeartbeat()}); err != nil {
 					h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
 					return
 				}
 			case resp := <-usageUpdates:
-				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "usage", Usage: resp}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindUsage, Usage: resp}); err != nil {
 					h.log.WarnContext(ctx, "emit usage", "err", err)
 					return
 				}
 			case id := <-focusCh:
-				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "focus", Focus: id}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: v2.TaskListEventKindFocus, Focus: id}); err != nil {
 					h.log.WarnContext(ctx, "emit task focus", "err", err)
 					return
 				}
@@ -915,7 +941,7 @@ func parseTaskFileRange(spec string, size int64) (offset, length int64, err erro
 // through it.
 func emitRestorationStatusEvent(stream *sse.Stream, loading bool, errStr string) error {
 	return emitTaskListEvent(stream, &v2.TaskListEvent{
-		Kind:   "status",
+		Kind:   v2.TaskListEventKindStatus,
 		Status: &v2.TaskListRestorationStatus{Loading: loading, Error: errStr},
 	})
 }

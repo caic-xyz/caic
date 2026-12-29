@@ -98,6 +98,8 @@ interface SettingsFormProps {
   oauthRevokeError: AppStore["oauthRevokeError"];
   revokingOAuthGrantID: Accessor<string | null>;
   revokeOAuthClientGrant: (grantID: string) => Promise<void>;
+  /** Whether to offer server updates and explain why a check for them failed. */
+  isAdmin: Accessor<boolean>;
   versionInfo: Accessor<VersionResp | null>;
   versionCheckError: Accessor<ErrorMessage | null>;
   checkingUpdate: Accessor<boolean>;
@@ -907,37 +909,41 @@ export default function SettingsForm(props: SettingsFormProps) {
                       </Show>
                     </Show>
                   </p>
-                  <Show when={v().checkError}>
-                    <Alert error={errorMessage(v().checkError, "check for updates")} />
+                  <Show when={props.isAdmin() && v().checkError}>
+                    <Alert class={styles.versionAlert} error={errorMessage(v().checkError, "check for updates")} />
                   </Show>
                 </>
               )}
             </Show>
-            <Show when={props.versionCheckError()}>{(error) => <Alert error={error()} />}</Show>
-            <div class={styles.buttonRow}>
-              <Button
-                type="button"
-                variant="gray"
-                loading={props.checkingUpdate()}
-                onClick={() => {
-                  void props.checkForUpdate();
-                }}
-              >
-                {props.checkingUpdate() ? "Checking…" : "Check for updates"}
-              </Button>
-              <Show when={props.versionInfo()?.autoUpdateEnabled && props.versionInfo()?.updateAvailable}>
+            <Show when={props.versionCheckError()}>
+              {(error) => <Alert class={styles.versionAlert} error={error()} />}
+            </Show>
+            <Show when={props.isAdmin()}>
+              <div class={styles.buttonRow}>
                 <Button
                   type="button"
-                  loading={props.updating()}
+                  variant="gray"
+                  loading={props.checkingUpdate()}
                   onClick={() => {
-                    void props.triggerServerUpdate();
+                    void props.checkForUpdate();
                   }}
                 >
-                  {props.updating() ? "Updating…" : "Update now"}
+                  {props.checkingUpdate() ? "Checking…" : "Check for updates"}
                 </Button>
-              </Show>
-            </div>
-            <Show when={props.updateError()}>{(error) => <Alert error={error()} />}</Show>
+                <Show when={props.versionInfo()?.autoUpdateEnabled && props.versionInfo()?.updateAvailable}>
+                  <Button
+                    type="button"
+                    loading={props.updating()}
+                    onClick={() => {
+                      void props.triggerServerUpdate();
+                    }}
+                  >
+                    {props.updating() ? "Updating…" : "Update now"}
+                  </Button>
+                </Show>
+              </div>
+            </Show>
+            <Show when={props.updateError()}>{(error) => <Alert class={styles.versionAlert} error={error()} />}</Show>
             <Show when={props.updateStatus()}>
               <p class={styles.settingsDescription} role="status">
                 {props.updateStatus()}

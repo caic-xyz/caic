@@ -54,6 +54,8 @@ export interface TaskListProps {
   onFixCI?: (repoPath: string) => void;
   /** Why the repository's latest CI repair did not start; empty without a failure. */
   fixCIError: (repoPath: string) => ErrorMessage | null;
+  /** Whether a CI repair of the repository is being started. */
+  fixCIPending: (repoPath: string) => boolean;
   voiceConnected: Accessor<boolean>;
   getTaskNumber: (id: string) => number | undefined;
 }
@@ -365,12 +367,13 @@ export default function TaskList(props: TaskListProps) {
                               <button
                                 class={styles.fixCIBtn}
                                 title="Fix CI"
+                                disabled={props.fixCIPending(repo)}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   props.onFixCI?.(repo);
                                 }}
                               >
-                                Fix CI
+                                {props.fixCIPending(repo) ? "Starting…" : "Fix CI"}
                               </button>
                             </Show>
                           </>

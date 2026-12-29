@@ -1,1 +1,18 @@
 # Pending caic release notes
+
+## Upgrading
+
+- `GET /server-info/version` is gone. Read the version from `GET /api/caic/v2/server/version`, which requires a signed-in account. `GET /server-info/config` still needs no account.
+- In the Go, Kotlin, and Swift SDKs, `TaskListEvent.kind` is a `TaskListEventKind` instead of a string. The wire format is unchanged.
+
+## Features
+
+- **Update now** follows the update until the server restarts, and shows the cause when the installation fails. Before, a failure reached only the server log. The task list event stream reports the same status to administrators in `update` events.
+
+## Fixes
+
+- Only administrators see **Check for updates** and **Update now** in **Settings** → **Server**; everyone still sees the version. The server refuses `POST /api/caic/v2/server/update` from other accounts with `FORBIDDEN`; before, any signed-in account could update it.
+- **Settings** → **Server** says that the server needs a GitHub token to check for updates. Before, **Check for updates** did nothing without one.
+- A task whose stop fails shows the cause, stays listed with the active tasks, and offers **Stop** again. Before, it stayed in `stopping` under the stopped tasks without a message.
+- **Fix CI** in the task list is disabled while its task starts, so a second click cannot start a second task.
+- The filter at the top of the repository, branch, and model menus is no longer cut off at its right edge.

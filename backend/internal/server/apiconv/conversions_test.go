@@ -5,6 +5,7 @@ package apiconv
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -690,6 +691,21 @@ func TestTask(t *testing.T) {
 		}
 		if durable.StoppedDiskUsedBytes != durableDisk {
 			t.Fatalf("durable stopped disk = %v, want %d", durable.StoppedDiskUsedBytes, durableDisk)
+		}
+
+		taskruntest.SetState(tk, task.StateStopping)
+		reviveFailure := &task.Result{State: task.StateFailed, Err: errors.New("revive failed")}
+		for _, tc := range []struct {
+			err  error
+			want string
+		}{{nil, ""}, {errors.New("stop failed"), "stop failed"}} {
+			stopping, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot(), Result: reviveFailure, StopErr: tc.err})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stopping.Error != tc.want {
+				t.Fatalf("stopping error = %q, want %q", stopping.Error, tc.want)
+			}
 		}
 
 		taskruntest.SetState(tk, task.StateWaiting)

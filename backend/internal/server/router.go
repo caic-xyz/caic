@@ -213,6 +213,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	mcpRateLimiter := ratelimit.New(120, time.Minute, 120)
 	oauthRateLimiter := ratelimit.New(60, time.Minute, 20)
 	systemStats := newSystemStats(ctx, workers, d.TaskMgr.ResourceActivity) //nolint:contextcheck // router context derives from the caller and ends at shutdown
+	update := newServerUpdate()
 
 	usageAPI := &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker, resolver: net.DefaultResolver}
 	s := &Router{
@@ -251,6 +252,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			version:         d.Version,
 			updater:         d.Updater,
 			updateInstalled: d.UpdateInstalled,
+			update:          update,
 			log:             log.With("handler", "server"),
 			serverCtx:       ctx,
 			workers:         workers,
@@ -275,6 +277,8 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		taskHandlers: &taskHandlers{
 			workers:     workers,
 			systemStats: systemStats,
+			update:      update,
+			authStore:   d.AuthStore,
 			log:         log.With("handler", "tasks"),
 			taskMgr:     d.TaskMgr,
 			checkouts:   d.Checkouts,
@@ -498,8 +502,8 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	//     configured, or a browser session or the local operator otherwise.
 	//   - The Go Mode device login exact paths under /api/devicelogin/v1/.
 	//   - The ticket-authenticated embedded voice gateway routes.
-	// /api/caic/v2/server/{config,version} are mirrored at /server-info/ for
-	// pre-login access; the /api/ variants are session-gated.
+	// /api/caic/v2/server/config is mirrored at /server-info/config for
+	// pre-login access; the /api/ variant is session-gated.
 	mux := http.NewServeMux()
 
 	// --- Public: OAuth login flow and session endpoints ---
@@ -532,9 +536,9 @@ func (r *Router) buildHandler() (http.Handler, error) {
 
 	// --- Public: server discovery (read before login) ---
 	//
-	// The /api/caic/v2/server/{config,version} variants are gated by the
-	// protected API subtree below and require a session. /server-info/ provides
-	// the same data without authentication for pre-login bootstrap.
+	// The /api/caic/v2/server/config variant is gated by the protected API
+	// subtree below and requires a session. /server-info/config provides the
+	// same data without authentication for pre-login bootstrap.
 	mountPrefix(mux, "", "/server-info", r.serverHandlers.discoveryRoutes())
 
 	// --- Public: Go Mode bootstrap manifest ---

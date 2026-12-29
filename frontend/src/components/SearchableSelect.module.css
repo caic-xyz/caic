@@ -46,6 +46,7 @@
 }
 
 .input {
+  box-sizing: border-box;
   display: block;
   width: calc(100% - 1rem);
   padding: 0.3rem 0.5rem;

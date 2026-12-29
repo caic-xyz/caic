@@ -37,5 +37,6 @@ declare const classes: {
   readonly "tailscaleCreate": string;
   readonly "tailscaleForm": string;
   readonly "tailscaleHint": string;
+  readonly "versionAlert": string;
 };
 export default classes;

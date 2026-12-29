@@ -2983,6 +2983,95 @@ describe("App repo chips: No repository", () => {
     );
   });
 
+  it("reports why the server could not check for updates", async () => {
+    vi.mocked(api.getVersion).mockResolvedValue({
+      current: "0.0.1",
+      updateAvailable: false,
+      checkError: "the server needs a GitHub token",
+      autoUpdateEnabled: false,
+    });
+    renderApp("/settings?section=server");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not check for updates. The server needs a GitHub token.",
+    );
+  });
+
+  it("starts one CI repair until the server answers", async () => {
+    vi.mocked(api.listRepos).mockResolvedValue([{ ...repoA, ci: "failure" }]);
+    let reject: (reason: Error) => void = () => undefined;
+    vi.mocked(api.botFixCI).mockReturnValue(new Promise((_, fail) => (reject = fail)));
+    renderApp();
+    await waitForTaskEventsSubscription();
+    await waitFor(() => expect(api.listRepos).toHaveBeenCalledOnce());
+    dispatchSSE({
+      kind: "snapshot",
+      snapshot: [makeTask({ repos: [{ name: repoA.path, branch: "b" }] })],
+      complete: true,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Fix CI" }));
+    const starting = await screen.findByRole("button", { name: "Starting…" });
+    expect(starting).toBeDisabled();
+
+    reject(new Error("no harness"));
+    expect(await screen.findByRole("button", { name: "Fix CI" })).toBeEnabled();
+    expect(screen.getByText(/Could not start a task to fix CI/)).toBeInTheDocument();
+    expect(api.botFixCI).toHaveBeenCalledOnce();
+  });
+
+  it("follows a server update to its failure, and to the version that runs after the restart", async () => {
+    const user = userEvent.setup();
+    const available = { current: "0.0.1", latest: "0.0.2", updateAvailable: true, autoUpdateEnabled: true };
+    vi.mocked(api.getVersion).mockResolvedValue(available);
+    vi.mocked(api.triggerUpdate).mockResolvedValue({ status: "started" });
+    renderApp("/settings?section=server");
+    const version = within(await screen.findByRole("region", { name: "Version" }));
+    const update = await version.findByRole("button", { name: "Update now" });
+    await user.click(update);
+    expect(api.triggerUpdate).toHaveBeenCalledOnce();
+    dispatchSSE({ kind: "update", update: { state: "running" } });
+    expect(await version.findByRole("status")).toHaveTextContent("Installing the update…");
+    expect(version.getByRole("button", { name: "Updating…" })).toBeDisabled();
+    dispatchSSE({ kind: "update", update: { state: "failed", error: "disk full" } });
+    expect(await version.findByRole("alert")).toHaveTextContent("Could not update caic. Disk full.");
+    expect(update).toBeEnabled();
+
+    await user.click(update);
+    expect(version.queryByRole("alert")).not.toBeInTheDocument();
+    dispatchSSE({ kind: "update", update: { state: "installed" } });
+    expect(await version.findByRole("status")).toHaveTextContent("Update installed. The server is restarting…");
+    vi.mocked(api.getVersion).mockResolvedValue({ ...available, current: "0.0.2", updateAvailable: false });
+    dispatchSSE({ kind: "update", update: { state: "idle" } });
+    expect(await version.findByText("caic v0.0.2")).toBeInTheDocument();
+    expect(version.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  for (const [role, offered] of [
+    ["member", false],
+    ["admin", true],
+    ["super_admin", true],
+  ] as const) {
+    it(`${offered ? "offers" : "hides"} server updates for the ${role} role`, async () => {
+      window.__CAIC_BOOTSTRAP__ = {
+        build: "test",
+        authProviders: ["github"],
+        user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a", role },
+      };
+      vi.mocked(api.getVersion).mockResolvedValue({
+        current: "0.0.1",
+        latest: "0.0.2",
+        updateAvailable: true,
+        autoUpdateEnabled: true,
+      });
+      renderApp("/settings?section=server");
+      const version = await screen.findByRole("region", { name: "Version" });
+      expect(await within(version).findByText(/\(update available\)/)).toBeInTheDocument();
+      const buttons = within(version)
+        .queryAllByRole("button")
+        .map((button) => button.textContent);
+      expect(buttons).toEqual(offered ? ["Check for updates", "Update now"] : []);
+    });
+  }
+
   it("opens Monitoring on Usage and only loads the selected section", async () => {
     const user = userEvent.setup();
     const { history } = renderApp("/");

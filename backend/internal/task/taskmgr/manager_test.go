@@ -1480,9 +1480,18 @@ func TestManager(t *testing.T) {
 		}
 		e.clearResult(result)
 		m.NotifyTaskUpdate(tk.ID)
-		_, _, changes, _ = m.TaskChanges(version)
+		version, _, changes, _ = m.TaskChanges(version)
 		if len(changes) != 1 || !changes[0].Summary || changes[0].Catalog || changes[0].Notifications {
 			t.Fatalf("error clear=%+v", changes)
+		}
+		taskruntest.SetState(tk, task.StateStopping)
+		m.NotifyTaskUpdate(tk.ID)
+		version, _, _, _ = m.TaskChanges(version)
+		e.setStopErr(errors.New("runtime is not responding"))
+		m.NotifyTaskUpdate(tk.ID)
+		_, _, changes, _ = m.TaskChanges(version)
+		if len(changes) != 1 || !changes[0].Summary || changes[0].Catalog || changes[0].Notifications {
+			t.Fatalf("failed stop=%+v", changes)
 		}
 	})
 	t.Run("LoadedInvalidationBaseline", func(t *testing.T) {
@@ -5354,6 +5363,40 @@ func TestManager(t *testing.T) {
 	})
 	t.Run("Stop", func(t *testing.T) {
 		t.Parallel()
+		t.Run("valid_reports_and_retries_failed_stop", func(t *testing.T) {
+			t.Parallel()
+			fake := &failOnceStopBackend{}
+			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+			t.Cleanup(func() {
+				if err := m.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			id, err := fake.Launch(t.Context(), nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "retry stop"}, harness.Claude, "")
+			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "test"}, "", 0)
+			taskruntest.SetState(tk, task.StateWaiting)
+			entry := m.NewEntry(tk, nil)
+			m.Insert(tk.ID, entry)
+			recordTestTaskLog(t, m, entry)
+			if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			entry.Lifecycle.wg.Wait()
+			if err := entry.StopErr(); tk.GetState() != task.StateStopping || err == nil || !strings.Contains(err.Error(), "temporary runtime stop failure") {
+				t.Fatalf("after a failed stop: state = %s, StopErr = %v", tk.GetState(), err)
+			}
+			if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			entry.Lifecycle.wg.Wait()
+			if err := entry.StopErr(); tk.GetState() != task.StateStopped || err != nil {
+				t.Fatalf("after the retry: state = %s, StopErr = %v", tk.GetState(), err)
+			}
+		})
 		t.Run("error_wrong_state", func(t *testing.T) {
 			t.Parallel()
 			m := newTestManager(t, Config{ServerCtx: t.Context()})

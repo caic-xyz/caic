@@ -410,7 +410,7 @@ func TestTaskListServerHealth(t *testing.T) {
 					if event.Health != nil {
 						health = append(health, *event.Health)
 					}
-					if event.Kind == "heartbeat" {
+					if event.Kind == v2.TaskListEventKindHeartbeat {
 						heartbeats = append(heartbeats, *event.Heartbeat)
 						if len(heartbeats) == 3 {
 							cancel()

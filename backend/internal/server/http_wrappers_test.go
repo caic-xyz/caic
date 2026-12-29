@@ -172,8 +172,8 @@ func TestEmitTaskListEvent(t *testing.T) {
 			event v2.TaskListEvent
 			want  string
 		}{
-			{"snapshot", v2.TaskListEvent{Kind: "snapshot"}, "event: message\ndata: {\"kind\":\"snapshot\",\"snapshot\":[]}\n\n"},
-			{"repos", v2.TaskListEvent{Kind: "repos"}, "event: message\ndata: {\"kind\":\"repos\",\"repos\":[]}\n\n"},
+			{"snapshot", v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot}, "event: message\ndata: {\"kind\":\"snapshot\",\"snapshot\":[]}\n\n"},
+			{"repos", v2.TaskListEvent{Kind: v2.TaskListEventKindRepos}, "event: message\ndata: {\"kind\":\"repos\",\"repos\":[]}\n\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -203,7 +203,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 		var workers sync.WaitGroup
 		t.Cleanup(func() { _ = server.Close(); workers.Wait() })
 		workers.Go(func() {
-			errs <- emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
+			errs <- emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot})
 		})
 
 		var deadline time.Time
@@ -248,7 +248,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 			writeErr:         want,
 		}
 
-		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
+		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot})
 		if !errors.Is(err, want) {
 			t.Fatalf("emitTaskListEvent error = %v, want %v", err, want)
 		}
@@ -268,7 +268,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 			flushErr:         want,
 		}
 
-		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
+		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot})
 		if !errors.Is(err, want) {
 			t.Errorf("emitTaskListEvent error = %v, want %v", err, want)
 		}
@@ -284,7 +284,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 		t.Parallel()
 		w := httptest.NewRecorder()
 
-		if err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"}); err != nil {
+		if err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: v2.TaskListEventKindSnapshot}); err != nil {
 			t.Fatalf("emitTaskListEvent error = %v, want nil", err)
 		}
 		if got := w.Body.String(); got == "" {

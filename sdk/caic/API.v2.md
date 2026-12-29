@@ -14,7 +14,7 @@ Type notation: `JSONValue` means any valid JSON value.
 |--------|------|-------------|---------|----------|
 | GET | `/api/caic/v2/server/config` | Returns server capabilities and feature flags. |  | `Config` |
 | GET | `/api/caic/v2/server/version` | Returns the current server version and checks for available updates. |  | `VersionResp` |
-| POST | `/api/caic/v2/server/update` | Triggers a background server auto-update to the latest release. |  | `UpdateResp` |
+| POST | `/api/caic/v2/server/update` | Triggers a background server auto-update to the latest release. Requires administrator authority. |  | `UpdateResp` |
 | GET | `/api/caic/v2/server/preferences` | Returns server and per-repository preferences. |  | `PreferencesResp` |
 | POST | `/api/caic/v2/server/preferences` | Updates server settings and preferences. | `UpdatePreferencesReq` | `PreferencesResp` |
 | GET | `/api/caic/v2/server/harnesses` | Lists available coding agent harnesses. |  | `HarnessInfo[]` |
@@ -605,6 +605,25 @@ TaskBackgroundItemKind identifies the kind of running background work.
 | `command` |  |
 | `watch` |  |
 
+### TaskListEventKind
+
+TaskListEventKind selects the payload of a `TaskListEvent`.
+
+| Value | Description |
+|-------|-------------|
+| `snapshot` | TaskListEventKindSnapshot carries task data on connect and when restoration becomes complete. |
+| `upsert` | TaskListEventKindUpsert carries a newly created task. |
+| `patch` | TaskListEventKindPatch carries only the changed fields of an existing task, and always its "id". |
+| `focus` | TaskListEventKindFocus carries the stable ID of the task selected in the stream's conversation. |
+| `delete` | TaskListEventKindDelete carries the ID of the removed task. |
+| `repos` | TaskListEventKindRepos carries the updated repo list, emitted when default-branch CI status changes. |
+| `warning` | TaskListEventKindWarning carries a categorized alert with identity and diagnostic details. |
+| `usage` | TaskListEventKindUsage carries the usage quota snapshot, emitted on connect and whenever it changes. |
+| `health` | TaskListEventKindHealth carries last-observed machine CPU/memory health for server administrators. |
+| `update` | TaskListEventKindUpdate carries the progress of a requested server update, for administrators, emitted on connect and whenever it changes. |
+| `heartbeat` | TaskListEventKindHeartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls. |
+| `status` | TaskListEventKindStatus carries runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed \| failed). |
+
 ### TaskState
 
 TaskState is the lifecycle state of a task.
@@ -626,6 +645,17 @@ TaskState is the lifecycle state of a task.
 | `crashed` |  |
 | `failed` |  |
 | `purged` |  |
+
+### UpdateState
+
+UpdateState describes the lifecycle of a requested server update.
+
+| Value | Description |
+|-------|-------------|
+| `idle` | none requested since the server started, or nothing to install |
+| `running` | downloading and installing |
+| `installed` | the server restarts into the new version |
+| `failed` |  |
 
 ### WarningCategory
 
@@ -683,7 +713,7 @@ VersionResp is the response for GET /api/caic/v2/server/version.
 | `current` | `string` |  | yes |
 | `latest` | `string` | empty when check failed |  |
 | `updateAvailable` | `boolean` | true when Latest > Current | yes |
-| `checkError` | `string` | non-empty when the GitHub check failed |  |
+| `checkError` | `string` | non-empty when the GitHub check failed or the server has no GitHub token for it |  |
 | `autoUpdateEnabled` | `boolean` | true when manual updates are available for this build | yes |
 
 ### UpdateResp
@@ -1891,6 +1921,15 @@ separately; Time identifies the last successful measurement.
 | `memHigh` | `boolean` |  | yes |
 | `error` | `string` |  |  |
 
+### UpdateStatus
+
+UpdateStatus describes the current or most recent requested server update.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `state` | `UpdateState` |  | yes |
+| `error` | `string` | why the update failed |  |
+
 ### StreamHeartbeat
 
 StreamHeartbeat proves transport liveness independently of mutable
@@ -1989,26 +2028,15 @@ UsageResp is the usage quota snapshot of a `TaskListEvent`.
 ### TaskListEvent
 
 TaskListEvent is a discriminated-union event for the task list SSE stream.
-kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
 Focus on a snapshot holds the current task for a conversation-scoped stream.
 Complete is present on snapshots only: false preserves prior membership and drafts;
 true certifies omissions after successful runtime/history restoration and DTO conversion.
-kind=="upsert":   Upsert holds a newly created task.
-kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
-kind=="delete":   Delete holds the string ID of the removed task.
-kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
-kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
-kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
-kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
-kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `focus` | `string` |  |  |
 | `complete` | `boolean` |  |  |
-| `kind` | `string` |  | yes |
+| `kind` | `TaskListEventKind` |  | yes |
 | `snapshot` | `Task[]` |  |  |
 | `upsert` | `Task` |  |  |
 | `patch` | `Record<string, JSONValue \| null>` |  |  |
@@ -2017,6 +2045,7 @@ kind=="status":   Status holds runtime/history restoration state, emitted on con
 | `warning` | `Warning` |  |  |
 | `status` | `TaskListRestorationStatus` |  |  |
 | `health` | `ServerHealth` |  |  |
+| `update` | `UpdateStatus` |  |  |
 | `heartbeat` | `StreamHeartbeat` |  |  |
 | `usage` | `UsageResp` |  |  |
 
