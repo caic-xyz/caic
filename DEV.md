@@ -5,7 +5,7 @@ Dependencies to build locally from scratch including the frontend:
 - Go
 - make
 - Node.js 26
-- pnpm 12.17.0
+- pnpm 12
 - uv
 
 From the repository root:

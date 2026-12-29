@@ -5,8 +5,8 @@ allowBuilds:
   # Allow esbuild's build script so frozen dependency installation succeeds.
   esbuild: true
 minimumReleaseAgeIgnoreMissingTime: false
-minimumReleaseAgeStrict: true
 
-# Make installs dependencies before parallel checks. Commands fail on stale
-# dependencies instead of launching competing installations.
+# Fail on stale dependencies instead of installing them implicitly.
 verifyDepsBeforeRun: error
+# Save exact versions, so that only a deliberate update changes one.
+savePrefix: ""
