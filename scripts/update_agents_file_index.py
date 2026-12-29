@@ -188,6 +188,7 @@ def _first_comment(filepath: str) -> str | None:
         "*.kt": ("//", "/*"),
         "*.md": ("#",),
         "*.mjs": ("//", "/*"),
+        "*.ps1": ("#",),
         "*.py": ("#",),
         "*.service": ("#",),
         "*.sh": ("#",),
@@ -235,6 +236,9 @@ def _first_comment(filepath: str) -> str | None:
         if sline.startswith(f"{prefix} nolint"):
             continue
         if sline.startswith(f"{prefix} swift-tools-version:"):
+            continue
+        # PowerShell matches #Requires in any case.
+        if fname.endswith(".ps1") and sline.lower().startswith("#requires "):
             continue
         # Skip YAML front-matter delimiters and shebangs.
         if sline == "---" or sline.startswith("#!"):
