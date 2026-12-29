@@ -31,9 +31,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      # setup-go gives every job the same key, so the first job to finish would save
-      # the cache; this job owns it instead. The Go version in the key bounds what
-      # restore-keys accumulates.
+      # setup-go gives every job the same key, so a job that builds less could save
+      # the cache first; this job, whose builds cover the most, keeps its own. The Go
+      # version in the key bounds what restore-keys accumulates.
       - uses: actions/cache@v6
         with:
           path: |
@@ -109,21 +109,11 @@ jobs:
         # Generating the SDKs compares with the previous release tag.
         with:
           fetch-depth: 0
+      # The test job's Go cache is three times larger than setup-go's and takes
+      # longer to restore, for no faster run here.
       - uses: actions/setup-go@v7
-        id: go
         with:
           go-version-file: go.mod
-          cache: false
-      # The test job alone saves this cache, because its builds cover the most. The
-      # paths must match its list, which is part of the cache's identity.
-      - uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - uses: pnpm/setup@v3
         with:
           cache: true
@@ -183,21 +173,10 @@ jobs:
           mkdir -p ~/.local/share
           ln -s /mnt/user-containers ~/.local/share/containers
           df -h / /mnt
+      # setup-go's own cache, for the reason given in the screenshots job.
       - uses: actions/setup-go@v7
-        id: go
         with:
           go-version-file: go.mod
-          cache: false
-      # The test job alone saves this cache, because its builds cover the most. The
-      # paths must match its list, which is part of the cache's identity.
-      - uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - name: Smoke test
         id: smoke
         env:
