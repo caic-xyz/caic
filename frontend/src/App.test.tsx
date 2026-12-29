@@ -1462,6 +1462,28 @@ describe("Performance turn view", () => {
     expect(screen.getByTestId("conversation-pane")).toBeInTheDocument();
   });
 
+  it("leaves the turn alone when ArrowLeft collapses a focused card's section", async () => {
+    const user = userEvent.setup();
+    const stopped = makeTask({ state: "stopped" });
+    const waiting = makeTask({ id: "task2", title: "Next task", state: "waiting" });
+    vi.mocked(api.getTask).mockResolvedValue(stopped);
+    fetchRouter.routes.unshift({ method: "GET", match: /\/history\/manifest$/, respond: () => turnsManifest(2) });
+    const { history } = renderApp("/task/@task1+do-something/perf/turns/2");
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [stopped, waiting] });
+    await screen.findByTestId("turn-detail");
+    const visited: string[] = [];
+    history.listen((value) => visited.push(value));
+
+    const card = document.querySelector<HTMLElement>("[data-task-id='task1']");
+    if (!card) throw new Error("stopped task card was not rendered");
+    card.focus();
+    await user.keyboard("{ArrowLeft}");
+
+    await waitFor(() => expect(document.querySelector("[data-task-id='task2']")).toHaveFocus());
+    expect(visited).toEqual(["/task/@task2+next-task"]);
+  });
+
   it("announces loading and pricing in a mounted live region, never as a block above the view", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     let release: (value: unknown) => void = () => {};
