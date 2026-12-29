@@ -8,7 +8,7 @@ import sys
 import zipfile
 from collections import deque
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -21,29 +21,32 @@ TASK_LOG_LIMIT = 20
 TASK_LIMIT = 8
 API_PATH_LIMIT = 20
 RECENT_CALLS = 5
-TRACE_SUFFIXES = (".trace", ".network")
-DYNAMIC_RESOURCE_TYPES = frozenset({"", "eventsource", "fetch", "xhr"})
+# The requestLog fixture in e2e/helpers.ts writes this file beside the trace of a failed test.
+REQUEST_LOG = "requests.json"
+DYNAMIC_RESOURCE_TYPES = frozenset({"eventsource", "fetch", "xhr"})
 STATIC_PREFIXES = ("/assets/", "/logos/")
 STATIC_SUFFIXES = (".avif", ".css", ".html", ".ico", ".jpg", ".js", ".png", ".svg", ".wasm", ".webp", ".woff", ".woff2")
 
 
 @dataclass
 class Request:
-    time: float
+    """One entry of the request log; the fields match RequestRecord in e2e/helpers.ts."""
+
+    wallTime: float
     method: str
     url: str
     status: int
-    duration_ms: float
-    resource_type: str
+    headersMs: float
+    resourceType: str
     failure: str
 
     def noteworthy(self) -> bool:
         """Report documents, failures, and error statuses only; assets are noise."""
-        return self.resource_type == "document" or self.status <= 0 or self.status >= 400 or bool(self.failure)
+        return self.resourceType == "document" or self.status <= 0 or self.status >= 400 or bool(self.failure)
 
     def dynamic_path(self) -> str:
         """Return the URL path for non-asset API or stream requests, else empty."""
-        if self.resource_type not in DYNAMIC_RESOURCE_TYPES:
+        if self.resourceType not in DYNAMIC_RESOURCE_TYPES:
             return ""
         path = urlsplit(self.url).path
         if not path or path.startswith(STATIC_PREFIXES) or path.endswith(STATIC_SUFFIXES):
@@ -69,23 +72,22 @@ class Log:
 class Page:
     page_id: str
     browser: str
-    url: str = ""
-    start: float = 0.0
-    requests: list[Request] = field(default_factory=list)
-    console: list[Console] = field(default_factory=list)
-    logs: list[Log] = field(default_factory=list)
+    # Wall-clock time minus the monotonic time of the page's trace events.
+    clock_offset: float
+    console: list[Console]
+    logs: list[Log]
 
 
 def trace_files(path: Path) -> Iterator[tuple[str, bytes]]:
     """Yield each trace member of an archive or an unzipped trace directory."""
     if path.is_dir():
         for member in sorted(path.iterdir()):
-            if member.name.endswith(TRACE_SUFFIXES):
+            if member.name.endswith(".trace"):
                 yield member.name, member.read_bytes()
         return
     with zipfile.ZipFile(path) as archive:
         for name in sorted(archive.namelist()):
-            if name.endswith(TRACE_SUFFIXES):
+            if name.endswith(".trace"):
                 yield name, archive.read(name)
 
 
@@ -99,10 +101,10 @@ def events(source: bytes) -> Iterator[dict[str, Any]]:
             yield event
 
 
-def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Page], set[str]]:
-    """Return the first error, pages keyed by id, and tasks that failed cleanup."""
+def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, list[Page], set[str]]:
+    """Return the first error, the pages, and tasks that failed cleanup."""
     error = ""
-    pages: dict[str, Page] = {}
+    pages: list[Page] = []
     failed_tasks: set[str] = set()
     for name, source in files:
         if Path(name).name == "test.trace":
@@ -114,12 +116,14 @@ def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Pag
             continue
         browser = ""
         page_id = ""
+        clock_offset = 0.0
         logs: list[Log] = []
         console: list[Console] = []
         for event in events(source):
             match event.get("type"):
                 case "context-options":
                     browser = event.get("browserName") or browser
+                    clock_offset = float(event["wallTime"]) - float(event["monotonicTime"])
                 case "event":
                     if event.get("method") == "page":
                         page_id = event.get("params", {}).get("pageId", page_id)
@@ -135,56 +139,23 @@ def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Pag
                             location=location.get("url", ""),
                         )
                     )
-        requests, page_id = network_requests(source, page_id) if name.endswith(".network") else ([], page_id)
         if not page_id:
             # Contexts without a page hold API requests; the owning page logs them.
             continue
-        page = pages.setdefault(page_id, Page(page_id=page_id, browser=browser))
-        page.browser = browser or page.browser
-        page.requests.extend(requests)
-        page.console.extend(console)
-        page.logs.extend(logs)
-    for page in pages.values():
-        times = [
-            t
-            for t in (*(r.time for r in page.requests), *(c.time for c in page.console), *(lv.time for lv in page.logs))
-            if t
-        ]
-        page.start = min(times) if times else 0.0
-        documents = [r for r in page.requests if r.resource_type == "document"]
-        if documents:
-            page.url = documents[0].url
+        pages.append(Page(page_id=page_id, browser=browser, clock_offset=clock_offset, console=console, logs=logs))
     return error, pages, failed_tasks
 
 
-def network_requests(source: bytes, page_id: str) -> tuple[list[Request], str]:
-    """Decode the HAR-style network log, returning its requests and page id."""
-    requests: list[Request] = []
-    for event in events(source):
-        if event.get("type") != "resource-snapshot":
-            continue
-        snapshot = event["snapshot"]
-        request = snapshot.get("request") or {}
-        response = snapshot.get("response") or {}
-        time = float(snapshot.get("_monotonicTime") or 0.0)
-        page_id = snapshot.get("pageref") or page_id
-        duration = snapshot.get("time")
-        requests.append(
-            Request(
-                time=time,
-                method=request.get("method", ""),
-                url=request.get("url", ""),
-                status=int(response.get("status") or 0),
-                duration_ms=float(duration) if isinstance(duration, (int, float)) and duration >= 0 else -1.0,
-                resource_type=snapshot.get("_resourceType", ""),
-                failure=str(snapshot.get("_failureText") or ""),
-            )
-        )
-    return requests, page_id
+def load_requests(trace: Path) -> list[Request] | None:
+    """Read the request log beside a trace, or return None for a trace copied on its own."""
+    log = trace.parent / REQUEST_LOG
+    if not log.is_file():
+        return None
+    return [Request(**entry) for entry in json.loads(log.read_text(encoding="utf-8"))]
 
 
 def _offset(time: float, start: float) -> str:
-    """Render a millisecond trace timestamp as seconds since the page started."""
+    """Render a millisecond trace timestamp as seconds since the first event."""
     return f"{(time - start) / 1000:+8.3f}s"
 
 
@@ -192,7 +163,7 @@ def describe_request(request: Request) -> str:
     """Render one request as a status, duration, and failure detail."""
     if request.status > 0:
         status = f"{request.status}"
-        detail = f" {request.duration_ms:.0f}ms" if request.duration_ms >= 0 else ""
+        detail = f" headers in {request.headersMs:.0f}ms"
     else:
         status = "no response"
         detail = ""
@@ -201,23 +172,23 @@ def describe_request(request: Request) -> str:
     return f"{request.method} {request.url} -> {status}{detail}"
 
 
-def format_request_summary(page: Page) -> list[str]:
+def format_request_summary(requests: list[Request], start: float) -> list[str]:
     """Summarize dynamic request counts and recent timestamps per method and path."""
     groups: dict[tuple[str, str], list[Request]] = {}
-    for req in page.requests:
+    for req in requests:
         path = req.dynamic_path()
         if path:
             groups.setdefault((req.method, path), []).append(req)
     lines: list[str] = []
     for (method, path), calls in list(groups.items())[:API_PATH_LIMIT]:
-        ordered = sorted(calls, key=lambda r: r.time)
+        ordered = sorted(calls, key=lambda r: r.wallTime)
         recent = ordered[-RECENT_CALLS:]
-        parts = [f"{_offset(r.time, page.start).strip()} {r.status if r.status > 0 else 'no-resp'}" for r in recent]
+        parts = [f"{_offset(r.wallTime, start).strip()} {r.status if r.status > 0 else 'no-resp'}" for r in recent]
         prefix = "… " if len(ordered) > len(recent) else ""
-        lines.append(f"    {method} {path} x{len(ordered)} ({prefix}{', '.join(parts)})")
+        lines.append(f"  {method} {path} x{len(ordered)} ({prefix}{', '.join(parts)})")
     omitted = len(groups) - API_PATH_LIMIT
     if omitted > 0:
-        lines.append(f"    {omitted} more paths omitted")
+        lines.append(f"  {omitted} more paths omitted")
     return lines
 
 
@@ -249,27 +220,33 @@ def report(path: Path, log_limit: int) -> set[str]:
         if omitted > 0:
             task_ids += f" ({omitted} more)"
         print(f"failed cleanup tasks: {task_ids}")
-    for page in sorted(pages.values(), key=lambda p: p.start):
-        header = f"page {page.page_id} ({page.browser or 'unknown'})"
-        print(f"{header} {page.url}".rstrip())
-        entries = [(r.time, "request", describe_request(r)) for r in page.requests if r.noteworthy()]
-        entries.extend(
-            (c.time, c.level or "console", f"{c.text} ({c.location})" if c.location else c.text) for c in page.console
-        )
-        for time, kind, text in sorted(entries):
-            print(f"  {_offset(time, page.start)}  {kind:7s}  {text}")
-        request_summary = format_request_summary(page)
-        if request_summary:
-            print("  requests:")
-            for line in request_summary:
-                print(line)
+    requests = load_requests(path)
+    times = [r.wallTime for r in requests or []]
+    for page in pages:
+        times.extend(entry.time + page.clock_offset for entry in (*page.console, *page.logs))
+    start = min(times, default=0.0)
+    if requests is None:
+        print(f"requests unknown: no {REQUEST_LOG} beside the trace")
+    else:
+        print("requests")
+        for request in sorted(requests, key=lambda r: r.wallTime):
+            if request.noteworthy():
+                print(f"  {_offset(request.wallTime, start)}  {describe_request(request)}")
+        for line in format_request_summary(requests, start):
+            print(line)
+    for page in pages:
+        print(f"page {page.page_id} ({page.browser or 'unknown'})")
+        for c in sorted(page.console, key=lambda c: c.time):
+            text = f"{c.text} ({c.location})" if c.location else c.text
+            print(f"  {_offset(c.time + page.clock_offset, start)}  {c.level or 'console':7s}  {text}")
         shown = page.logs[-log_limit:] if log_limit else []
         if shown:
             print("  logs:")
             if len(page.logs) > len(shown):
-                print(f"  {_offset(shown[0].time, page.start)}  {len(page.logs) - len(shown)} earlier lines omitted")
+                omitted = len(page.logs) - len(shown)
+                print(f"  {_offset(shown[0].time + page.clock_offset, start)}  {omitted} earlier lines omitted")
             for log in shown:
-                print(f"  {_offset(log.time, page.start)}           {log.message}")
+                print(f"  {_offset(log.time + page.clock_offset, start)}           {log.message}")
     return failed_tasks
 
 

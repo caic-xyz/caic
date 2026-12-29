@@ -40,9 +40,9 @@ unrelated dependency edits. Use `go.work` separately when testing Go changes.
 
 Unit tests use `node:test` through `tsx --test`. The vitest runner is not
 installed: `npx vitest` and `pnpm exec vitest` fail. `make test` runs the
-complete lane; `make test COVERAGE=1` adds frontend coverage, which doubles
-the lane's time. `make test-frontend` runs only the frontend unit tests;
-`FILES` limits it to named files:
+complete lane. `make test-frontend` runs only the frontend tests;
+`COVERAGE=1` adds coverage, which doubles their time, and `FILES` limits the
+run to named unit test files:
 
 ```bash
 make test-frontend FILES=frontend/src/grouping.test.ts

@@ -77,10 +77,9 @@ jobs:
           make build
           status=$(git status --porcelain)
           [ -z "$status" ] || { echo 'The build left a dirty worktree; commit the generated files it rewrote:' >&2; echo "$status" >&2; exit 1; }
+      # The frontend job runs the frontend tests on Linux.
       - name: Test
-        env:
-          COVERAGE: ${{ runner.os == 'Linux' && '1' || '' }}
-        run: make test
+        run: ${{ runner.os == 'Linux' && 'make test-go-python' || 'make test' }}
       - name: End-to-end tests
         id: frontend-e2e
         if: runner.os == 'Linux'
@@ -93,17 +92,20 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 3
-      - name: Upload Coverage
+      - name: Upload Go coverage
         if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: coverage.out,frontend/coverage/lcov.info
+          files: coverage.out
 
-  screenshots:
-    name: "screenshots: ubuntu-latest"
+  frontend:
+    name: "frontend: screenshots and unit tests"
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Coverage doubles the unit tests' time, so collect it only to upload it.
+      COVERAGE: ${{ (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
         # Generating the SDKs compares with the previous release tag.
@@ -151,6 +153,18 @@ jobs:
           path: visual-screenshots-failures/
           if-no-files-found: ignore
           retention-days: 3
+      # They run here because the test job finishes minutes later. A stale
+      # screenshot does not skip them.
+      - name: Test
+        id: test
+        if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
+        run: make test-frontend
+      - name: Upload frontend coverage
+        if: ${{ !cancelled() && steps.test.outcome == 'success' && env.COVERAGE == '1' }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: frontend/coverage/lcov.info
 
   smoke:
     name: "smoke: ubuntu-latest"
@@ -173,7 +187,7 @@ jobs:
           mkdir -p ~/.local/share
           ln -s /mnt/user-containers ~/.local/share/containers
           df -h / /mnt
-      # setup-go's own cache, for the reason given in the screenshots job.
+      # setup-go's own cache, for the reason given in the frontend job.
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

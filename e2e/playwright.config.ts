@@ -118,8 +118,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   // Cap workers at three quarters of the available CPUs and at most one per 2 GiB
   // of RAM (up to 6) so concurrent Chromium renderers, SwiftShader WebGL, and OCCT
-  // workers do not starve one another. On 4 CPUs, as on CI runners, 3 workers take
-  // 181 s against 255 s with 2.
+  // workers do not starve one another. On 4 CPUs, as on CI runners, 3 workers took
+  // 181 s against 255 s with 2 while traces held DOM snapshots.
   workers:
     includeVisuals || runBenchmarks
       ? 1
@@ -158,11 +158,14 @@ export default defineConfig({
       : { executablePath },
     locale: "en-US",
     timezoneId: "UTC",
-    // Retain action logs, console output, DOM snapshots, and network HAR on
-    // failure for scripts/summarize_playwright_trace.py and Playwright Trace
-    // Viewer, while skipping per-action screencast PNGs (screenshot:
-    // "only-on-failure" still captures the failure screenshot).
-    trace: { mode: "retain-on-failure", screenshots: false },
+    // Retain action logs and console output on failure for
+    // scripts/summarize_playwright_trace.py, which reads the requests from the
+    // log that the requestLog fixture in helpers.ts writes. DOM snapshots of every
+    // action, which passing tests record too, take a fifth of the suite's CPU
+    // time and also gate the trace's own network log. A failure still captures a
+    // screenshot and the page's accessibility tree. To step through the page in
+    // Trace Viewer, rerun the spec with --trace retain-on-failure in FILES.
+    trace: { mode: "retain-on-failure", screenshots: false, snapshots: false },
     screenshot: "only-on-failure",
   },
   // Run trace-disabled heap-retention tests first so they execute against a

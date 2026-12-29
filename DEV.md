@@ -74,7 +74,8 @@ for implementation and validation rules.
 fake server logs. Read it in order: a document request marked `no response` is
 still in flight, and Playwright holds every locator query until a pending
 navigation commits, so such a request explains an assertion that stalls.
-Summarize a downloaded artifact with the same tool:
+Summarize a downloaded artifact with the same tool, and keep each `trace.zip`
+beside its `requests.json`, which holds the requests:
 
 ```bash
 uv run --locked python scripts/summarize_playwright_trace.py test-results
@@ -88,6 +89,13 @@ of reproducing the failure:
 
 ```bash
 make test-e2e FILES=e2e/tests/device-login.spec.ts ROUNDS=5
+```
+
+Traces omit DOM snapshots, which slow every test. To step through the page in
+Trace Viewer, record them for one spec:
+
+```bash
+make test-e2e FILES="e2e/tests/device-login.spec.ts --trace retain-on-failure"
 ```
 
 ## Profiling

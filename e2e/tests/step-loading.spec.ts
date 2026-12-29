@@ -18,53 +18,52 @@ function nextStepWorker(page: Page) {
     }));
 }
 
-for (const width of [390, 1280]) {
-  test(`STEP loading survives fullscreen transitions at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
-    await resizeViewport(page, { width, height: 900 });
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    const gate = Promise.withResolvers<void>();
-    const requested = Promise.withResolvers<void>();
-    let loads = 0;
-    await context.route("**/raw?*", async (route) => {
-      loads++;
-      requested.resolve();
-      await gate.promise;
-      await route.fulfill({ contentType: "application/zip", body: archive });
-    });
-    try {
-      const id = await createTaskAPI(api, uniquePrompt("Inspect [Cube](/cube.stpz)."));
-      await waitForTaskState(api, id, "waiting");
-      await page.goto(`/task/@${id}`);
-      const started = nextStepWorker(page);
-      await page.getByRole("link", { name: "Cube", exact: true }).click();
-      const { worker, closed } = await started;
-      await requested.promise;
-      const progress = page.getByRole("progressbar", { name: "Loading model" });
-      await expect(progress).toBeVisible();
-      await expect(progress).not.toHaveAttribute("value");
-      await page.getByRole("button", { name: "Full screen", exact: true }).click();
-      await expect(progress).toBeVisible();
-      await page.goBack();
-      await expect(progress).toBeVisible();
-      expect(loads).toBe(1);
-      expect(page.workers()).toContain(worker);
-      expect(page.workers().filter((worker) => worker.url().includes("stepWorker"))).toHaveLength(1);
-
-      gate.resolve();
-      await expect(page.getByText("12 triangles", { exact: true })).toBeVisible({ timeout: STEP_IMPORT_TIMEOUT });
-      await closed;
-      await expect(page.getByLabel(/^3D model/)).toBeVisible();
-      expect(page.workers().filter((worker) => worker.url().includes("stepWorker"))).toHaveLength(0);
-      expect(loads).toBe(1);
-      expect(errors).toEqual([]);
-    } finally {
-      // Keep interception enabled through page teardown. Chromium can stall
-      // disabling it after a worker has closed.
-      gate.resolve();
-    }
+test("STEP loading survives fullscreen transitions", async ({ page, context, api, uniquePrompt }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const gate = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  let loads = 0;
+  await context.route("**/raw?*", async (route) => {
+    loads++;
+    requested.resolve();
+    await gate.promise;
+    await route.fulfill({ contentType: "application/zip", body: archive });
   });
+  try {
+    const id = await createTaskAPI(api, uniquePrompt("Inspect [Cube](/cube.stpz)."));
+    await waitForTaskState(api, id, "waiting");
+    await page.goto(`/task/@${id}`);
+    const started = nextStepWorker(page);
+    await page.getByRole("link", { name: "Cube", exact: true }).click();
+    const { worker, closed } = await started;
+    await requested.promise;
+    const progress = page.getByRole("progressbar", { name: "Loading model" });
+    await expect(progress).toBeVisible();
+    await expect(progress).not.toHaveAttribute("value");
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect(progress).toBeVisible();
+    await page.goBack();
+    await expect(progress).toBeVisible();
+    expect(loads).toBe(1);
+    expect(page.workers()).toContain(worker);
+    expect(page.workers().filter((worker) => worker.url().includes("stepWorker"))).toHaveLength(1);
 
+    gate.resolve();
+    await expect(page.getByText("12 triangles", { exact: true })).toBeVisible({ timeout: STEP_IMPORT_TIMEOUT });
+    await closed;
+    await expect(page.getByLabel(/^3D model/)).toBeVisible();
+    expect(page.workers().filter((worker) => worker.url().includes("stepWorker"))).toHaveLength(0);
+    expect(loads).toBe(1);
+    expect(errors).toEqual([]);
+  } finally {
+    // Keep interception enabled through page teardown. Chromium can stall
+    // disabling it after a worker has closed.
+    gate.resolve();
+  }
+});
+
+for (const width of [390, 1280]) {
   test(`STEP closing and file switching at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
     await resizeViewport(page, { width, height: 900 });
     let loads = 0;

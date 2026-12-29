@@ -1,7 +1,7 @@
 # Build, verify, test, and development workflow targets for the Go backend and TypeScript frontend.
 
 .DEFAULT_GOAL := help
-.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-check screenshots-update test test-e2e test-frontend test-smoke upgrade verify
+.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-check screenshots-update test test-e2e test-frontend test-go-python test-smoke upgrade verify
 
 QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout
 # The timeout fails a test that never settles instead of hanging the run; it does
@@ -23,19 +23,19 @@ help:
 	@echo 'caic - Manage multiple coding agents'
 	@echo ''
 	@echo 'Available targets:'
-	@printf '  %-36s - %s\n' 'make fix' 'Apply every autofix and regenerate SDKs, storage schemas, indexes, and architecture docs'
-	@printf '  %-36s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
-	@printf '  %-36s - %s\n' 'make lint-variants' 'Lint the e2e and Windows Go variants that verify skips (CI runs it)'
-	@printf '  %-36s - %s\n' 'make test [COVERAGE=1]' 'Run unit tests (Go, frontend, Python); COVERAGE=1 adds frontend coverage'
-	@printf '  %-36s - %s\n' 'make test-frontend [FILES=...]' 'Run frontend unit tests, or only the named test files'
-	@printf '  %-36s - %s\n' 'make test-e2e [FILES=...] [ROUNDS=N]' 'Run Playwright end-to-end tests, or only the named specs, N times (slow)'
-	@printf '  %-36s - %s\n' 'make test-smoke' 'Run real runtime smoke test (slow, needs md containers)'
-	@printf '  %-36s - %s\n' 'make benchmark' 'Run Go and frontend benchmarks'
-	@printf '  %-36s - %s\n' 'make build' 'Build Go server (includes frontend build)'
-	@printf '  %-36s - %s\n' 'make screenshots-check' 'Render once and compare with the documentation screenshots'
-	@printf '  %-36s - %s\n' 'make screenshots-update' 'Render twice and publish the documentation screenshots'
-	@printf '  %-36s - %s\n' 'make git-hooks' 'Install git hooks and the pnpm packages they run'
-	@printf '  %-36s - %s\n' 'make upgrade' 'Upgrade Go and pnpm dependencies'
+	@printf '  %-43s - %s\n' 'make fix' 'Apply every autofix and regenerate SDKs, storage schemas, indexes, and architecture docs'
+	@printf '  %-43s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
+	@printf '  %-43s - %s\n' 'make lint-variants' 'Lint the e2e and Windows Go variants that verify skips (CI runs it)'
+	@printf '  %-43s - %s\n' 'make test' 'Run unit tests (Go, frontend, Python)'
+	@printf '  %-43s - %s\n' 'make test-frontend [FILES=...] [COVERAGE=1]' 'Run frontend tests, or only the named unit test files; COVERAGE=1 adds coverage'
+	@printf '  %-43s - %s\n' 'make test-e2e [FILES=...] [ROUNDS=N]' 'Run Playwright end-to-end tests, or only the named specs, N times (slow)'
+	@printf '  %-43s - %s\n' 'make test-smoke' 'Run real runtime smoke test (slow, needs md containers)'
+	@printf '  %-43s - %s\n' 'make benchmark' 'Run Go and frontend benchmarks'
+	@printf '  %-43s - %s\n' 'make build' 'Build Go server (includes frontend build)'
+	@printf '  %-43s - %s\n' 'make screenshots-check' 'Render once and compare with the documentation screenshots'
+	@printf '  %-43s - %s\n' 'make screenshots-update' 'Render twice and publish the documentation screenshots'
+	@printf '  %-43s - %s\n' 'make git-hooks' 'Install git hooks and the pnpm packages they run'
+	@printf '  %-43s - %s\n' 'make upgrade' 'Upgrade Go and pnpm dependencies'
 
 # Reconcile dependencies once per Make invocation before checks start. Warm
 # frozen installs reuse pnpm's caches; missing packages require downloads.
@@ -121,22 +121,28 @@ benchmark: frontend-deps
 
 # Independent Go, frontend, and Python suites run after dependency installation.
 # Go coverage is cheap and always goes to coverage.out; view it with
-# go tool cover -html=coverage.out. Frontend coverage is costly: it nearly
-# doubles the frontend unit lane, which sets the target's wall time (57 s without,
-# 104 s with, on 4 CPUs). COVERAGE=1 enables it and writes
-# frontend/coverage/lcov.info; CI sets it on the job that uploads coverage.
-FRONTEND_COVERAGE = $(if $(filter 1,$(COVERAGE)),--experimental-test-coverage --test-reporter=lcov --test-reporter-destination=frontend/coverage/lcov.info)
+# go tool cover -html=coverage.out. Frontend coverage is costly; test-frontend
+# collects it.
+GO_TEST = go test -coverprofile=coverage.out ./...
+PYTHON_TEST = uv run --locked python scripts/run_python_tests.py
+FRONTEND_SCRIPT_TEST = pnpm exec tsx --test $(QUIET_TEST_REPORTER) e2e/browser.test.ts && pnpm exec node --test $(QUIET_TEST_REPORTER) scripts/css_module_types.test.mjs scripts/frontend_dist.test.mjs scripts/startup_budget.test.mjs
 test: frontend-deps
 	@./scripts/run-concurrently.sh \
 		go,frontend,python \
-		'go test -coverprofile=coverage.out ./...' \
-		'pnpm exec tsx --test $(QUIET_TEST_REPORTER) e2e/browser.test.ts && pnpm exec node --test $(QUIET_TEST_REPORTER) scripts/css_module_types.test.mjs scripts/frontend_dist.test.mjs scripts/startup_budget.test.mjs && $(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(FRONTEND_TEST_FILES)' \
-		'uv run --locked python scripts/run_python_tests.py'
+		'$(GO_TEST)' \
+		'$(FRONTEND_SCRIPT_TEST) && $(FRONTEND_UNIT_TEST) $(FRONTEND_TEST_FILES)' \
+		'$(PYTHON_TEST)'
 
-# Frontend unit tests without coverage or the build-script checks. FILES limits
-# the run to the named test files.
+# The suites of test without the frontend one, which takes the longest. CI's
+# Linux test job runs it, and its frontend job runs test-frontend.
+test-go-python: frontend-deps
+	@./scripts/run-concurrently.sh go,python '$(GO_TEST)' '$(PYTHON_TEST)'
+
+# The frontend suite of test. FILES limits the run to the named unit test files.
+# COVERAGE=1 writes frontend/coverage/lcov.info and doubles the time.
+FRONTEND_COVERAGE = $(if $(filter 1,$(COVERAGE)),--experimental-test-coverage --test-reporter=lcov --test-reporter-destination=frontend/coverage/lcov.info)
 test-frontend: frontend-deps
-	@$(FRONTEND_UNIT_TEST) $(or $(FILES),$(FRONTEND_TEST_FILES))
+	@$(if $(FILES),,$(FRONTEND_SCRIPT_TEST) && )$(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(or $(FILES),$(FRONTEND_TEST_FILES))
 
 # End-to-end tests run against the fake backend (see e2e/playwright.config.ts):
 # slow, needs a frontend build and the Playwright chromium build, and shares

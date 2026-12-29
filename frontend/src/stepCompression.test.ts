@@ -74,16 +74,17 @@ describe("StepDecompressor", () => {
     }
   });
 
-  it("bounds the aggregate output of concatenated gzip members", () => {
-    const member = gzipSync(new Uint8Array(130 * 1024 * 1024));
-    const gzip = Uint8Array.from(Buffer.concat([member, member, member, member]));
+  it("bounds the total output", () => {
+    // Plain, ZIP, and gzip input share this limit. Plain input reaches it
+    // without decoding 512 MiB in JavaScript.
+    const chunk = new Uint8Array(1024 * 1024);
     let size = 0;
-    const decoder = new StepDecompressor("part.step.gz", (chunk) => {
-      size += chunk.length;
+    const decoder = new StepDecompressor("part.step", (data) => {
+      size += data.length;
     });
-    expect(() => decoder.push(gzip)).toThrow("512 MiB");
-    expect(size).toBeGreaterThan(3 * 130 * 1024 * 1024);
-    expect(size).toBeLessThanOrEqual(512 * 1024 * 1024);
+    for (let index = 0; index < 512; index++) decoder.push(chunk);
+    expect(() => decoder.push(chunk)).toThrow("512 MiB");
+    expect(size).toBe(512 * 1024 * 1024);
   });
 
   it("rejects missing and ambiguous models", async () => {

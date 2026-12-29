@@ -54,7 +54,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/settings.spec.ts`: Browser coverage for native compaction budgets, saved thresholds, settings layout, destination ordering, and mapping edits.
 - `tests/skill-context.spec.ts`: Browser coverage for context skills, disclosures, compacted live-tail scrolling, and recursive Markdown navigation.
 - `tests/step-compression.spec.ts`: Browser coverage for compressed STEP links, geometry import, and archive errors.
-- `tests/step-facets.spec.ts`: Browser coverage for faceted STEP geometry, rigid assemblies, polygons, and responsive dense loading.
+- `tests/step-facets.spec.ts`: Browser coverage for faceted STEP geometry, rigid assemblies, and responsive dense loading.
 - `tests/step-loading.spec.ts`: Browser coverage for STEP loading feedback, fullscreen transitions, file switching, closing, and error recovery.
 - `tests/step-pipeline.spec.ts`: Exercises STEP indexing before network completion, cancellation, and late archive validation over gated HTTP streams.
 - `tests/system-stats.spec.ts`: Browser coverage for health-driven system history, retained warnings, reconnect, and narrow-screen layout.

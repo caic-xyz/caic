@@ -7,12 +7,13 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Request as PageRequest,
 } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { readdirSync, unlinkSync } from "node:fs";
+import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
@@ -183,6 +184,18 @@ export type APIClient = ReturnType<typeof createClient>;
 type UniquePrompt = (prefix: string) => string;
 type TaskPreferences = Pick<PreferencesResp, "repositories" | "harness" | "models" | "efforts">;
 
+// One entry of a failed test's requests.json, which scripts/summarize_playwright_trace.py reads.
+type RequestRecord = {
+  wallTime: number;
+  method: string;
+  url: string;
+  // Both are 0 until the response headers arrive.
+  status: number;
+  headersMs: number;
+  resourceType: string;
+  failure: string;
+};
+
 async function purgeTasks(api: APIClient, taskIDs: Iterable<string>) {
   const startingStates: Task["state"][] = ["branching", "pending", "provisioning", "starting"];
   const failures = await Promise.all(
@@ -226,11 +239,48 @@ export const test = base.extend<{
   api: APIClient;
   uniquePrompt: UniquePrompt;
   taskPreferences: TaskPreferences | null;
+  requestLog: void;
 }>({
   browser: async ({ browser }, use) => {
     process.stdout.write(`E2E browser version: ${browser.version()}\n`);
     await use(browser);
   },
+  // Traces omit the requests; see the trace setting in playwright.config.ts. The
+  // log covers every context of the shared browser, including a test's own.
+  requestLog: [
+    async ({ browser }, use, testInfo) => {
+      const requests = new Map<PageRequest, RequestRecord>();
+      const log = (context: BrowserContext) => {
+        context.on("request", (request) =>
+          requests.set(request, {
+            wallTime: Date.now(),
+            method: request.method(),
+            url: request.url(),
+            status: 0,
+            headersMs: 0,
+            resourceType: request.resourceType(),
+            failure: "",
+          }),
+        );
+        context.on("response", (response) => {
+          const record = requests.get(response.request());
+          if (!record) return;
+          record.status = response.status();
+          record.headersMs = Date.now() - record.wallTime;
+        });
+        context.on("requestfailed", (request) => {
+          const record = requests.get(request);
+          if (record) record.failure = request.failure()?.errorText ?? "failed";
+        });
+      };
+      browser.on("context", log);
+      await use();
+      browser.off("context", log);
+      if (testInfo.status !== testInfo.expectedStatus)
+        writeFileSync(testInfo.outputPath("requests.json"), JSON.stringify([...requests.values()]));
+    },
+    { auto: true },
+  ],
   taskPreferences: [{ repositories: [], harness: "claude", models: {}, efforts: {} }, { option: true }],
   page: async ({ page, taskPreferences }, use) => {
     if (taskPreferences) {
@@ -285,8 +335,8 @@ export const test = base.extend<{
       await use((prefix) => `${prefix} ${testTag}-${sequence++}`);
     } finally {
       // The fake backend is shared across workers. Retire only this test's
-      // tasks so later pages and trace snapshots do not accumulate every
-      // earlier conversation's active sidebar card and resource updates.
+      // tasks so later pages do not accumulate every earlier conversation's
+      // active sidebar card and resource updates.
       const tasks = ((await api.listTasks()) ?? []).filter((task) => task.initialPrompt.text.includes(testTag));
       await purgeTasks(
         api,

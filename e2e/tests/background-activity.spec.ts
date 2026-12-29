@@ -180,6 +180,9 @@ for (const width of [390, 1280]) {
         await page.screenshot({ path: testInfo.outputPath(`background-chip-agent-${width}.png`) });
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("agent-detail")).toHaveCount(0);
+        // Closing the view returns focus to the chip that opened it. Moving focus
+        // before that lets the return undo the move.
+        await expect(chips.nth(1)).toBeFocused();
         // Keyboard navigation between chips shows the focus ring.
         await chips.nth(2).focus();
         await page.keyboard.press("Shift+Tab");
