@@ -8,6 +8,7 @@
 ## Features
 
 - **Update now** follows the update until the server restarts, and shows the cause when the installation fails. Before, a failure reached only the server log. The task list event stream reports the same status to administrators in `update` events.
+- **←** on the card of a stopped or purged task collapses its section, then opens the next active task, or the new-task prompt without one.
 
 ## Fixes
 
@@ -17,3 +18,7 @@
 - **Fix CI** in the task list is disabled while its task starts, so a second click cannot start a second task.
 - The filter at the top of the repository, branch, and model menus is no longer cut off at its right edge.
 - On a phone, the repository, branch, and model menus stay on the screen. Before, a menu with a long name ran past the right edge.
+
+## Documentation updates
+
+- In `docs.caic.xyz/caic/tasks.md`, under "Keyboard navigation", add that **←** on the card of a stopped or purged task collapses its section and moves to the next active task, or to the new-task prompt without one.

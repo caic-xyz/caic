@@ -2393,6 +2393,46 @@ describe("App repo chips: No repository", () => {
     await waitFor(() => expect(screen.getByTestId("prompt-input")).toHaveFocus());
   });
 
+  for (const [state, name] of [
+    ["stopped", "Stopped (1)"],
+    ["purged", "Purged (1)"],
+  ] as const) {
+    it(`collapses the section of a focused ${state} card with ArrowLeft`, async () => {
+      const user = userEvent.setup();
+      const repos = [{ name: "repos/a", branch: "main" }];
+      const settled = makeTask({ id: "a3", title: "settled", state, repos });
+      const waiting = makeTask({ id: "a2", title: "next task", state: "waiting", repos });
+      vi.mocked(api.getTask).mockResolvedValue(settled);
+      const { history } = renderApp("/task/@a3+settled");
+      const card = (id: string) => document.querySelector<HTMLElement>(`[data-task-id='${id}']`);
+
+      await waitForTaskEventsSubscription();
+      dispatchSSE({ kind: "snapshot", snapshot: [settled, waiting] });
+      await screen.findByRole("button", { name, expanded: true });
+      card("a3")?.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      await waitFor(() => expect(history.get()).toContain("/task/@a2+"));
+      await waitFor(() => expect(card("a2")).toHaveFocus());
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+
+      // On an active task's card the key does nothing.
+      await user.keyboard("{ArrowLeft}");
+      expect(card("a2")).toHaveFocus();
+
+      // Without an active task, a card that is focused but not open leads to the prompt.
+      history.set({ value: "/" });
+      dispatchSSE({ kind: "snapshot", snapshot: [settled] });
+      await user.click(await screen.findByRole("button", { name, expanded: false }));
+      card("a3")?.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      await waitFor(() => expect(screen.getByTestId("prompt-input")).toHaveFocus());
+      expect(history.get()).toBe("/");
+      expect(card("a3")).toBeNull();
+    });
+  }
+
   it("returns to the new-task prompt after purging the last alive selected task", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

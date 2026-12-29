@@ -715,10 +715,9 @@ function createAppStore() {
     focusPrompt();
   }
 
-  /** Moves from the open task to the next alive task, or to the new-task prompt without one. */
+  /** Moves from the task's card to the next alive task, or to the new-task prompt without one. */
   function leaveTask(id: string) {
-    const following = idsAfterOpenTask(id);
-    if (following) openNextAliveTask(following);
+    openNextAliveTask(taskIdsAfter(tasks(), id));
   }
 
   // Insert or replace an authoritative task-list SSE update by ID, keeping

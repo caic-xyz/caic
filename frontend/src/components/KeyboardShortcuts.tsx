@@ -26,6 +26,7 @@ const navigationShortcutsAfterModelSettings = [
   { keys: "/", action: "Focus the current prompt" },
   { keys: "↓ / Page Down", action: "Select the next task" },
   { keys: "↑ / Page Up", action: "Select the previous task" },
+  { keys: "←", action: "Collapse the stopped or purged tasks from one of their cards" },
   { keys: "← / →", action: "Show the previous or next turn in a turn's Performance view" },
   { keys: "Tab", action: "Move from a task card to its prompt" },
   { keys: "Shift + Tab", action: "Return from a prompt to its task card" },

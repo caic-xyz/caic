@@ -13,6 +13,7 @@ import { focusTransitionPending } from "../deferFocus";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import type { TaskActionError } from "../errors";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
+import { isTaskCard } from "../taskCards";
 import { groupTasksByRepo } from "../taskSections";
 
 import TaskCard from "./TaskCard";
@@ -35,7 +36,7 @@ export interface TaskListProps {
   setSidebarOpen: (open: boolean) => void;
   now: Accessor<number>;
   onSelect: (id: string) => void;
-  /** Opens another task, or the new-task prompt, because the open task's card is about to be hidden. */
+  /** Opens another task, or the new-task prompt, because the open or focused task's card is about to be hidden. */
   onLeave: (id: string) => void;
   onStop: (id: string) => void;
   onPurge: (id: string) => void;
@@ -103,18 +104,34 @@ export default function TaskList(props: TaskListProps) {
   // The open task's section stays expanded, so that its card is always visible.
   const sectionExpanded = (key: string, section: Task[]) => expanded().has(key) || holdsSelected(section);
 
-  const toggleSection = (key: string, section: Task[]) => {
+  // Leaves the given task, if any, because its card disappears with the section.
+  const collapseSection = (key: string, leaving: string | null) => {
+    if (leaving !== null) props.onLeave(leaving);
     const next = new Set(expanded());
-    if (sectionExpanded(key, section)) {
-      if (props.selectedId !== null && holdsSelected(section)) props.onLeave(props.selectedId);
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
+    next.delete(key);
     setExpanded(next);
   };
 
+  const toggleSection = (key: string, section: Task[]) => {
+    if (sectionExpanded(key, section)) collapseSection(key, holdsSelected(section) ? props.selectedId : null);
+    else setExpanded(new Set(expanded()).add(key));
+  };
+
   const grouped = createMemo(() => groupTasksByRepo(props.tasks()));
+
+  // Left arrow on a stopped or purged task's card collapses its section, as in a tree.
+  const collapseFocusedSection = (event: KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!(event.target instanceof HTMLElement) || !isTaskCard(event.target)) return;
+    const id = event.target.dataset.taskId;
+    for (const { repo, stopped, purged } of grouped()) {
+      const task = [...stopped, ...purged].find((t) => t.id === id);
+      if (!task) continue;
+      event.preventDefault();
+      collapseSection(stopped.includes(task) ? `stopped-${repo}` : `purged-${repo}`, task.id);
+      return;
+    }
+  };
 
   const firstVisibleTaskId = createMemo(() => {
     for (const group of grouped()) {
@@ -335,6 +352,7 @@ export default function TaskList(props: TaskListProps) {
         aria-label="Tasks"
         data-testid="task-list"
         onScroll={updateScrollFade}
+        onKeyDown={collapseFocusedSection}
       >
         <Show when={props.selectedId !== null}>
           <ActionButton class={styles.collapseBtn} onClick={() => props.setSidebarOpen(false)} label="Collapse sidebar">
