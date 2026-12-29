@@ -1,5 +1,6 @@
 // Pages and dialogs stay inside a phone screen and its margin, and every control uses the interface font.
 import type { Page } from "@playwright/test";
+import type { Repo } from "../../sdk/caic/ts/v2/types.gen";
 import { apiRoute, createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 
 const phone = { width: 390, height: 844 };
@@ -40,6 +41,29 @@ test("pages fit a phone screen and share one font", async ({ page, api, uniquePr
       expect(await strayFonts(page)).toEqual([]);
       const logo = await page.getByRole("button", { name: "caic", exact: true }).boundingBox();
       expect(logo?.x).toBeGreaterThanOrEqual(margin);
+    });
+  }
+});
+
+test("the repository menu with a long name stays inside a phone screen", async ({ page }) => {
+  await page.route(apiRoute("/server/repos"), async (route) => {
+    const response = await route.fetch();
+    const [first, ...rest] = (await response.json()) as Repo[];
+    if (!first) throw new Error("no repository");
+    const long = { ...first, path: "github/example-organization/a-repository-with-a-long-name" };
+    await route.fulfill({ response, json: [first, ...rest, long] });
+  });
+  for (const width of [phone.width, 320]) {
+    await test.step(`${width} px`, async () => {
+      await resizeViewport(page, { width, height: phone.height });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Manage repositories" }).click();
+      const menu = page.getByRole("listbox", { name: "Manage repositories" });
+      await expect(menu.getByRole("option", { name: /a-repository-with-a-long-name/ })).toBeVisible();
+      const box = await menu.boundingBox();
+      if (!box) throw new Error("the menu is not rendered");
+      expect(box.x).toBeGreaterThanOrEqual(margin);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - margin);
     });
   }
 });

@@ -147,7 +147,6 @@ export default function RepoChipStrip(props: Props) {
             onChange={props.onAdd}
             title="Manage repositories (F2)"
             data-testid="add-repo-button"
-            menuTestId="add-repo-dropdown"
           />
         </div>
       </Show>

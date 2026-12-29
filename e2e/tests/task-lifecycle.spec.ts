@@ -396,7 +396,7 @@ test("add-repo dropdown is visible and not clipped by overflow", async ({ page }
 
   // Open the dropdown.
   await addBtn.click();
-  const dropdown = page.getByTestId("add-repo-dropdown");
+  const dropdown = page.getByRole("listbox", { name: "Manage repositories" });
   await expect(dropdown).toBeVisible();
 
   // The dropdown must not be clipped: its bounding box must be fully within the viewport.

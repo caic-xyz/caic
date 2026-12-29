@@ -4307,7 +4307,7 @@ describe("App repo chip ordering", () => {
 
     // Open the add-dropdown.
     await user.click(screen.getByTestId("add-repo-button"));
-    const dropdown = screen.getByTestId("add-repo-dropdown");
+    const dropdown = screen.getByRole("listbox", { name: "Manage repositories" });
 
     // repos/new must appear in "All repositories" section (no Recent label next to it).
     const groupLabels = Array.from(dropdown.children)
@@ -4347,7 +4347,7 @@ describe("App repo chip ordering", () => {
     // Remove chip to inspect the dropdown.
     await user.click(screen.getByRole("button", { name: "Remove repos/new" }));
     await user.click(screen.getByTestId("add-repo-button"));
-    const dropdown = screen.getByTestId("add-repo-dropdown");
+    const dropdown = screen.getByRole("listbox", { name: "Manage repositories" });
 
     // After first task, repos/new is promoted to Recent.
     const groupLabels = Array.from(dropdown.children)

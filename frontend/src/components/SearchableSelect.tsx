@@ -35,7 +35,6 @@ interface Props {
   /** Fired when the popup opens, e.g. to lazily load options. */
   onOpen?: () => void;
   "data-testid"?: string;
-  menuTestId?: string;
 }
 
 let idSeq = 0;
@@ -142,8 +141,11 @@ export default function SearchableSelect(props: Props) {
     const gap = 4;
     const margin = 8;
     const available = window.innerHeight - r.bottom - gap - margin;
+    // The options set the menu's width; a menu that would pass the right edge of the screen shifts left.
+    visibleOptions();
+    const rightmost = document.documentElement.clientWidth - menuRef.offsetWidth - margin;
     menuRef.style.top = `${r.bottom + gap}px`;
-    menuRef.style.left = `${r.left}px`;
+    menuRef.style.left = `${Math.max(margin, Math.min(r.left, rightmost))}px`;
     menuRef.style.maxHeight = `${Math.min(available, 360)}px`;
   });
 
@@ -218,7 +220,6 @@ export default function SearchableSelect(props: Props) {
             role="listbox"
             aria-label={props.ariaLabel}
             id={listboxId}
-            data-testid={props.menuTestId}
           >
             <input
               ref={(el) => {
