@@ -27,13 +27,45 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+      # setup-go gives every job the same key, so the first job to finish would save
+      # the cache; this job owns it instead. The Go version in the key bounds what
+      # restore-keys accumulates.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - uses: actions/cache@v6
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            custom-gcl
+            .custom-gcl.sha
+          # make rebuilds a restored binary that .custom-gcl.sha does not match.
+          key: custom-gcl-${{ runner.os }}-${{ hashFiles('.custom-gcl.yml', 'go.mod') }}
+          restore-keys: custom-gcl-${{ runner.os }}-
+      # ESLint's cache stays out: it misses a type change in another file.
+      - uses: actions/cache@v6
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.cache/golangci-lint
+            node_modules/.cache/prettier
+            node_modules/.cache/tsc
+          key: lint-cache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: lint-cache-${{ runner.os }}-
       - name: Verify (format check and lint)
         if: runner.os == 'Linux'
         run: make verify
@@ -49,9 +81,6 @@ jobs:
         env:
           COVERAGE: ${{ runner.os == 'Linux' && '1' || '' }}
         run: make test
-      - name: Install ffmpeg
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: End-to-end tests
         id: frontend-e2e
         if: runner.os == 'Linux'
@@ -81,15 +110,46 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+      # The test job alone saves this cache, because its builds cover the most. The
+      # paths must match its list, which is part of the cache's identity.
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-      - name: Install ffmpeg and the fonts of e2e/fonts.conf
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fontconfig fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-noto-color-emoji
+      # apt stalled for over 10 minutes in 2 of 25 runs, so fetch the packages once
+      # per runner image. Another ffmpeg build is no substitute: its AV1 encoder
+      # changes task-widget.avif beyond what the check tolerates.
+      - name: Identify the runner image
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: debs
+        with:
+          path: ~/screenshot-debs
+          key: screenshot-debs-${{ steps.image.outputs.version }}
+      - name: Download ffmpeg and the fonts of e2e/fonts.conf
+        if: steps.debs.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get clean
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --download-only ffmpeg fontconfig fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-noto-color-emoji
+          mkdir -p ~/screenshot-debs
+          cp /var/cache/apt/archives/*.deb ~/screenshot-debs/
+      - name: Install ffmpeg and the fonts
+        run: sudo dpkg -i ~/screenshot-debs/*.deb
       - name: Check that the documentation screenshots are current
         id: screenshots
         run: make screenshots-check
@@ -124,8 +184,20 @@ jobs:
           ln -s /mnt/user-containers ~/.local/share/containers
           df -h / /mnt
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
+          cache: false
+      # The test job alone saves this cache, because its builds cover the most. The
+      # paths must match its list, which is part of the cache's identity.
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - name: Smoke test
         id: smoke
         env:

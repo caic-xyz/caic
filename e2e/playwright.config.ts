@@ -116,16 +116,16 @@ export default defineConfig({
   // runs never wait on these limits.
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  // Cap workers at half the available CPUs and at most one per 2 GiB of RAM (up
-  // to 6) so concurrent Chromium renderers, SwiftShader WebGL, and OCCT workers
-  // do not starve one another on 4-core CI runners while scaling cleanly on
-  // large hosts without GC/WebGL contention.
+  // Cap workers at three quarters of the available CPUs and at most one per 2 GiB
+  // of RAM (up to 6) so concurrent Chromium renderers, SwiftShader WebGL, and OCCT
+  // workers do not starve one another. On 4 CPUs, as on CI runners, 3 workers take
+  // 181 s against 255 s with 2.
   workers:
     includeVisuals || runBenchmarks
       ? 1
       : Math.min(
           6,
-          Math.max(1, Math.floor(os.availableParallelism() / 2)),
+          Math.max(1, Math.floor((os.availableParallelism() * 3) / 4)),
           Math.max(1, Math.floor(os.totalmem() / (2 * 1024 ** 3))),
         ),
   outputDir: process.env.CAIC_E2E_OUTPUT_DIR,

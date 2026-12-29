@@ -7,7 +7,11 @@ QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-r
 # The timeout fails a test that never settles instead of hanging the run; it does
 # not cover a file that hangs while it loads. The slowest test takes 8 s on a
 # heavily loaded host.
-FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-timeout=60000 --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
+# Each test file loads jsdom and the components in its own process; V8's compile
+# cache cuts the lane from 74 s to 57 s on 4 CPUs. Node advises against it with
+# coverage, which it makes less precise.
+FRONTEND_COMPILE_CACHE = $(if $(filter 1,$(COVERAGE)),,NODE_COMPILE_CACHE=node_modules/.cache/node-compile)
+FRONTEND_UNIT_TEST = $(FRONTEND_COMPILE_CACHE) NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-timeout=60000 --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "frontend/tests/**/*.test.ts"
 
 # fix and verify share these caches. ESLint keys an entry on the file's own content, so a type change in another file
@@ -117,9 +121,9 @@ benchmark: frontend-deps
 
 # Independent Go, frontend, and Python suites run after dependency installation.
 # Go coverage is cheap and always goes to coverage.out; view it with
-# go tool cover -html=coverage.out. Frontend coverage is costly: it doubles the
-# frontend unit lane, which sets the target's wall time (22 s without, 50 s
-# with, on a 24-core host). COVERAGE=1 enables it and writes
+# go tool cover -html=coverage.out. Frontend coverage is costly: it nearly
+# doubles the frontend unit lane, which sets the target's wall time (57 s without,
+# 104 s with, on 4 CPUs). COVERAGE=1 enables it and writes
 # frontend/coverage/lcov.info; CI sets it on the job that uploads coverage.
 FRONTEND_COVERAGE = $(if $(filter 1,$(COVERAGE)),--experimental-test-coverage --test-reporter=lcov --test-reporter-destination=frontend/coverage/lcov.info)
 test: frontend-deps

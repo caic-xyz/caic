@@ -2,8 +2,10 @@
 // Loaded via `node --test --import ./frontend/tests/setup-dom.ts` so every test-file child
 // process gets a DOM before module evaluation, like vitest's environment: "jsdom".
 // jsdom rather than happy-dom serves the select `value` fixup and the Markdown sanitizer.
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { afterEach } from "node:test";
@@ -203,6 +205,48 @@ const isStubbedSpecifier = (specifier: string): boolean => {
 // Solid TSX must go through babel-preset-solid (the vite-plugin-solid transform);
 // esbuild cannot compile Solid's JSX, and solid-js ships no jsx-runtime functions.
 const loadModule = createRequire(import.meta.url);
+
+// Each test file runs in its own process and most import the same components, so
+// the processes share compiled TSX on disk, one entry per source file. An entry
+// starts with a hash of everything its code depends on: this file holds the Babel
+// options, and the lockfile pins Babel and its presets.
+const root = path.resolve(import.meta.dirname, "../..");
+const cacheDir = path.join(root, "node_modules/.cache/solid-tsx");
+const compilerKey = createHash("sha256")
+  .update(readFileSync(import.meta.filename))
+  .update(readFileSync(path.join(root, "pnpm-lock.yaml")))
+  .digest("hex");
+
+function compileTSX(filePath: string): string {
+  const source = readFileSync(filePath, "utf8");
+  const header = `// ${createHash("sha256").update(compilerKey).update(source).digest("hex")}\n`;
+  const entry = path.join(cacheDir, `${createHash("sha256").update(filePath).digest("hex")}.js`);
+  try {
+    const cached = readFileSync(entry, "utf8");
+    if (cached.startsWith(header)) return cached;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  // Neither pure TypeScript tests nor cached components need the Babel dependency
+  // graph, so load it only here.
+  const babel = loadModule("@babel/core") as typeof import("@babel/core");
+  const result = babel.transformSync(source, {
+    filename: filePath,
+    sourceType: "module",
+    presets: [
+      [loadModule.resolve("babel-preset-solid"), { moduleName: "solid-js/web", generate: "dom", hydratable: false }],
+      [loadModule.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }],
+    ],
+  });
+  const code = header + (result?.code ?? "");
+  // Rename so a concurrent test process never reads a partial entry.
+  mkdirSync(cacheDir, { recursive: true });
+  const staged = `${entry}.${process.pid}`;
+  writeFileSync(staged, code);
+  renameSync(staged, entry);
+  return code;
+}
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     // Match Vite's runtime deduplication when gomode is linked from a sibling checkout.
@@ -265,22 +309,7 @@ registerHooks({
       };
     }
     if (/\.tsx$/.test(url.split("?")[0]!)) {
-      // Pure TypeScript tests never compile TSX, so keep the Babel dependency
-      // graph out of those isolated processes.
-      const babel = loadModule("@babel/core") as typeof import("@babel/core");
-      const filePath = fileURLToPath(url.split("?")[0]!);
-      const result = babel.transformSync(readFileSync(filePath, "utf8"), {
-        filename: filePath,
-        sourceType: "module",
-        presets: [
-          [
-            loadModule.resolve("babel-preset-solid"),
-            { moduleName: "solid-js/web", generate: "dom", hydratable: false },
-          ],
-          [loadModule.resolve("@babel/preset-typescript"), { isTSX: true, allExtensions: true }],
-        ],
-      });
-      return { format: "module", shortCircuit: true, source: result?.code ?? "" };
+      return { format: "module", shortCircuit: true, source: compileTSX(fileURLToPath(url.split("?")[0]!)) };
     }
     return nextLoad(url, context);
   },
