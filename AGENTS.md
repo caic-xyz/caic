@@ -134,10 +134,11 @@ in the handoff; they are not a completion gate.
 ## Roll Go Mode
 
 Run `scripts/roll_gomode.sh <tag|commit>`. It pins the `github.com/gomodedev/gomode` Go module and the
-`@gomodedev/gomode` package in `package.json` to the same version, prints the Go Mode release notes since the
-previous pin, tidies `go.mod`, and rebuilds `backend/frontend/dist`. Apply each upgrade step they list, rerun
-the script until it succeeds, and record the steps operators must apply in [RELEASE_NOTES.md](RELEASE_NOTES.md).
-Then run `make fix`, `make verify`, `make test`, and `make test-e2e`. Commit the updated `backend/frontend/dist`.
+`@gomodedev/gomode` package in `package.json` to the same version, prints the Go Mode release notes since the previous
+pin, tidies `go.mod`, rebuilds `backend/frontend/dist`, and checks that Go and TypeScript compile. Apply each upgrade
+step they list, rerun the script until it succeeds, and record the steps operators must apply in
+[RELEASE_NOTES.md](RELEASE_NOTES.md). Then run `make fix`, `make verify`, `make test`, and `make test-e2e`. Commit the
+updated `backend/frontend/dist`.
 
 ## Node.js tools
 

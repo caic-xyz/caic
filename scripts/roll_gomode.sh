@@ -8,9 +8,11 @@
 # GitHub release notes of every release after the previous pin up to the new
 # one, and the pending notes of an unreleased commit. It then tidies go.mod
 # and go.sum. package.json and pnpm-lock.yaml are frontend build inputs, so it
-# last rebuilds backend/frontend/dist with make frontend-build. A release that
-# removes an imported package fails the tidy or the build until the upgrade
-# steps the notes list are applied.
+# rebuilds backend/frontend/dist with make frontend-build. Last, it compiles
+# the Go packages with their untagged tests and type-checks the TypeScript
+# sources. A release that breaks the build or the types fails one of these
+# steps until the upgrade steps the notes list are applied. No step detects a
+# change in runtime behavior or configuration.
 #
 # Every step is idempotent, and the previous pin is the one in the go.mod of
 # HEAD, so rerunning the script after a failure, or after applying upgrade

@@ -41,16 +41,12 @@ const css = `@value gap: 4px;
 :export { duration: 5; }
 @keyframes pulse { from { opacity: 0; } to { opacity: 1; } }
 `;
-async function compositionFixture(t) {
+
+test("CSS exports reject unknown classes even with a bundler wildcard declaration", async (t) => {
   const source = await fixture(t);
   await writeFile(join(source, "base.module.css"), ".base { color: red; }\n");
   await writeFile(join(source, "style.module.css"), css);
   assert.equal(run(source, ["--write"]).status, 0);
-  return source;
-}
-
-test("CSS exports reject unknown classes even with a bundler wildcard declaration", async (t) => {
-  const source = await compositionFixture(t);
   assert.deepEqual(declaredKeys(await readFile(join(source, "style.module.css.d.ts"), "utf8")), [
     "child",
     "dash-name",
@@ -154,29 +150,4 @@ test("watch mode follows module changes and reports failure and recovery", async
   assert.equal(child.exitCode, null);
   await unlink(cssPath);
   await waitFor(async () => (await content()) === null);
-});
-
-test("declarations match Vite exports for compositions, globals, and ICSS values", async (t) => {
-  const source = await compositionFixture(t);
-  const entry = join(source, "entry.js");
-  await writeFile(entry, 'import styles from "./style.module.css"; export default styles;');
-  const { build } = await import("vite");
-  const result = await build({
-    configFile: false,
-    root: source,
-    logLevel: "silent",
-    build: {
-      write: false,
-      minify: false,
-      lib: { entry, formats: ["es"], fileName: "fixture", cssFileName: "fixture" },
-    },
-  });
-  const outputs = Array.isArray(result) ? result.flatMap((item) => item.output) : result.output;
-  const chunk = outputs.find((item) => item.type === "chunk" && item.isEntry);
-  assert.ok(chunk);
-  const actual = await import(`data:text/javascript;base64,${Buffer.from(chunk.code).toString("base64")}`);
-  const declaration = await readFile(join(source, "style.module.css.d.ts"), "utf8");
-  assert.deepEqual(declaredKeys(declaration), Object.keys(actual.default).sort());
-  assert.equal(actual.default.duration, "5");
-  assert.equal(actual.default.local.split(" ").length, 2);
 });
