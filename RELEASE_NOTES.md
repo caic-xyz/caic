@@ -19,6 +19,7 @@
 - **Fix CI** in the task list is disabled while its task starts, so a second click cannot start a second task.
 - The filter at the top of the repository, branch, and model menus is no longer cut off at its right edge.
 - On a phone, the repository, branch, and model menus stay on the screen. Before, a menu with a long name ran past the right edge.
+- A task transcript no longer repeats a quota warning when the reported usage dips by a few percent and climbs back.
 
 ## Documentation updates
 

@@ -523,11 +523,46 @@ export function rateLimitPercentage(utilization: number): number {
   return Math.round(utilization * 100);
 }
 
-export function updateWarningPercentages(percentages: Map<string, number>, ev: EventMessage): void {
+// RateLimitPeak is the highest usage reported for one period of a quota window.
+export interface RateLimitPeak {
+  percentage: number;
+  resetsAt: Date | null;
+}
+
+// A reading this close below the peak of its period is stale, not a reset. In a
+// Codex task log, 366 of 8123 readings fell below the peak, by at most 7 points.
+const STALE_RATE_LIMIT_POINTS = 10;
+// Reset times of one period differ by a few seconds between readings.
+const SAME_RESET_MS = 60_000;
+
+// updateRateLimitPeak records the usage that ev reports in peaks, by native
+// window, and returns whether the transcript shows ev: a rejection, or a
+// warning that is not a repeat or a stale reading. The section index in
+// backend/internal/server/history applies the same rule to count groups.
+export function updateRateLimitPeak(peaks: Map<string, RateLimitPeak>, ev: EventMessage): boolean {
   const rl = ev.rateLimit;
-  if (ev.kind !== "rateLimit" || !rl) return;
-  if (rl.status === "allowed_warning") percentages.set(rl.rateLimitType, rateLimitPercentage(rl.utilization));
-  else percentages.delete(rl.rateLimitType);
+  if (ev.kind !== "rateLimit" || !rl) return false;
+  const rejected = rl.status === "rejected";
+  if (rl.utilization < 0 && rl.status !== "allowed_warning") {
+    // Only the status is known.
+    peaks.delete(rl.rateLimitType);
+    return rejected;
+  }
+  const percentage = rateLimitPercentage(rl.utilization);
+  const resetsAt = rl.resetsAt ?? null;
+  const peak = peaks.get(rl.rateLimitType);
+  if (!rejected && peak) {
+    const samePeriod =
+      !resetsAt || !peak.resetsAt || Math.abs(resetsAt.getTime() - peak.resetsAt.getTime()) <= SAME_RESET_MS;
+    const drop = peak.percentage - percentage;
+    if (samePeriod && drop >= 0 && drop < STALE_RATE_LIMIT_POINTS) return false;
+  }
+  if (rl.status === "allowed") {
+    peaks.delete(rl.rateLimitType);
+    return false;
+  }
+  peaks.set(rl.rateLimitType, { percentage, resetsAt });
+  return true;
 }
 
 interface LegacyGroupMeta {
@@ -603,13 +638,13 @@ class RawGroupStream {
   private openTools = new Set<number>();
   private detached = new Set<string>();
   private usageSinceLastTool = false;
-  private previousWarningPercentages: Map<string, number>;
+  private rateLimitPeaks: Map<string, RateLimitPeak>;
 
-  constructor(priorWarningPercentages: ReadonlyMap<string, number>) {
-    this.previousWarningPercentages = new Map(priorWarningPercentages);
+  constructor(priorPeaks: ReadonlyMap<string, RateLimitPeak>) {
+    this.rateLimitPeaks = new Map(priorPeaks);
   }
 
-  reset(priorWarningPercentages: ReadonlyMap<string, number>): void {
+  reset(priorPeaks: ReadonlyMap<string, RateLimitPeak>): void {
     this.rawGroups = [];
     this.rawMeta = [];
     this.byIdentity.clear();
@@ -617,7 +652,7 @@ class RawGroupStream {
     this.openTools.clear();
     this.detached.clear();
     this.usageSinceLastTool = false;
-    this.previousWarningPercentages = new Map(priorWarningPercentages);
+    this.rateLimitPeaks = new Map(priorPeaks);
   }
 
   // textSettled reports a complete text with visible content. The next text
@@ -1259,22 +1294,9 @@ class RawGroupStream {
         return PUSH_APPENDED;
       }
       case "rateLimit": {
-        const rl = ev.rateLimit;
-        if (!rl) return PUSH_NOOP;
-        if (rl.status === "allowed_warning") {
-          const percentage = rateLimitPercentage(rl.utilization);
-          if (this.previousWarningPercentages.get(rl.rateLimitType) === percentage) return PUSH_NOOP;
-          this.previousWarningPercentages.set(rl.rateLimitType, percentage);
-          this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);
-          return PUSH_STRUCTURAL;
-        }
-        this.previousWarningPercentages.delete(rl.rateLimitType);
-        // Rejections remain visible; "allowed" is not interesting.
-        if (rl.status === "rejected") {
-          this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);
-          return PUSH_STRUCTURAL;
-        }
-        return PUSH_NOOP;
+        if (!updateRateLimitPeak(this.rateLimitPeaks, ev)) return PUSH_NOOP;
+        this.appendRaw({ kind: "other", events: [ev], toolCalls: [] }, undefined);
+        return PUSH_STRUCTURAL;
       }
       case "nativeSubagent":
       case "backgroundCommand":
@@ -1694,9 +1716,9 @@ export function groupMessages(msgs: EventMessage[]): MessageGroup[] {
 
 export function groupMessagesAfter(
   msgs: EventMessage[],
-  priorWarningPercentages: ReadonlyMap<string, number>,
+  priorPeaks: ReadonlyMap<string, RateLimitPeak>,
 ): MessageGroup[] {
-  const stream = new RawGroupStream(priorWarningPercentages);
+  const stream = new RawGroupStream(priorPeaks);
   for (const ev of msgs) stream.push(ev, 0, null, false);
   return finalizeGroups(stream.rawGroups).groups;
 }
@@ -1708,7 +1730,7 @@ export function groupMessagesAfter(
 // re-finalize the compact raw groups rather than re-scanning the full turn.
 export class IncrementalMessageGrouper {
   private previousLength = 0;
-  private previousWarningPercentages = new Map<string, number>();
+  private rateLimitPeaks = new Map<string, RateLimitPeak>();
   private stream = new RawGroupStream(new Map());
   private result: MessageGroup[] | null = null;
   private rawToFinal: number[] = [];
@@ -1725,10 +1747,10 @@ export class IncrementalMessageGrouper {
     return this.result;
   }
 
-  reset(warnings: ReadonlyMap<string, number>): void {
+  reset(peaks: ReadonlyMap<string, RateLimitPeak>): void {
     this.previousLength = 0;
-    this.previousWarningPercentages = new Map(warnings);
-    this.stream.reset(this.previousWarningPercentages);
+    this.rateLimitPeaks = new Map(peaks);
+    this.stream.reset(this.rateLimitPeaks);
     this.result = null;
     this.rawToFinal = [];
     this.tailRunOpen = false;
@@ -1746,7 +1768,7 @@ export class IncrementalMessageGrouper {
       (this.previousLength === 0 || (msgs[0] === this.firstEvent && msgs[this.previousLength - 1] === this.lastEvent));
 
     if (!isPrefixContinuation) {
-      this.stream.reset(this.previousWarningPercentages);
+      this.stream.reset(this.rateLimitPeaks);
       for (const ev of msgs) this.stream.push(ev, 0, null, this.ended);
       return this.publishFinalized(msgs);
     }

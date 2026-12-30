@@ -10,8 +10,9 @@ import {
   messageIdentity,
   toolEventID,
   toolIdentity,
-  updateWarningPercentages,
+  updateRateLimitPeak,
   type MessageGroup,
+  type RateLimitPeak,
   type Turn,
 } from "./grouping";
 
@@ -62,7 +63,7 @@ export class RootConversationProjection {
   private completedTrailingAsk = false;
   private pending: EventMessage[] = [];
   private detached = new Set<string>();
-  private warnings = new Map<string, number>();
+  private rateLimitPeaks = new Map<string, RateLimitPeak>();
   private liveGrouper = new IncrementalMessageGrouper();
   private grouped: MessageGroup[] | null = null;
   private snapshot: RootConversation = { turns: [], groups: [] };
@@ -113,9 +114,9 @@ export class RootConversationProjection {
         }
         for (const root of turnEvents) {
           this.completed.push(root);
-          updateWarningPercentages(this.warnings, root);
+          updateRateLimitPeak(this.rateLimitPeaks, root);
         }
-        this.liveGrouper.reset(this.warnings);
+        this.liveGrouper.reset(this.rateLimitPeaks);
         this.grouped = null;
       }
     }
@@ -222,7 +223,7 @@ export class RootConversationProjection {
     this.completedTrailingAsk = false;
     this.pending = [];
     this.detached.clear();
-    this.warnings = new Map();
+    this.rateLimitPeaks = new Map();
     this.liveGrouper = new IncrementalMessageGrouper();
     this.grouped = null;
     this.snapshot = { turns: [], groups: [] };

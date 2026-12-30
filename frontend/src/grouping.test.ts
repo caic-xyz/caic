@@ -1018,6 +1018,40 @@ describe("groupMessages", () => {
     expect(groups.filter((group) => group.events.some((event) => event.kind === "rateLimit"))).toHaveLength(2);
   });
 
+  // Usage readings minimized from a Codex task log, then a dip under the 80%
+  // warning threshold, a refusal and two resets.
+  it("hides rateLimit warnings that fall below the peak of their period", () => {
+    const first = Date.parse("2026-12-20T00:00:00Z");
+    const hour = 3_600_000;
+    const readings: [status: "allowed" | "allowed_warning" | "rejected", percentage: number, resetsAt: number][] = [
+      ["allowed_warning", 80, first],
+      ["allowed", 79, first + 1000],
+      ["allowed_warning", 80, first],
+      ["allowed_warning", 83, first],
+      ["allowed_warning", 82, first],
+      ["allowed_warning", 83, first],
+      ["allowed_warning", 84, first],
+      ["rejected", 100, first],
+      ["allowed_warning", 99, first],
+      ["allowed_warning", 95, first + 5 * hour],
+      ["allowed", 0, first + 10 * hour],
+      ["allowed_warning", 81, first + 10 * hour],
+    ];
+    const groups = groupMessages(
+      readings.map(([status, percentage, resetsAt], i) => ({
+        kind: "rateLimit",
+        ts: i + 1,
+        rateLimit: {
+          status,
+          rateLimitType: "primary",
+          utilization: percentage / 100,
+          resetsAt: new Date(resetsAt),
+        },
+      })),
+    );
+    expect(groups.flatMap((group) => group.events.map((event) => event.ts))).toEqual([1, 4, 7, 8, 10, 12]);
+  });
+
   it("keeps matching rateLimit warning percentages for different quota windows", () => {
     const groups = groupMessages([
       {
@@ -1037,7 +1071,7 @@ describe("groupMessages", () => {
 
   it("filters a live warning that repeats the previous completed turn", () => {
     const grouper = new IncrementalMessageGrouper();
-    grouper.reset(new Map([["five_hour", 80]]));
+    grouper.reset(new Map([["five_hour", { percentage: 80, resetsAt: null }]]));
 
     expect(
       grouper.group([

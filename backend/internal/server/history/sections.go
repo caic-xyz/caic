@@ -932,6 +932,7 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 		f.quotaStatus = m.RateLimit.Status
 		f.quotaType = m.RateLimit.RateLimitType
 		f.quotaUtilization = m.RateLimit.Utilization
+		f.quotaResetsAt = m.RateLimit.ResetsAt
 	}
 	if len(s.facts) > 0 && (f.kind == v2.EventKindTextDelta || f.kind == v2.EventKindThinkingDelta || f.kind == v2.EventKindToolOutputDelta) {
 		last := &s.facts[len(s.facts)-1]
@@ -945,7 +946,7 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 }
 
 func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
-	counter := summaryCounter{identified: map[string]int{}, legacy: map[string]legacySummaryTool{}, warnings: map[string]int{}, lastLegacy: -1}
+	counter := summaryCounter{identified: map[string]int{}, legacy: map[string]legacySummaryTool{}, peaks: map[string]rateLimitPeak{}, lastLegacy: -1}
 	routes, pending := s.ownership()
 	for i := range facts {
 		f := &facts[i]
@@ -984,7 +985,7 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 		case v2.EventKindSystem:
 			m.System = &v2.EventSystem{Subtype: f.system}
 		case v2.EventKindRateLimit:
-			m.RateLimit = &v2.EventRateLimit{Status: f.quotaStatus, RateLimitType: f.quotaType, Utilization: f.quotaUtilization}
+			m.RateLimit = &v2.EventRateLimit{Status: f.quotaStatus, RateLimitType: f.quotaType, Utilization: f.quotaUtilization, ResetsAt: f.quotaResetsAt}
 		default:
 		}
 		counter.group(&m)
@@ -1091,11 +1092,17 @@ func (s *sectionIndex) agentSpans() []agentSpan {
 	return out
 }
 
+// rateLimitPeak is the highest usage reported for one period of a quota window.
+type rateLimitPeak struct {
+	percent  int
+	resetsAt time.Time
+}
+
 type summaryCounter struct {
 	groups         []summaryGroup
 	identified     map[string]int
 	legacy         map[string]legacySummaryTool
-	warnings       map[string]int
+	peaks          map[string]rateLimitPeak // By native window; see showRateLimit.
 	lastLegacy     int
 	usageSinceTool bool
 }
@@ -1174,21 +1181,8 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 				}
 			}
 		case v2.EventKindRateLimit:
-			if m.RateLimit == nil {
+			if m.RateLimit == nil || !s.showRateLimit(m.RateLimit) {
 				return
-			}
-			rl := m.RateLimit
-			if rl.Status == v2.EventRateLimitStatusAllowedWarning {
-				percent := int(math.Round(rl.Utilization * 100))
-				if previous, ok := s.warnings[rl.RateLimitType]; ok && previous == percent {
-					return
-				}
-				s.warnings[rl.RateLimitType] = percent
-			} else {
-				delete(s.warnings, rl.RateLimitType)
-				if rl.Status != v2.EventRateLimitStatusRejected {
-					return
-				}
 			}
 		default:
 		}
@@ -1250,6 +1244,34 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 		s.lastLegacy = len(s.groups)
 	}
 	s.groups = append(s.groups, g)
+}
+
+// showRateLimit records the usage that rl reports and returns whether the
+// transcript shows it: a rejection, or a warning that is not a repeat or a
+// stale reading. It must match updateRateLimitPeak in
+// frontend/src/grouping.ts, which documents the thresholds.
+func (s *summaryCounter) showRateLimit(rl *v2.EventRateLimit) bool {
+	const stalePoints = 10
+	rejected := rl.Status == v2.EventRateLimitStatusRejected
+	if rl.Utilization < 0 && rl.Status != v2.EventRateLimitStatusAllowedWarning {
+		// Only the status is known.
+		delete(s.peaks, rl.RateLimitType)
+		return rejected
+	}
+	percent := int(math.Round(rl.Utilization * 100))
+	resetsAt := rl.ResetsAt.AsTime()
+	if peak, ok := s.peaks[rl.RateLimitType]; ok && !rejected {
+		samePeriod := resetsAt.IsZero() || peak.resetsAt.IsZero() || resetsAt.Sub(peak.resetsAt).Abs() <= time.Minute
+		if drop := peak.percent - percent; samePeriod && drop >= 0 && drop < stalePoints {
+			return false
+		}
+	}
+	if rl.Status == v2.EventRateLimitStatusAllowed {
+		delete(s.peaks, rl.RateLimitType)
+		return false
+	}
+	s.peaks[rl.RateLimitType] = rateLimitPeak{percent: percent, resetsAt: resetsAt}
+	return true
 }
 
 func (s *summaryCounter) normalized() []summaryGroup {
@@ -1331,6 +1353,7 @@ type summaryFact struct {
 	quotaStatus      v2.EventRateLimitStatus
 	quotaType        string
 	quotaUtilization float64
+	quotaResetsAt    apidto.Time
 }
 
 type toolKey struct {
