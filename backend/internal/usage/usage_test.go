@@ -170,6 +170,78 @@ func TestTracker(t *testing.T) {
 			}
 		})
 
+		t.Run("StaleReadingKeepsPeak", func(t *testing.T) {
+			t.Parallel()
+			now := now
+			resetAt := now.Add(time.Hour)
+			tracker := NewTracker()
+			var fetched []ProviderQuota
+			for _, step := range []struct {
+				name     string
+				task     float64 // Task reading at this step; 0 for none.
+				fetched  float64 // Provider reading at this step; 0 for none.
+				resetsAt time.Time
+				want     float64
+			}{
+				{name: "first task reading", task: 0.84, resetsAt: resetAt, want: 0.84},
+				{name: "lower task reading", task: 0.82, resetsAt: resetAt.Add(time.Second), want: 0.84},
+				{name: "lower provider reading", fetched: 0.83, resetsAt: resetAt, want: 0.84},
+				{name: "higher provider reading", fetched: 0.87, resetsAt: resetAt, want: 0.87},
+				{name: "task reading below the provider's", task: 0.86, resetsAt: resetAt, want: 0.87},
+				{name: "large drop", task: 0.4, resetsAt: resetAt, want: 0.4},
+				{name: "next period", task: 0.35, resetsAt: resetAt.Add(5 * time.Hour), want: 0.35},
+			} {
+				now = now.Add(time.Second)
+				if step.fetched != 0 {
+					fetched = []ProviderQuota{{
+						Provider: agent.QuotaProviderCodex, FetchedAt: now,
+						RateLimits: []QuotaRateLimit{{Window: "5h", Utilization: step.fetched, ResetsAt: step.resetsAt}},
+					}}
+				}
+				if step.task != 0 && !tracker.Apply(&TaskQuotaUpdate{
+					Provider: agent.QuotaProviderCodex, Window: "5h", Status: agent.RateLimitStatusAllowed,
+					Utilization: step.task, ResetsAt: step.resetsAt, ObservedAt: now,
+				}) {
+					t.Fatalf("%s: Apply() = false, want true", step.name)
+				}
+				if got := tracker.Merge(fetched, now)[0].RateLimits[0].Utilization; got != step.want {
+					t.Errorf("%s: Utilization = %v, want %v", step.name, got, step.want)
+				}
+			}
+		})
+
+		t.Run("ReadingWithoutResetAfterPeriodEnds", func(t *testing.T) {
+			t.Parallel()
+			ended := now.Add(-time.Minute)
+			for _, source := range []string{"task", "provider"} {
+				tracker := NewTracker()
+				var fetched []ProviderQuota
+				if source == "task" {
+					if !tracker.Apply(&TaskQuotaUpdate{
+						Provider: agent.QuotaProviderCodex, Window: "5h", Status: agent.RateLimitStatusAllowed,
+						Utilization: 0.08, ResetsAt: ended, ObservedAt: ended.Add(-time.Minute),
+					}) {
+						t.Fatal("Apply(earlier reading) = false, want true")
+					}
+				} else {
+					fetched = []ProviderQuota{{
+						Provider: agent.QuotaProviderCodex, FetchedAt: ended.Add(-time.Minute),
+						RateLimits: []QuotaRateLimit{{Window: "5h", Utilization: 0.08, ResetsAt: ended}},
+					}}
+				}
+				if !tracker.Apply(&TaskQuotaUpdate{
+					Provider: agent.QuotaProviderCodex, Window: "5h", Status: agent.RateLimitStatusAllowed,
+					Utilization: 0.01, ObservedAt: now,
+				}) {
+					t.Fatal("Apply(new reading) = false, want true")
+				}
+				merged := tracker.Merge(fetched, now)
+				if len(merged) != 1 || len(merged[0].RateLimits) != 1 || merged[0].RateLimits[0].Utilization != 0.01 {
+					t.Errorf("Merge() after an ended %s period = %+v, want the new reading", source, merged)
+				}
+			}
+		})
+
 		t.Run("ProviderReadingOnlyReplacesMatchingWindow", func(t *testing.T) {
 			t.Parallel()
 			tracker := NewTracker()

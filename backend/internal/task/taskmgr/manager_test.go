@@ -2232,7 +2232,8 @@ func TestManager(t *testing.T) {
 				{nativeWindows: []string{"seven_day"}, retained: true, wantOverlay: true, want: task.StateOutOfQuota},
 				{nativeWindows: []string{"seven_day_sonnet"}, want: task.StateOutOfQuota},
 				{nativeWindows: []string{"seven_day_sonnet", "seven_day"}, wantOverlay: true, want: task.StateOutOfQuota},
-				{nativeWindows: []string{"seven_day"}, mounts: []runtime.Mount{{ContainerPath: "/home/user/.claude"}}, want: task.StateOutOfQuota},
+				{nativeWindows: []string{"seven_day"}, mounts: []runtime.Mount{{HostPath: "/srv/claude", ContainerPath: "/home/user/.claude"}}, want: task.StateOutOfQuota},
+				{nativeWindows: []string{"seven_day"}, mounts: []runtime.Mount{{HostPath: "~/.claude", ContainerPath: "/home/user/.claude"}}, wantOverlay: true, want: task.StateWaiting},
 			} {
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "")
 				tk.Mounts = tc.mounts
@@ -2301,7 +2302,7 @@ func TestManager(t *testing.T) {
 					// account before changing server configuration.
 					history = &taskhistory.LoadedTask{}
 				} else {
-					tk.Mounts = []runtime.Mount{{ContainerPath: "/home/user/.codex"}}
+					tk.Mounts = []runtime.Mount{{HostPath: "/srv/codex", ContainerPath: "/home/user/.codex"}}
 				}
 				m.Insert(tk.ID, m.NewEntry(tk, history))
 				tasks = append(tasks, tk)

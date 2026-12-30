@@ -20,6 +20,7 @@
 - The filter at the top of the repository, branch, and model menus is no longer cut off at its right edge.
 - On a phone, the repository, branch, and model menus stay on the screen. Before, a menu with a long name ran past the right edge.
 - A task transcript no longer repeats a quota warning when the reported usage dips by a few percent and climbs back.
+- The usage badges follow the quota readings of tasks that mount the host's own `~/.codex` or `~/.claude`. Before, caic took such a mount for another account, so the badges changed only every five minutes. A badge also ignores the small dips that the transcript hides.
 
 ## Documentation updates
 

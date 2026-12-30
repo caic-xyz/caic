@@ -16,6 +16,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/maruel/apisdkgen/apidto"
 )
 
@@ -946,7 +947,7 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 }
 
 func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
-	counter := summaryCounter{identified: map[string]int{}, legacy: map[string]legacySummaryTool{}, peaks: map[string]rateLimitPeak{}, lastLegacy: -1}
+	counter := summaryCounter{identified: map[string]int{}, legacy: map[string]legacySummaryTool{}, peaks: map[string]usage.RateLimitPeak{}, lastLegacy: -1}
 	routes, pending := s.ownership()
 	for i := range facts {
 		f := &facts[i]
@@ -1092,17 +1093,11 @@ func (s *sectionIndex) agentSpans() []agentSpan {
 	return out
 }
 
-// rateLimitPeak is the highest usage reported for one period of a quota window.
-type rateLimitPeak struct {
-	percent  int
-	resetsAt time.Time
-}
-
 type summaryCounter struct {
 	groups         []summaryGroup
 	identified     map[string]int
 	legacy         map[string]legacySummaryTool
-	peaks          map[string]rateLimitPeak // By native window; see showRateLimit.
+	peaks          map[string]usage.RateLimitPeak // By native window; see showRateLimit.
 	lastLegacy     int
 	usageSinceTool bool
 }
@@ -1249,28 +1244,23 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 // showRateLimit records the usage that rl reports and returns whether the
 // transcript shows it: a rejection, or a warning that is not a repeat or a
 // stale reading. It must match updateRateLimitPeak in
-// frontend/src/grouping.ts, which documents the thresholds.
+// frontend/src/grouping.ts.
 func (s *summaryCounter) showRateLimit(rl *v2.EventRateLimit) bool {
-	const stalePoints = 10
 	rejected := rl.Status == v2.EventRateLimitStatusRejected
 	if rl.Utilization < 0 && rl.Status != v2.EventRateLimitStatusAllowedWarning {
 		// Only the status is known.
 		delete(s.peaks, rl.RateLimitType)
 		return rejected
 	}
-	percent := int(math.Round(rl.Utilization * 100))
 	resetsAt := rl.ResetsAt.AsTime()
-	if peak, ok := s.peaks[rl.RateLimitType]; ok && !rejected {
-		samePeriod := resetsAt.IsZero() || peak.resetsAt.IsZero() || resetsAt.Sub(peak.resetsAt).Abs() <= time.Minute
-		if drop := peak.percent - percent; samePeriod && drop >= 0 && drop < stalePoints {
-			return false
-		}
+	if peak, ok := s.peaks[rl.RateLimitType]; ok && !rejected && peak.Holds(rl.Utilization, resetsAt) {
+		return false
 	}
 	if rl.Status == v2.EventRateLimitStatusAllowed {
 		delete(s.peaks, rl.RateLimitType)
 		return false
 	}
-	s.peaks[rl.RateLimitType] = rateLimitPeak{percent: percent, resetsAt: resetsAt}
+	s.peaks[rl.RateLimitType] = usage.RateLimitPeak{Utilization: rl.Utilization, ResetsAt: resetsAt}
 	return true
 }
 

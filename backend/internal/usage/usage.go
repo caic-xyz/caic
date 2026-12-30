@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -75,6 +76,32 @@ type QuotaRateLimit struct {
 	Window       string
 	Utilization  float64 // Fraction of the window used in [0, 1].
 	ResetsAt     time.Time
+}
+
+// RateLimitPeak is the highest usage reported for one period of a quota window.
+//
+// updateRateLimitPeak in frontend/src/grouping.ts applies the same rule to
+// transcript warnings and documents the evidence for its thresholds.
+type RateLimitPeak struct {
+	Utilization float64   // Fraction of the window used in [0, 1]; -1 when unknown.
+	ResetsAt    time.Time // Zero when unknown.
+}
+
+// Holds reports whether a reading repeats the peak, or falls so little below
+// it in the same period that it is stale. An unknown reset time counts as the
+// same period.
+func (p *RateLimitPeak) Holds(utilization float64, resetsAt time.Time) bool {
+	const stalePoints = 10
+	if !resetsAt.IsZero() && !p.ResetsAt.IsZero() && resetsAt.Sub(p.ResetsAt).Abs() > time.Minute {
+		return false
+	}
+	drop := math.Round(p.Utilization*100) - math.Round(utilization*100)
+	return drop >= 0 && drop < stalePoints
+}
+
+// ended reports whether the period of the peak is over at the given time.
+func (p *RateLimitPeak) ended(at time.Time) bool {
+	return !p.ResetsAt.IsZero() && !p.ResetsAt.After(at)
 }
 
 // UnassessedQuotaWindow retains a reported bucket whose utilization is unknown.
@@ -151,6 +178,15 @@ type TaskQuotaUpdate struct {
 	ObservedAt    time.Time
 }
 
+// peak returns the usage that a reading observed at the given time must exceed,
+// and whether there is one. A period that is over has none. Neither has a
+// rejection: it counts as a full window whatever the provider measured, so any
+// later reading replaces it.
+func (u *TaskQuotaUpdate) peak(at time.Time) (peak RateLimitPeak, ok bool) {
+	peak = RateLimitPeak{Utilization: u.Utilization, ResetsAt: u.ResetsAt}
+	return peak, u.Status != agent.RateLimitStatusRejected && !peak.ended(at)
+}
+
 type quotaKey struct {
 	provider agent.QuotaProvider
 	window   string
@@ -168,8 +204,9 @@ func NewTracker() *Tracker {
 	return &Tracker{updates: make(map[quotaKey]*TaskQuotaUpdate)}
 }
 
-// Apply records the latest value for a provider window. A rejection wins
-// when a quota snapshot and refusal share a producer timestamp.
+// Apply records the latest value for a provider window, or keeps the peak of
+// its period when that value is stale. A rejection wins when a quota snapshot
+// and refusal share a producer timestamp.
 func (t *Tracker) Apply(update *TaskQuotaUpdate) bool {
 	if !validTaskQuotaUpdate(update) {
 		return false
@@ -191,6 +228,14 @@ func (t *Tracker) Apply(update *TaskQuotaUpdate) bool {
 		case 0:
 			if normalized.Status != agent.RateLimitStatusRejected || previous.Status == agent.RateLimitStatusRejected {
 				return false
+			}
+		}
+	}
+	if ok && normalized.Status != agent.RateLimitStatusRejected {
+		if peak, current := previous.peak(normalized.ObservedAt); current && peak.Holds(normalized.Utilization, normalized.ResetsAt) {
+			normalized.Utilization = peak.Utilization
+			if normalized.ResetsAt.IsZero() {
+				normalized.ResetsAt = peak.ResetsAt
 			}
 		}
 	}
@@ -217,9 +262,11 @@ func (t *Tracker) ApplyProviderQuota(q *ProviderQuota, now time.Time) {
 	}
 }
 
-// Merge uses the latest observation for each provider window. A task update
-// expires at its reset time, or after one provider refresh interval when no
-// reset was reported.
+// Merge uses the latest observation for each provider window, unless it is
+// stale next to the other source's. A task update expires at its reset time, or
+// after one provider refresh interval when no reset was reported. Consecutive
+// provider readings are not compared, so a refresh can lower a value that only
+// the provider reported.
 func (t *Tracker) Merge(providers []ProviderQuota, now time.Time) []ProviderQuota {
 	merged := cloneProviderQuotas(providers)
 	updates := t.activeUpdates(now)
@@ -284,15 +331,23 @@ func cloneProviderQuotas(providers []ProviderQuota) []ProviderQuota {
 
 func mergeTaskQuotaUpdate(quota *ProviderQuota, update *TaskQuotaUpdate) {
 	for i := range quota.RateLimits {
-		if quota.RateLimits[i].Window != update.Window {
+		w := &quota.RateLimits[i]
+		if w.Window != update.Window {
 			continue
 		}
 		if quota.FetchedAt.After(update.ObservedAt) {
+			if peak, ok := update.peak(quota.FetchedAt); ok && peak.Holds(w.Utilization, w.ResetsAt) {
+				w.Utilization = peak.Utilization
+			}
 			return
 		}
-		quota.RateLimits[i].Utilization = update.Utilization
+		fetched := RateLimitPeak{Utilization: w.Utilization, ResetsAt: w.ResetsAt}
+		if update.Status != agent.RateLimitStatusRejected && !fetched.ended(update.ObservedAt) && fetched.Holds(update.Utilization, update.ResetsAt) {
+			return
+		}
+		w.Utilization = update.Utilization
 		if !update.ResetsAt.IsZero() {
-			quota.RateLimits[i].ResetsAt = update.ResetsAt
+			w.ResetsAt = update.ResetsAt
 		}
 		return
 	}

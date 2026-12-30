@@ -537,8 +537,8 @@ const SAME_RESET_MS = 60_000;
 
 // updateRateLimitPeak records the usage that ev reports in peaks, by native
 // window, and returns whether the transcript shows ev: a rejection, or a
-// warning that is not a repeat or a stale reading. The section index in
-// backend/internal/server/history applies the same rule to count groups.
+// warning that is not a repeat or a stale reading. RateLimitPeak in
+// backend/internal/usage applies the same rule to section counts and badges.
 export function updateRateLimitPeak(peaks: Map<string, RateLimitPeak>, ev: EventMessage): boolean {
   const rl = ev.rateLimit;
   if (ev.kind !== "rateLimit" || !rl) return false;

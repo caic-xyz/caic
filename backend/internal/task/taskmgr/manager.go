@@ -26,6 +26,7 @@ import (
 	"iter"
 	"log/slog"
 	"maps"
+	"os"
 	posixpath "path"
 	"path/filepath"
 	"runtime/trace"
@@ -37,6 +38,7 @@ import (
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/caic-xyz/md"
 
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
@@ -2174,7 +2176,7 @@ func (m *Manager) usesHostQuota(t *taskrun.Task, provider agent.QuotaProvider) b
 		}
 	}
 	for _, mount := range t.Mounts {
-		if mountOverlapsQuotaHome(mount.ContainerPath, source.dir) {
+		if mountOverlapsQuotaHome(mount.ContainerPath, source.dir) && !mountsHostHome(&mount) {
 			return false
 		}
 	}
@@ -2189,6 +2191,18 @@ func (m *Manager) usesHostQuota(t *taskrun.Task, provider agent.QuotaProvider) b
 func mountOverlapsQuotaHome(target, dir string) bool {
 	target = posixpath.Clean(target)
 	return target == "/" || target == dir || strings.HasPrefix(dir, target+"/") || strings.HasPrefix(target, dir+"/")
+}
+
+// mountsHostHome reports whether mount exposes a path of the host home at the
+// same place in the container home. Such a mount of a credential directory is
+// the one the usage fetchers read, not another account.
+func mountsHostHome(mount *runtime.Mount) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	rel, ok := strings.CutPrefix(posixpath.Clean(mount.ContainerPath), "/home/user")
+	return ok && filepath.Clean(md.ResolveHostPath(mount.HostPath, home)) == filepath.Join(home, filepath.FromSlash(rel))
 }
 
 // watchProviderQuota refreshes quota while a task is blocked, even when no
