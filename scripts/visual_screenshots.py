@@ -270,8 +270,8 @@ def run_frontend_spec(command: list[str], env: dict[str, str]) -> None:
     result.check_returncode()
 
 
-def render_frontend(output_dir: Path, binary: Path) -> None:
-    """Render the frontend visual tests into output_dir."""
+def render_frontend(output_dir: Path, binary: Path, specs: tuple[str, ...]) -> None:
+    """Render the given visual specs into output_dir."""
     output_dir.mkdir(parents=True)
     env = os.environ.copy()
     env.update(
@@ -288,7 +288,7 @@ def render_frontend(output_dir: Path, binary: Path) -> None:
         },
     )
     run_frontend_spec(
-        ["pnpm", "exec", "playwright", "test", "--config", "e2e/playwright.config.ts", *FRONTEND_SPECS, "--workers=1"],
+        ["pnpm", "exec", "playwright", "test", "--config", "e2e/playwright.config.ts", *specs, "--workers=1"],
         env,
     )
 
@@ -296,7 +296,7 @@ def render_frontend(output_dir: Path, binary: Path) -> None:
 def render_frontend_passes(first: Path, second: Path, binary: Path) -> None:
     """Render both isolated frontend passes concurrently."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(render_frontend, output, binary) for output in (first, second)]
+        futures = [executor.submit(render_frontend, output, binary, FRONTEND_SPECS) for output in (first, second)]
         for future in concurrent.futures.as_completed(futures):
             future.result()
 
@@ -403,7 +403,7 @@ def check_screenshots(tmp_dir: Path, binary: Path) -> bool:
     frontend = tmp_dir / "frontend"
     print("Rendering screenshots to compare with the tracked ones...")
     render_glasses(glasses)
-    render_frontend(frontend, binary)
+    render_frontend(frontend, binary, FRONTEND_SPECS)
     differences = [
         *compare_images(glasses, GLASSES_DIR, "glasses"),
         *compare_images(frontend, SCREENSHOT_DIR, "frontend"),

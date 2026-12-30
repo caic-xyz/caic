@@ -13,6 +13,7 @@ import contextlib
 import json
 import os
 import re
+import select
 import sys
 import time
 import zlib
@@ -629,6 +630,57 @@ def emit_capture_started() -> None:
     for line in sys.stdin:
         if "\x00" in line:
             break
+
+
+tour_step = 0
+
+
+def wait_for_tour() -> None:
+    """Hold until gen-tour.spec.ts writes the next step's file, or exit when the server ends the session.
+
+    A prompt would release the session too, but it would show in the transcript.
+    """
+    global tour_step
+    tour_step += 1
+    path = os.path.join(os.environ["CAIC_E2E_FIXTURE_DIR"], f"tour-{tour_step}")
+    while not os.path.exists(path):
+        # The server ends a held session with a null byte or by closing the input.
+        if select.select([sys.stdin], [], [], 0.02)[0]:
+            sys.exit()
+
+
+def emit_tour_text(text: str) -> None:
+    """Stream text two words per step of the tour."""
+    words = text.split(" ")
+    for i in range(0, len(words), 2):
+        wait_for_tour()
+        emit({"type": "text_delta", "text": " ".join(words[i : i + 2]) + " "})
+    emit({"type": "text", "text": text})
+
+
+def emit_tour_session(turns: int) -> None:
+    """Emit the product tour's task: read, ask for a storage backend, then implement the answer."""
+    emit_context(18_000)
+    emit_tour_text("I'll check how the server routes API requests before choosing where to limit them.")
+    wait_for_tour()
+    emit_tool_use("toolu_tour_read", "Read", {"file_path": "backend/internal/server/router.go"})
+    wait_for_tour()
+    emit_tool_result("toolu_tour_read", 180)
+    emit({"type": "ask", "id": "toolu_ask", "questions": [ASK_QUESTION]})
+    if not sys.stdin.readline().strip("\x00\n"):
+        return
+    emit({"type": "turn_started"})
+    emit_tour_text("SQLite it is. Adding the limiter, its test, and the route.")
+    for name in ("ratelimit.go", "ratelimit_test.go", "router.go"):
+        wait_for_tour()
+        emit_tool_use(f"toolu_tour_{name}", "Edit", {"file_path": f"backend/internal/server/{name}"})
+        emit_tool_result(f"toolu_tour_{name}", 240)
+    wait_for_tour()
+    emit_tool_use("toolu_tour_test", "Bash", {"command": "go test ./backend/internal/server -run TestRateLimit"})
+    wait_for_tour()
+    emit_tool_result("toolu_tour_test", 1200)
+    emit_result(turns, "API requests are now limited per client, with counters stored in SQLite. Tests pass.", 1900)
+    sys.stdin.readline()
 
 
 def emit_plan_turn(turns: int) -> None:
@@ -1902,6 +1954,9 @@ def main() -> None:
         lower = line.lower()
         if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "implement rate limiting for api endpoints":
             emit_capture_running()
+            break
+        if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "add rate limiting to the api":
+            emit_tour_session(turns)
             break
         if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "add redis-backed session storage":
             emit_capture_started()

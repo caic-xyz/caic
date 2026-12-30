@@ -20,8 +20,8 @@
 // The fake server embeds the last built bundle. This config checks the same
 // fingerprint that the frontend build uses to decide whether to rebuild.
 // CAIC_E2E_BENCHMARKS=1 selects only measurement cases and uses one worker.
-// CAIC_E2E_VISUALS=1 selects only the screenshot specs and uses one worker;
-// make screenshots-update runs them.
+// CAIC_E2E_VISUALS=1 selects only the visual specs and uses one worker;
+// scripts/visual_screenshots.py and scripts/tour_video.py run them.
 // Local behavioral tests detect installed Chrome on Linux, macOS, and Windows.
 // CI and screenshot generation always use bundled Chromium for consistent rendering.
 //
@@ -49,7 +49,7 @@ const seed = process.env.CAIC_E2E_SEED ?? Date.now().toString(36);
 const includeVisuals = process.env.CAIC_E2E_VISUALS === "1";
 // Visual specs need visual fixtures and keep their tasks for later captures,
 // which the behavioral specs do not tolerate.
-const visualSpecs = ["**/gen-screenshots.spec.ts", "**/prompt-input.spec.ts"];
+const visualSpecs = ["**/gen-screenshots.spec.ts", "**/gen-tour.spec.ts", "**/prompt-input.spec.ts"];
 const runBenchmarks = !includeVisuals && process.env.CAIC_E2E_BENCHMARKS === "1";
 const benchmarkTag = /@benchmark\b/;
 const executablePath = chromeExecutable();

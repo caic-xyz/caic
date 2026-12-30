@@ -27,6 +27,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/fork-mobile.spec.ts`: E2E tests for mobile fork-task navigation and layout.
 - `tests/frontend-preparation.spec.ts`: Verifies scoped task preparation and deferred browser voice loading in the production caic bundle.
 - `tests/gen-screenshots.spec.ts`: Generate paired screenshots and widget animation for the documentation sites.
+- `tests/gen-tour.spec.ts`: Capture and compose the product tour video's frames: one task from its prompt to its reviewed diff.
 - `tests/history-http.spec.ts`: Browser coverage for exact native SSE cursors and live handoff through gated history bootstrap.
 - `tests/image-attach.spec.ts`: E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
 - `tests/image-viewer.spec.ts`: Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
@@ -73,5 +74,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/voice-mobile.spec.ts`: Browser coverage for voice setup focus, choices, microphone recovery, native focus, mobile task navigation, and the mobile prompt above the voice panel.
 - `tests/voice-setup.spec.ts`: Exercises production voice discovery and JS/CSS setup recovery through keyboard retry.
 - `tests/widget.spec.ts`: E2E tests for generative UI widget rendering.
+- `tour.ts`: Composes the product tour: a timeline of interface stills with a camera, a cursor, and captions, rendered frame by frame.
 - `visual-fixtures.ts`: Deterministic API fixtures and timing rules for documentation resource charts, usage trends, and turns.
 - `visual.ts`: Deterministic browser setup and paired appearance captures for documentation screenshots.
