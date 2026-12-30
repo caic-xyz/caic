@@ -6,8 +6,6 @@ import {
   groupMessages,
   isChildEvent,
   isSessionBoundary,
-  updateRateLimitPeak,
-  type RateLimitPeak,
   type Turn,
 } from "../src/grouping";
 // A session is a segment of the event stream opened by an init, compaction, or clear event.
@@ -36,20 +34,10 @@ export class SessionGrouper {
   private active: Session | null = null;
   private activeLength = -1;
   private result: Session[] = [];
-  private peaks = new Map<string, RateLimitPeak>();
-
-  get pastSessions(): Session[] {
-    return this.closed;
-  }
-
-  get rateLimitPeaks(): ReadonlyMap<string, RateLimitPeak> {
-    return this.peaks;
-  }
 
   append(events: readonly EventMessage[]): Session[] {
     let changed = false;
     for (const event of events) {
-      updateRateLimitPeak(this.peaks, event);
       if (event.kind === "init" && !isChildEvent(event)) {
         const id = event.init?.sessionID;
         if (id !== this.sessionID) {

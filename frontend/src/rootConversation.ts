@@ -2,7 +2,7 @@
 import type { EventMessage } from "@sdk/types.gen";
 import {
   aggregateMessageGroups,
-  groupMessagesAfter,
+  groupMessages,
   groupTurns,
   IncrementalMessageGrouper,
   isChildEvent,
@@ -203,7 +203,7 @@ export class RootConversationProjection {
     this.completedTrailingAsk = hasTrailingUnansweredAsk(turnGroups);
   }
   private rebuildCompleted(): void {
-    const rawGroups = groupMessagesAfter(this.completed, new Map());
+    const rawGroups = groupMessages(this.completed);
     const groups = aggregateMessageGroups(rawGroups);
     this.completedTurns = groupTurns(groups);
     this.completedToolKeys.clear();

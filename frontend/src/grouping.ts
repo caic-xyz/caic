@@ -622,7 +622,7 @@ function cloneGroupForMutation(group: MessageGroup): MessageGroup {
   return copy;
 }
 
-// Stateful Pass 1 accumulator shared by one-shot groupMessagesAfter and
+// Stateful Pass 1 accumulator shared by one-shot groupMessages and
 // IncrementalMessageGrouper. Processes each EventMessage once and keeps
 // per-group event provenance bounded while folding text/thinking content.
 class RawGroupStream {
@@ -638,11 +638,7 @@ class RawGroupStream {
   private openTools = new Set<number>();
   private detached = new Set<string>();
   private usageSinceLastTool = false;
-  private rateLimitPeaks: Map<string, RateLimitPeak>;
-
-  constructor(priorPeaks: ReadonlyMap<string, RateLimitPeak>) {
-    this.rateLimitPeaks = new Map(priorPeaks);
-  }
+  private rateLimitPeaks = new Map<string, RateLimitPeak>();
 
   reset(priorPeaks: ReadonlyMap<string, RateLimitPeak>): void {
     this.rawGroups = [];
@@ -1711,14 +1707,7 @@ function finishScopedTools(groups: MessageGroup[]): MessageGroup[] {
 // IncrementalMessageGrouper shares the same Pass 1 stream and finalizer so
 // incremental streaming batches match one-shot grouping across all harnesses.
 export function groupMessages(msgs: EventMessage[]): MessageGroup[] {
-  return groupMessagesAfter(msgs, new Map());
-}
-
-export function groupMessagesAfter(
-  msgs: EventMessage[],
-  priorPeaks: ReadonlyMap<string, RateLimitPeak>,
-): MessageGroup[] {
-  const stream = new RawGroupStream(priorPeaks);
+  const stream = new RawGroupStream();
   for (const ev of msgs) stream.push(ev, 0, null, false);
   return finalizeGroups(stream.rawGroups).groups;
 }
@@ -1731,7 +1720,7 @@ export function groupMessagesAfter(
 export class IncrementalMessageGrouper {
   private previousLength = 0;
   private rateLimitPeaks = new Map<string, RateLimitPeak>();
-  private stream = new RawGroupStream(new Map());
+  private stream = new RawGroupStream();
   private result: MessageGroup[] | null = null;
   private rawToFinal: number[] = [];
   private tailRunOpen = false;
