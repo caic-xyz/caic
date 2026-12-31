@@ -396,6 +396,14 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   };
 }
 
+/** Navigates to a Performance view and waits until it requests its cost
+ *  estimates, a delay after the history loads. The view marks its costs busy
+ *  before that request, so waitForVisualReadiness then waits for the estimates. */
+export async function openPerformance(page: Page, navigate: () => Promise<unknown>): Promise<void> {
+  const costs = page.waitForRequest(apiRoute("/tasks/*/history/costs?*"));
+  await Promise.all([costs, navigate()]);
+}
+
 export async function waitForVisualReadiness(page: Page): Promise<void> {
   const connection = page.getByTestId("new-task-button");
   if ((await connection.count()) > 0) {
@@ -405,6 +413,8 @@ export async function waitForVisualReadiness(page: Page): Promise<void> {
   if ((await history.count()) > 0) {
     await expect(history).toHaveAttribute("aria-busy", "false");
   }
+  // A value whose refresh runs renders in italics.
+  await expect(page.locator('.updating-value[aria-busy="true"]')).toHaveCount(0);
   if ((await page.locator("#caic-visual-test-style").count()) === 0) {
     const style = await page.addStyleTag({
       content: `

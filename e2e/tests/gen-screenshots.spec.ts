@@ -14,6 +14,7 @@ import {
 } from "../helpers";
 import {
   captureScreenshotPair,
+  openPerformance,
   prepareVisualPage,
   screenshotDir,
   screenshotRoot,
@@ -855,7 +856,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   });
   await captureScreenshotPair(page, "desktop", "task-native-subagents");
 
-  await page.goto(`/task/@${id1}/perf`);
+  await openPerformance(page, () => page.goto(`/task/@${id1}/perf`));
   await expect(page.getByTestId("resource-charts")).toBeVisible();
   await expect(page.getByTestId("task-analytics-charts")).toBeVisible();
   // The list scrolls the selected card into view a frame after the tasks load.
@@ -971,7 +972,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await expect.poll(async () => (await api.getTask(turnId)).numTurns, { timeout: 30_000 }).toBe(2);
   await waitForTaskState(api, turnId, "waiting", 30_000);
   await waitForCISettle(api, [turnId]);
-  await page.goto(`/task/@${turnId}/perf/turns/1`);
+  await openPerformance(page, () => page.goto(`/task/@${turnId}/perf/turns/1`));
   const turnView = page.getByTestId("task-view-pane");
   await expect(turnView.getByTestId("turn-timeline").getByTestId("turn-timeline-lane")).toHaveText([
     /^Model /,
@@ -996,7 +997,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await resizeViewport(page, { width: 1280, height: 800 });
   const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
   await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
-  await page.reload();
+  await openPerformance(page, () => page.reload());
   await expect(turnView.getByRole("alert")).toContainText(
     "Could not load the timeline. Something went wrong on the server.",
   );
@@ -1060,7 +1061,7 @@ test("generate subagent screenshots", async ({ page, api }) => {
 
   // Subagents that outlive the turn that started them, beside the turns by the clock.
   await resizeViewport(page, { width: 1280, height: 800 });
-  await page.goto(`/task/@${id}/perf`);
+  await openPerformance(page, () => page.goto(`/task/@${id}/perf`));
   const work = page.getByTestId("performance-subagents");
   await expect(work.getByTestId("work-timeline-lane")).toHaveCount(6);
   await expect(work.getByTestId("work-timeline-run")).toHaveCount(5);
