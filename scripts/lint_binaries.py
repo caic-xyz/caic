@@ -18,6 +18,7 @@ ALLOWED_BINARY_EXTENSIONS = {
     ".ico",
     ".jar",
     ".jpg",
+    ".m4s",
     ".mov",
     ".mp3",
     ".mp4",
