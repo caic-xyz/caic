@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the product tour from the interface into a directory, as HLS and AV1 video with a poster, or as a draft.
+"""Render the product tour from the interface into a directory, as H.264 and AV1 HLS video with a poster, or as a draft.
 
 e2e/tests/gen-tour.spec.ts holds the story and e2e/tour.ts the camera, cursor, and captions."""
 
@@ -33,7 +33,7 @@ DRAFT_ENCODERS = {"tour-draft.mp4": ("-c:v", "libx264", "-crf", "23", "-preset",
 
 def encode(frames: Path, output: Path, frame_rate: int, encoder: tuple[str, ...]) -> None:
     """Encode the numbered frames as a silent video, in the container that the output's extension names."""
-    container = ("-movflags", "+faststart")
+    container: tuple[str, ...] = ()
     if output.suffix == ".m3u8":
         container = (
             *("-hls_playlist_type", "vod", "-hls_time", "6", "-hls_segment_type", "fmp4"),
