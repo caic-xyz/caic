@@ -23,7 +23,7 @@ COLOR_FILTER = (
 )
 # Cloudflare's static assets serve no byte ranges. Without them, Safari does not play an MP4 file and Chrome cannot
 # seek in one, but both fetch whole HLS segments. Safari gets H.264 because it plays AV1 only on hardware that decodes
-# it. main() repackages the AV1 video as an MP4 file for browsers without HLS, such as Firefox.
+# it. Other browsers get the smaller AV1; the website plays it through hls.js in browsers without HLS, such as Firefox.
 ENCODERS = {
     "tour-h264.m3u8": ("-c:v", "libx264", "-crf", "28", "-preset", "slow", "-tune", "animation"),
     "tour-av1.m3u8": ("-c:v", "libsvtav1", "-crf", "45", "-preset", "4", "-g", "180"),
@@ -86,11 +86,6 @@ def main() -> int:
             ]:
                 encoded.result()
         if not args.draft:
-            subprocess.run(
-                ["ffmpeg", "-v", "error", "-i", str(output / "tour-av1.m3u8"), "-c", "copy", "-movflags", "+faststart"]
-                + [str(output / "tour-av1.mp4")],
-                check=True,
-            )
             subprocess.run(
                 ["ffmpeg", "-v", "error", "-i", str(frames / "frame-00000.png"), "-lossless", "1"]
                 + [str(output / "tour-poster.webp")],
