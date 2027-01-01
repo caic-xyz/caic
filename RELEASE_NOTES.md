@@ -22,6 +22,7 @@
 - A task whose stop fails shows the cause, stays listed with the active tasks, and offers **Stop** again. Before, it stayed in `stopping` under the stopped tasks without a message.
 - **Fix CI** in the task list is disabled while its task starts, so a second click cannot start a second task.
 - The filter at the top of the repository, branch, and model menus is no longer cut off at its right edge.
+- A Mermaid diagram wider than its column adapts to it: a horizontal chart turns vertical and long labels wrap. Before, the whole diagram shrank, so its text was hard to read on a phone.
 - On a phone, the repository, branch, and model menus stay on the screen. Before, a menu with a long name ran past the right edge.
 - A task transcript no longer repeats a quota warning when the reported usage dips by a few percent and climbs back.
 - The usage badges follow the quota readings of tasks that mount the host's own `~/.codex` or `~/.claude`. Before, caic took such a mount for another account, so the badges changed only every five minutes. A badge also ignores the small dips that the transcript hides.

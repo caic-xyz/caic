@@ -24,7 +24,7 @@ import { errorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
 import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";
-import { getMermaidCachedSvg, renderMermaidBlocks, toggleMermaidView } from "../mermaid";
+import { createMermaidDiagrams, toggleMermaidView } from "../mermaid";
 
 /** The task whose runtime files markdown paths name. Without it, links stay ordinary. */
 export const MarkdownTaskContext = createContext<Accessor<string>>();
@@ -102,12 +102,7 @@ const markdownRenderer = {
       : `${styles.codeBlock} ${styles.singleLineCodeBlock}`;
 
     if (token.lang === "mermaid") {
-      const cached = getMermaidCachedSvg(token.text);
-      if (cached !== null) {
-        // renderMermaidBlocks inserts sanitized diagram SVG after Markdown sanitization.
-        return `<div class="${styles.mermaidBlock}" data-mermaid-block><div class="${styles.mermaidToolbar}"><button type="button" class="${styles.mermaidToggleBtn}" data-mermaid-toggle aria-label="Show code" title="Show code">code</button><button type="button" class="${styles.codeCopyBtn}" data-copy-code aria-label="Copy code block" title="Copy code block"><span class="${styles.copyIcon}" aria-hidden="true"></span><span class="${styles.checkIcon}" aria-hidden="true"></span></button></div><div class="${styles.mermaidDiagram}" data-mermaid-diagram role="img" aria-label="Mermaid diagram"></div><div class="${styles.mermaidSource}" data-mermaid-source style="display: none;"><div class="${blockClass}">${code}</div></div></div>\n`;
-      }
-
+      // MermaidDiagrams inserts the diagram after Markdown sanitization.
       return `<div class="${styles.mermaidBlock}" data-mermaid-block><div class="${styles.mermaidToolbar}"><button type="button" class="${styles.mermaidToggleBtn}" data-mermaid-toggle aria-label="Show code" title="Show code" style="display: none;">code</button><button type="button" class="${styles.codeCopyBtn}" data-copy-code aria-label="Copy code block" title="Copy code block"><span class="${styles.copyIcon}" aria-hidden="true"></span><span class="${styles.checkIcon}" aria-hidden="true"></span></button></div><div class="${styles.mermaidDiagram}" data-mermaid-diagram role="img" aria-label="Mermaid diagram"><div class="${styles.mermaidPlaceholder}"></div></div><div class="${styles.mermaidSource}" data-mermaid-source style="display: none;"><div class="${blockClass}">${code}</div></div></div>\n`;
     }
 
@@ -299,11 +294,13 @@ export default function Markdown(props: {
   const raw = () => props.raw ?? localRaw();
   let wrapperRef: HTMLDivElement | undefined;
   const [markdownEl, setMarkdownEl] = createSignal<HTMLDivElement>();
+  const diagrams = createMermaidDiagrams();
+  onCleanup(() => diagrams.destroy());
   // The code block whose last copy failed, and why.
   const [copyFailure, setCopyFailure] = createSignal<{ block: HTMLElement; message: ErrorMessage } | null>(null);
   let renderedEl: HTMLDivElement | null = null;
   let lastConfigKey = "";
-  let renderedBlocks: { key: string; html: string; nodes: ChildNode[] }[] | null = null;
+  let renderedBlocks: { key: string; nodes: ChildNode[] }[] | null = null;
 
   function onWrapperClick(event: MouseEvent) {
     const target = event.target;
@@ -343,29 +340,20 @@ export default function Markdown(props: {
       .catch((err: unknown) => setCopyFailure({ block, message: errorMessage(err, "copy the code") }));
   }
 
-  createEffect(() => {
-    const el = markdownEl();
-    const text = props.text;
-    const breaks = props.breaks ?? false;
-    const isRaw = raw();
+  function updateDocument(el: HTMLDivElement, text: string, breaks: boolean) {
     const configKey = `${taskId ? taskId() : ""}\0${props.baseDir ?? ""}\0${breaks ? 1 : 0}`;
-    if (isRaw || !el) return;
     const freshContainer = el !== renderedEl || configKey !== lastConfigKey;
     renderedEl = el;
     lastConfigKey = configKey;
     if (freshContainer) {
       renderedBlocks = null;
-      const sanitized = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
-      el.innerHTML = sanitized;
-      if (wrapperRef && sanitized.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
+      el.innerHTML = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
       return;
     }
     const lexed = marked.lexer(text, { breaks });
     if (Object.keys(lexed.links).length > 0 || lexed.some((token) => token.type === "html")) {
       renderedBlocks = null;
-      const sanitized = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
-      el.innerHTML = sanitized;
-      if (wrapperRef && sanitized.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
+      el.innerHTML = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
       return;
     }
     const blocks = lexed.filter((token) => token.type !== "space");
@@ -374,10 +362,9 @@ export default function Markdown(props: {
     if (renderedBlocks === null) {
       const existingNodes = [...el.childNodes];
       if (blocks.length === 1 && blocks[0]) {
-        const blockHtml = renderBlock(blocks[0].raw);
-        const nextNodes = htmlToNodes(blockHtml);
+        const nextNodes = htmlToNodes(renderBlock(blocks[0].raw));
         if (tryUpdatePlainParagraph(existingNodes, nextNodes)) {
-          renderedBlocks = [{ key: blockKey(blocks[0]), html: blockHtml, nodes: existingNodes }];
+          renderedBlocks = [{ key: blockKey(blocks[0]), nodes: existingNodes }];
           return;
         }
       }
@@ -394,19 +381,15 @@ export default function Markdown(props: {
       const prev = renderedBlocks[same];
       const nextToken = blocks[same];
       if (prev && nextToken) {
-        const blockHtml = renderBlock(nextToken.raw);
-        const nextNodes = htmlToNodes(blockHtml);
+        const nextNodes = htmlToNodes(renderBlock(nextToken.raw));
         if (tryUpdatePlainParagraph(prev.nodes, nextNodes)) {
           prev.key = blockKey(nextToken);
-          prev.html = blockHtml;
           return;
         }
         for (const node of prev.nodes) node.remove();
         for (const node of nextNodes) el.appendChild(node);
         prev.key = blockKey(nextToken);
-        prev.html = blockHtml;
         prev.nodes = nextNodes;
-        if (wrapperRef && blockHtml.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
         return;
       }
     }
@@ -414,17 +397,22 @@ export default function Markdown(props: {
       for (const node of renderedBlocks[i]?.nodes ?? []) node.remove();
     }
     renderedBlocks.length = same;
-    let needsMermaid = false;
     for (let i = same; i < blocks.length; i++) {
       const token = blocks[i];
       if (!token) continue;
-      const blockHtml = renderBlock(token.raw);
-      if (blockHtml.includes("data-mermaid-block")) needsMermaid = true;
-      const nodes = htmlToNodes(blockHtml);
+      const nodes = htmlToNodes(renderBlock(token.raw));
       for (const node of nodes) el.appendChild(node);
-      renderedBlocks.push({ key: blockKey(token), html: blockHtml, nodes });
+      renderedBlocks.push({ key: blockKey(token), nodes });
     }
-    if (wrapperRef && needsMermaid) void renderMermaidBlocks(wrapperRef);
+  }
+
+  createEffect(() => {
+    const el = markdownEl();
+    const text = props.text;
+    const breaks = props.breaks ?? false;
+    if (!raw() && el) updateDocument(el, text, breaks);
+    // Raw mode and text without diagrams also release the diagrams they remove.
+    if (wrapperRef) void diagrams.render(wrapperRef);
   });
 
   onMount(() => {

@@ -109,6 +109,34 @@ for (const width of [390, 1280]) {
   });
 }
 
+test("a chart too wide for its column turns instead of shrinking, and follows resizes", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  await resizeViewport(page, { width: 1280, height: 900 });
+  const source = "flowchart LR\nread[Read the upload] --> check[Check its size] --> store[Store the photo]";
+  const id = await createTaskAPI(api, `${uniquePrompt("Chart:")}\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`);
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  const svg = page.getByRole("img", { name: "Mermaid diagram" }).locator("> svg");
+  // A scale of 1 draws the text at its intended size.
+  const layout = () =>
+    svg.evaluate((root: SVGSVGElement) => {
+      const [read, store] = ["read", "store"].map((name) =>
+        root.querySelector(`.pele-node[data-id="${name}"]`)?.getBoundingClientRect(),
+      );
+      if (!read || !store) throw new Error("The chart lacks a node");
+      const scale = root.getBoundingClientRect().width / root.viewBox.baseVal.width;
+      return { direction: store.left >= read.right ? "across" : "down", scale: Math.round(scale * 100) / 100 };
+    });
+  await expect.poll(layout).toEqual({ direction: "across", scale: 1 });
+  await resizeViewport(page, { width: 390, height: 900 });
+  await expect.poll(layout).toEqual({ direction: "down", scale: 1 });
+  await resizeViewport(page, { width: 1280, height: 900 });
+  await expect.poll(layout).toEqual({ direction: "across", scale: 1 });
+});
+
 // CI=1 CAIC_E2E_BENCHMARKS=1 make test-e2e FILES=e2e/tests/mermaid.spec.ts ROUNDS=5
 test("benchmark cold diagram loading", { tag: "@benchmark" }, async ({ page, api, uniquePrompt }) => {
   const source =

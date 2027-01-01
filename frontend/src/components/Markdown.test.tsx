@@ -1,6 +1,6 @@
 // Tests Markdown prose rendering, runtime links, CAD model links, code copying, inline Mermaid diagrams, and raw mode toggle.
 
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { expect } from "@tests/expect";
 import { Route, Router } from "@solidjs/router";
 import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
@@ -9,7 +9,6 @@ import { createSignal, type Accessor } from "solid-js";
 
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
-import { clearMermaidCache, renderMermaidDiagram } from "../mermaid";
 
 function renderMarkdown(
   text: string,
@@ -43,10 +42,6 @@ function renderMarkdown(
 }
 
 describe("Markdown", () => {
-  beforeEach(() => {
-    clearMermaidCache();
-  });
-
   afterEach(() => {
     cleanup();
   });
@@ -217,7 +212,7 @@ describe("Markdown", () => {
     expect(diagram?.innerHTML).toBe("");
   });
 
-  it("recovers from incomplete streamed diagrams and restores cached diagrams after raw mode", async () => {
+  it("recovers from incomplete streamed diagrams and restores diagrams after raw mode", async () => {
     const user = userEvent.setup();
     const [text, setText] = createSignal("```mermaid\nflowchart LR\nA[\n```");
     render(() => (
@@ -251,17 +246,62 @@ describe("Markdown", () => {
     expect(source?.style.display).toBe("none");
   });
 
-  it("renders cached Mermaid diagram synchronously into DOM on mount without waiting for effect", async () => {
-    const code = "graph TD;\n  Cached1 --> Cached2;";
-    await renderMermaidDiagram(code);
+  it("draws a diagram on mount without a placeholder once its type has loaded", async () => {
+    const first = renderMarkdown("```mermaid\ngraph TD;\n  First --> Diagram;\n```");
+    await screen.findByRole("button", { name: "Show code" }, { timeout: 10_000 });
+    first.unmount();
 
-    const text = `\`\`\`mermaid\n${code}\n\`\`\``;
-    const { container } = renderMarkdown(text);
+    renderMarkdown("```mermaid\ngraph TD;\n  Second --> Diagram;\n```");
+    expect(screen.getByRole("img", { name: "Mermaid diagram" }).querySelector("svg")?.textContent).toContain("Second");
+  });
 
-    const diagram = container.querySelector<HTMLElement>("[data-mermaid-diagram]");
-    expect(diagram).not.toBeNull();
-    expect(diagram?.innerHTML).toContain("<svg");
-    expect(diagram?.style.display).not.toBe("none");
+  it("stops observing the width of diagrams that leave the document", async () => {
+    const observed = new Set<Element>();
+    class FakeResizeObserver implements ResizeObserver {
+      private target: Element | null = null;
+      observe(target: Element) {
+        this.target = target;
+        observed.add(target);
+      }
+      unobserve() {
+        this.disconnect();
+      }
+      disconnect() {
+        if (this.target) observed.delete(this.target);
+      }
+    }
+    const original = window.ResizeObserver;
+    window.ResizeObserver = FakeResizeObserver;
+    try {
+      const user = userEvent.setup();
+      const diagram = (node: string) => `\`\`\`mermaid\nflowchart LR\n${node} --> End\n\`\`\``;
+      const [text, setText] = createSignal(diagram("First"));
+      const { unmount } = render(() => (
+        <Router>
+          <Route path="/*" component={() => <Markdown text={text()} />} />
+        </Router>
+      ));
+      const expectOnly = async (node: string) => {
+        const el = screen.getByRole("img", { name: "Mermaid diagram" });
+        await waitFor(() => expect(el.querySelector("svg")?.textContent).toContain(node));
+        expect([...observed]).toEqual([el]);
+      };
+      await expectOnly("First");
+      setText(diagram("Second"));
+      await expectOnly("Second");
+      setText("No diagram");
+      expect([...observed]).toEqual([]);
+      setText(diagram("Third"));
+      await expectOnly("Third");
+      await user.click(screen.getByRole("button", { name: "raw" }));
+      expect([...observed]).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "rendered" }));
+      await expectOnly("Third");
+      unmount();
+      expect([...observed]).toEqual([]);
+    } finally {
+      window.ResizeObserver = original;
+    }
   });
 
   it("toggles raw markdown text when raw button is clicked", async () => {
