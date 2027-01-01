@@ -65,7 +65,7 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   PULL_REQUEST_REJECTED: "The Git host refused it.",
   QUEUED_INPUT_GONE: "The queued message was already sent or removed.",
   QUOTA_EXCEEDED: "It would exceed a limit of the server.",
-  REMOTE_ACCESS_DENIED: "The repository does not exist, or the server's Git credentials cannot read it.",
+  REMOTE_ACCESS_DENIED: "The repository does not exist, or the server has no access to it.",
   REMOTE_FAILED: "The Git remote refused the request or could not be reached.",
   REMOTE_HOST_KEY_UNKNOWN:
     "The server does not trust the SSH key of the Git host. Verify the key, then update the server's known_hosts.",

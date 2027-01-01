@@ -3,15 +3,19 @@
 package repo
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestRegistry(t *testing.T) {
 	t.Parallel()
-	r := NewRegistry()
+	r := NewRegistry(fixedCredential{})
 	repository := r.RegisterRepository(Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "org", ForgeRepo: "app"})
 	if _, ok := r.RepositoryByForge("org", "app"); !ok {
 		t.Fatal("repository-only entry was not registered")
@@ -25,6 +29,9 @@ func TestRegistry(t *testing.T) {
 	case <-changed:
 	default:
 		t.Fatal("RegisterCheckout did not notify")
+	}
+	if c.credentials != (fixedCredential{}) {
+		t.Fatalf("registered checkout has credential source %#v, want that of the registry", c.credentials)
 	}
 	second := &Checkout{Dir: "/repos/app-copy", RelPath: "app-copy", Repository: &Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "ORG", ForgeRepo: "APP"}}
 	if err := r.RegisterCheckout(second); err != nil {
@@ -64,9 +71,38 @@ func TestRegistry(t *testing.T) {
 		t.Fatal("failed registration notified")
 	default:
 	}
+	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			empty := t.TempDir()
+			runGit(t, empty, "init", "-q", "--bare")
+			for _, tc := range []struct {
+				name string
+				url  string
+				want RemoteFailure
+			}{
+				{"empty", empty, RemoteEmpty},
+				{"missing", filepath.Join(empty, "missing"), RemoteAccessDenied},
+				{"unreachable", "http://127.0.0.1:1/app.git", RemoteUnreachable},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					dir := filepath.Join(t.TempDir(), "app")
+					_, err := NewRegistry(NoCredentialSource()).Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
+					if failed, ok := errors.AsType[*RemoteError](err); !ok || failed.Failure != tc.want {
+						t.Fatalf("error = %v, want %s", err, tc.want)
+					}
+					if _, err := os.Stat(dir); !os.IsNotExist(err) {
+						t.Errorf("the failed clone left its directory: %v", err)
+					}
+				})
+			}
+		})
+	})
 	t.Run("UsesSSH", func(t *testing.T) {
 		t.Parallel()
-		r := NewRegistry()
+		r := NewRegistry(NoCredentialSource())
 		add := func(name, remote string, kind forge.Kind) {
 			c := &Checkout{Dir: "/repos/" + name, RelPath: name, Repository: &Repository{Remote: remote, ForgeKind: kind, ForgeOwner: "org", ForgeRepo: name}}
 			if err := r.RegisterCheckout(c); err != nil {

@@ -558,7 +558,7 @@ func TestServerHandlers(t *testing.T) {
 	t.Run("listRepos", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		repositories := repo.NewRegistry()
+		repositories := repo.NewRegistry(repo.NoCredentialSource())
 		registerRouterCheckout(t, repositories, "org/repoA", &repo.Checkout{Dir: "/src/org/repoA", BaseBranch: "main"})
 		registerRouterCheckout(t, repositories, "repoB", &repo.Checkout{Dir: "/src/repoB", BaseBranch: "develop"})
 		s.checkouts = repositories

@@ -37,7 +37,7 @@ func TestCIAdapter(t *testing.T) {
 			t.Fatal(err)
 		}
 		root := t.TempDir()
-		checkouts := repo.NewRegistry()
+		checkouts := repo.NewRegistry(repo.NoCredentialSource())
 		for _, name := range []string{"active", "other", "purged", "secondary", "shared", "unused"} {
 			r := checkouts.RegisterRepository(repo.Repository{Remote: "https://github.com/org/" + name, ForgeOwner: "org", ForgeRepo: name})
 			if err := checkouts.RegisterCheckout(&repo.Checkout{RelPath: name, Dir: filepath.Join(root, name), Repository: r}); err != nil {

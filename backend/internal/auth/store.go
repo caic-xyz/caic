@@ -331,6 +331,19 @@ func (s *Store) ActiveUser(id string) (User, bool) {
 	return u, ok && !u.Disabled
 }
 
+// ActingUser returns the account for which ctx works: the request's user or,
+// without one, the owner to which [Store.BindOwner] bound it. It returns false
+// for an account that can no longer authenticate.
+func (s *Store) ActingUser(ctx context.Context) (User, bool) {
+	if u, ok := UserFromContext(ctx); ok {
+		return s.ActiveUser(u.ID)
+	}
+	if owner, ok := ctx.Value(ownerGenerationKey{}).(ownerGeneration); ok {
+		return s.ActiveUser(owner.id)
+	}
+	return User{}, false
+}
+
 // BindOwner binds work to the current account lifetime. Disablement cancels
 // existing bindings. Re-enablement requires new bindings and new login sessions.
 // An empty owner denotes existing operator work pending ownership migration.

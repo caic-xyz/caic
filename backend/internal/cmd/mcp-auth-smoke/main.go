@@ -186,7 +186,7 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 	if err != nil {
 		return "", "", nil, err
 	}
-	checkoutRegistry := repo.NewRegistry()
+	checkoutRegistry := repo.NewRegistry(repo.NoCredentialSource())
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
 		OwnerPolicy:         store,
 		ServerCtx:           ctx,

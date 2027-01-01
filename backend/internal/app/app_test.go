@@ -666,7 +666,7 @@ func newSettledHistoryTestManager(t *testing.T, logStore *taskhistory.Store) *ta
 		Log:                 logtest.New(t),
 		LogStore:            logStore,
 		Runtimes:            router,
-		Checkouts:           repo.NewRegistry(),
+		Checkouts:           repo.NewRegistry(repo.NoCredentialSource()),
 		Rollup:              task.DiscardRollup{},
 		RuntimeStartTimeout: time.Hour,
 	})

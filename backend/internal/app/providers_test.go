@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
+	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 	"github.com/maruel/genai"
@@ -202,6 +204,45 @@ func TestUsageFetcherKey(t *testing.T) {
 		key := usageFetcherKey(nil, "cerebras", nil, nil)
 		if key != "registry" {
 			t.Fatalf("key = %q, want CEREBRAS_API_KEY from registry", key)
+		}
+	})
+}
+
+func TestGitCredentials(t *testing.T) {
+	t.Parallel()
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "ada", AccessToken: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grace, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitLab, ProviderID: "2", Username: "grace", AccessToken: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gitCredentials{store: store}
+	t.Run("GitHub sign-in", func(t *testing.T) {
+		t.Parallel()
+		c, ok := g.Credential(auth.NewContext(t.Context(), &ada), "github.com")
+		if want := (repo.Credential{Username: "x-access-token", Password: "token"}); !ok || c != want {
+			t.Fatalf("credential = %+v, %t, want %+v", c, ok, want)
+		}
+	})
+	t.Run("none", func(t *testing.T) {
+		t.Parallel()
+		for name, tc := range map[string]struct {
+			ctx  context.Context
+			host string
+		}{
+			"another host":     {auth.NewContext(t.Context(), &ada), "github.example.com"},
+			"another provider": {auth.NewContext(t.Context(), &grace), "github.com"},
+			"no user":          {t.Context(), "github.com"},
+		} {
+			if c, ok := g.Credential(tc.ctx, tc.host); ok {
+				t.Errorf("%s: got credential %+v", name, c)
+			}
 		}
 	})
 }

@@ -451,7 +451,7 @@ func (s *testRouter) historyStream(t testing.TB, tk *taskrun.Task, cursor, heade
 func newTestDependencies(t testing.TB, authStore *auth.Store, cfg taskmgr.Config) Dependencies { //nolint:gocritic // cfg mirrors taskmgr.New's value bag in tests.
 	cfg.OwnerPolicy = authStore
 	cfg.Runtimes = newTestRuntime(t, &runtimetest.FakeBackend{})
-	cfg.Checkouts = repo.NewRegistry()
+	cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource())
 	taskMgr := newTestTaskManager(t, cfg)
 	return Dependencies{
 		AuthStore:       authStore,

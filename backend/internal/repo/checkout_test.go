@@ -97,6 +97,7 @@ func newTestCheckout(dir string) *Checkout {
 		RelPath:     filepath.Base(dir),
 		GitTimeout:  time.Minute,
 		PushTimeout: time.Minute,
+		credentials: NoCredentialSource(),
 	}
 }
 
@@ -195,8 +196,9 @@ func TestCheckout(t *testing.T) {
 		writePushFile(t, root, "README.md", "pending edit\n", 0o600)
 		before := runPushGit(t, root, "status", "--porcelain=v2")
 		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
+		w := newInitializedTestCheckout(t, root)
 		d := PushDestination{Remote: "origin", Branch: "pushed"}
-		if _, err := pushCommit(t.Context(), logtest.New(t), g, tip, &d, false); err != nil {
+		if _, err := w.pushCommit(t.Context(), logtest.New(t), g, tip, &d, false); err != nil {
 			t.Fatal(err)
 		}
 		if got := runPushGit(t, root, "ls-remote", "origin", "refs/heads/pushed"); !strings.HasPrefix(got, tip+"\t") {
@@ -209,10 +211,10 @@ func TestCheckout(t *testing.T) {
 		runGit(t, root, "checkout", "-q", "--detach", "main")
 		runGit(t, root, "commit", "-q", "--allow-empty", "-m", "other")
 		other := runPushGit(t, root, "rev-parse", "HEAD")
-		if _, err := pushCommit(t.Context(), logtest.New(t), g, other, &d, false); err == nil {
+		if _, err := w.pushCommit(t.Context(), logtest.New(t), g, other, &d, false); err == nil {
 			t.Fatal("non-fast-forward push accepted")
 		}
-		if _, err := pushCommit(t.Context(), logtest.New(t), g, other, &d, true); err != nil {
+		if _, err := w.pushCommit(t.Context(), logtest.New(t), g, other, &d, true); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -227,14 +229,15 @@ func TestCheckout(t *testing.T) {
 		tip := runPushGit(t, first, "rev-parse", "refs/heads/main")
 		log := logtest.New(t)
 		g := &git.Checkout{Root: root, Logger: log}
+		w := newInitializedTestCheckout(t, root)
 		d := PushDestination{Remote: "origin", Branch: "main"}
-		if moved, err := pushCommit(t.Context(), log, g, tip, &d, false); err != nil || !moved {
+		if moved, err := w.pushCommit(t.Context(), log, g, tip, &d, false); err != nil || !moved {
 			t.Fatalf("push to second URL = %v, %v, want an update", moved, err)
 		}
 		if got := runPushGit(t, second, "rev-parse", "refs/heads/main"); got != tip {
 			t.Fatalf("second remote tip = %q, want %q", got, tip)
 		}
-		if moved, err := pushCommit(t.Context(), log, g, tip, &d, false); err != nil || moved {
+		if moved, err := w.pushCommit(t.Context(), log, g, tip, &d, false); err != nil || moved {
 			t.Fatalf("push to up-to-date URLs = %v, %v, want a no-op", moved, err)
 		}
 	})
@@ -567,16 +570,17 @@ func TestCheckout(t *testing.T) {
 		t.Parallel()
 		root := initTestRepo(t)
 		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
+		w := newInitializedTestCheckout(t, root)
 		tip := runPushGit(t, root, "rev-parse", "HEAD")
-		got, err := remoteBranchTip(t.Context(), g, &PushDestination{Remote: "origin", Branch: "main"}, len(tip))
+		got, err := w.remoteBranchTip(t.Context(), logtest.New(t), g, &PushDestination{Remote: "origin", Branch: "main"}, len(tip))
 		if err != nil || got != tip {
 			t.Fatalf("existing branch: %q, %v", got, err)
 		}
-		got, err = remoteBranchTip(t.Context(), g, &PushDestination{Remote: "origin", Branch: "absent"}, len(tip))
+		got, err = w.remoteBranchTip(t.Context(), logtest.New(t), g, &PushDestination{Remote: "origin", Branch: "absent"}, len(tip))
 		if err != nil || got != strings.Repeat("0", len(tip)) {
 			t.Fatalf("absent branch: %q, %v", got, err)
 		}
-		if _, err = remoteBranchTip(t.Context(), g, &PushDestination{Remote: "nowhere", Branch: "main"}, len(tip)); err == nil {
+		if _, err = w.remoteBranchTip(t.Context(), logtest.New(t), g, &PushDestination{Remote: "nowhere", Branch: "main"}, len(tip)); err == nil {
 			t.Fatal("unreachable remote accepted")
 		}
 	})
@@ -1706,67 +1710,4 @@ done
 func TestMain(m *testing.M) {
 	gittest.Isolate()
 	os.Exit(m.Run())
-}
-
-func TestClone(t *testing.T) {
-	t.Parallel()
-	t.Run("error", func(t *testing.T) {
-		t.Parallel()
-		empty := t.TempDir()
-		runGit(t, empty, "init", "-q", "--bare")
-		for _, tc := range []struct {
-			name string
-			url  string
-			want CloneFailure
-		}{
-			{"empty", empty, CloneEmpty},
-			{"missing", filepath.Join(empty, "missing"), CloneAccessDenied},
-			{"unreachable", "http://127.0.0.1:1/app.git", CloneUnreachable},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				dir := filepath.Join(t.TempDir(), "app")
-				_, err := Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
-				if failed, ok := errors.AsType[*CloneError](err); !ok || failed.Failure != tc.want {
-					t.Fatalf("error = %v, want %s", err, tc.want)
-				}
-				if _, err := os.Stat(dir); !os.IsNotExist(err) {
-					t.Errorf("the failed clone left its directory: %v", err)
-				}
-			})
-		}
-	})
-}
-
-func TestNewCloneError(t *testing.T) {
-	t.Parallel()
-	const noRead = "fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
-	cause := errors.New("exit status 128")
-	for _, tc := range []struct {
-		name string
-		out  string
-		want CloneFailure
-	}{
-		{"https without credentials", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n", CloneAccessDenied},
-		{"https hidden from the credentials", "remote: Repository not found.\nfatal: repository 'https://github.com/ada/app.git/' not found\n", CloneAccessDenied},
-		{"ssh without a key", "git@github.com: Permission denied (publickey).\n" + noRead, CloneAccessDenied},
-		{"ssh hidden from the key", "ERROR: Repository not found.\n" + noRead, CloneAccessDenied},
-		{"ssh unknown host key", "Host key verification failed.\n" + noRead, CloneHostKey},
-		{"ssh unreachable", "ssh: connect to host github.com port 22: Connection refused\n" + noRead, CloneUnreachable},
-		{"ssh unknown host", "ssh: Could not resolve hostname git.invalid: Name or service not known\n" + noRead, CloneUnreachable},
-		{"submodule", noRead + "fatal: clone of 'git@github.com:ada/lib.git' into submodule path '/src/app/lib' failed\n", ""},
-		{"local permission", "fatal: could not create work tree dir 'app': Permission denied\n", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			err := newCloneError(cause, []byte(tc.out))
-			var got CloneFailure
-			if failed, ok := errors.AsType[*CloneError](err); ok {
-				got = failed.Failure
-			}
-			if got != tc.want || !errors.Is(err, cause) {
-				t.Fatalf("failure = %q, %v, want %q", got, err, tc.want)
-			}
-		})
-	}
 }

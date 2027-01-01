@@ -8,6 +8,17 @@ import (
 	"time"
 )
 
+func TestParseRemoteURL(t *testing.T) {
+	t.Parallel()
+	for host, want := range map[string]Kind{"github.com": KindGitHub, "gitlab.com": KindGitLab} {
+		for _, remote := range []string{"https://" + host + "/ada/app.git", "git@" + host + ":ada/app.git", "ssh://git@" + host + "/ada/app.git"} {
+			if kind, owner, name, err := ParseRemoteURL(remote); err != nil || kind != want || owner != "ada" || name != "app" {
+				t.Errorf("ParseRemoteURL(%q) = %q, %q, %q, %v", remote, kind, owner, name, err)
+			}
+		}
+	}
+}
+
 func TestReadLog(t *testing.T) {
 	t.Parallel()
 	t.Run("strips ANSI color codes", func(t *testing.T) {

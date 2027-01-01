@@ -141,6 +141,9 @@ type Checkout struct {
 	// Git queries.
 	PushTimeout time.Duration
 
+	// credentials is [NoCredentialSource] until [Registry.RegisterCheckout] sets it.
+	credentials CredentialSource
+
 	branchMu sync.Mutex // Serializes branch creation (nextID + git branch) to avoid duplicate names.
 	nextID   int        // Next branch sequence number (protected by branchMu).
 }
@@ -164,6 +167,7 @@ func NewCheckout(ctx context.Context, log *slog.Logger, dir, baseBranch string, 
 		GitTimeout: time.Minute,
 		// Cold verification may install dependencies and build its tools.
 		PushTimeout: 10 * time.Minute,
+		credentials: NoCredentialSource(),
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkout.GitTimeout)
 	defer cancel()
@@ -380,7 +384,7 @@ func (w *Checkout) Push(ctx context.Context, log *slog.Logger, runtimes *runtime
 		update := PushRefUpdate{RepositoryPath: rp.ContainerPath, Remote: d.Remote, Branch: d.Branch, Commit: commits[i]}
 		pushCtx, cancel := context.WithTimeout(ctx, w.PushTimeout)
 		g := hostRepository(rp, log)
-		remoteCommit, err := remoteBranchTip(pushCtx, g, d, len(commits[i]))
+		remoteCommit, err := w.remoteBranchTip(pushCtx, log, g, d, len(commits[i]))
 		if err != nil {
 			cancel()
 			err = result.pushError("read remote tip for "+update.destination(), err)
@@ -393,7 +397,7 @@ func (w *Checkout) Push(ctx context.Context, log *slog.Logger, runtimes *runtime
 			err = result.pushError("pre-push hook for "+update.destination(), err)
 			return result, err
 		}
-		pushed, err := pushCommit(pushCtx, log, g, commits[i], d, opts.Force)
+		pushed, err := w.pushCommit(pushCtx, log, g, commits[i], d, opts.Force)
 		cancel()
 		if err != nil {
 			err = result.pushError("push "+update.destination(), err)
@@ -809,7 +813,7 @@ func (w *Checkout) fetchOrigin(ctx context.Context, log *slog.Logger) {
 	fetchCtx, cancel := context.WithTimeout(ctx, w.GitTimeout)
 	defer cancel()
 	checkout := &git.Checkout{Root: w.Dir, Logger: log}
-	if err := checkout.Fetch(fetchCtx); err != nil {
+	if _, err := w.runRemote(fetchCtx, log, checkout, "origin", "fetch", "origin"); err != nil {
 		log.WarnContext(ctx, "git fetch failed; branching from cached refs", "err", err)
 	}
 }
@@ -919,101 +923,31 @@ func (w *Checkout) effectiveBaseBranch(t TaskView) string {
 	return w.BaseBranch
 }
 
-// CloneFailure is the cause of a failed clone.
-type CloneFailure string
-
-// Clone failures.
-const (
-	// CloneAccessDenied also covers a repository that does not exist: Git hosts
-	// do not tell it apart from a private one.
-	CloneAccessDenied CloneFailure = "access denied"
-	CloneEmpty        CloneFailure = "empty repository"
-	CloneHostKey      CloneFailure = "unknown host key"
-	CloneUnreachable  CloneFailure = "unreachable host"
-)
-
-// CloneError reports a failed clone whose cause git stated.
-type CloneError struct {
-	Failure CloneFailure
-	Err     error
-}
-
-func (e *CloneError) Error() string { return string(e.Failure) + ": " + e.Err.Error() }
-
-// Unwrap returns the failure of git.
-func (e *CloneError) Unwrap() error { return e.Err }
-
-// cloneFailures maps the messages of git, curl, and ssh in the C locale to
-// their cause. The first match wins: ssh states why it failed before git adds
-// that it could not read from the remote.
-var cloneFailures = []struct {
-	pattern *regexp.Regexp
-	failure CloneFailure
-}{
-	// A failed submodule says nothing about the access to the repository.
-	{regexp.MustCompile(`into submodule path '`), ""},
-	{regexp.MustCompile(`Host key verification failed`), CloneHostKey},
-	{regexp.MustCompile(`(?i)Could not resolve host|Failed to connect|Couldn't connect|Could not connect|Connection (refused|timed out|reset)|No route to host|Network is unreachable`), CloneUnreachable},
-	{regexp.MustCompile(`could not read (Username|Password)|Authentication failed|Permission denied \(|repository '[^']*' (not found|does not exist)|Repository not found|requested URL returned error: 40[13]|Could not read from remote repository`), CloneAccessDenied},
-}
-
-// newCloneError adds to err the cause that git states in out, if it is known.
-func newCloneError(err error, out []byte) error {
-	for _, f := range cloneFailures {
-		if f.pattern.Match(out) {
-			if f.failure == "" {
-				break
-			}
-			return &CloneError{Failure: f.failure, Err: err}
-		}
+// runRemote runs a git command of g that reaches remote, with a credential of the
+// acting user where those of the server have no access, and returns its trimmed
+// standard output.
+// Of several push URLs, the host of the first one selects the credential.
+func (w *Checkout) runRemote(ctx context.Context, log *slog.Logger, g gitRepository, remote string, args ...string) (string, error) {
+	getURL := []string{"remote", "get-url", "--", remote}
+	if args[0] == "push" {
+		getURL = []string{"remote", "get-url", "--push", "--", remote}
 	}
-	return err
-}
-
-// Clone creates a local git checkout at dir and discovers its configuration.
-// It removes dir if cloning or discovery fails. It returns a [*CloneError] when
-// git states a cause that the caller can act on.
-func Clone(ctx context.Context, log *slog.Logger, url, dir string, depth int) (*Checkout, error) {
-	if depth == 0 {
-		depth = 1
-	}
-	cloneCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	args := []string{"clone", "--depth", strconv.Itoa(depth), "--recurse-submodules", "--shallow-submodules", url, dir}
-	cmd := exec.CommandContext(cloneCtx, "git", args...) //nolint:gosec // args are validated by the HTTP boundary except URL, which is user input to git.
-	// Fail instead of waiting for an answer on the terminal of the server: the
-	// variable stops the prompts of git, and the detachment those of ssh.
-	detachTerminal(cmd)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	out, err := cmd.CombinedOutput()
+	remoteURL, err := g.RunGit(ctx, getURL...)
 	if err != nil {
-		err = newCloneError(err, out)
-	} else if bytes.Contains(out, []byte("You appear to have cloned an empty repository")) {
-		err = &CloneError{Failure: CloneEmpty, Err: errors.New("the repository has no commit")}
+		return "", err
 	}
+	stdout, _, err := runRemote(ctx, log, w.credentials, remoteURL, g.Command(ctx, args...))
 	if err != nil {
-		if removeErr := os.RemoveAll(dir); removeErr != nil {
-			return nil, fmt.Errorf("git clone failed: %w; remove incomplete checkout: %w", err, removeErr)
-		}
-		log.WarnContext(ctx, "git clone failed", "url", url, "err", err, "out", string(out))
-		return nil, fmt.Errorf("git clone: %w", err)
+		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
-	// A freshly cloned repo can't yet have a running container mapped to it.
-	checkout, err := DiscoverCheckout(ctx, log, dir, nil)
-	if err == nil {
-		return checkout, nil
-	}
-	if removeErr := os.RemoveAll(dir); removeErr != nil {
-		return nil, fmt.Errorf("discover checkout: %w; remove incomplete checkout: %w", err, removeErr)
-	}
-	return nil, fmt.Errorf("discover checkout: %w", err)
+	return string(bytes.TrimSpace(stdout)), nil
 }
 
 // remoteBranchTip returns the commit that d's branch points to on the remote,
 // or an all-zero object ID of idLen hex digits when the branch does not exist,
 // as Git reports it to a pre-push hook.
-func remoteBranchTip(ctx context.Context, g gitRepository, d *PushDestination, idLen int) (string, error) {
-	out, err := g.RunGit(ctx, "ls-remote", "--", d.Remote, "refs/heads/"+d.Branch)
+func (w *Checkout) remoteBranchTip(ctx context.Context, log *slog.Logger, g gitRepository, d *PushDestination, idLen int) (string, error) {
+	out, err := w.runRemote(ctx, log, g, d.Remote, "ls-remote", "--", d.Remote, "refs/heads/"+d.Branch)
 	if err != nil {
 		return "", err
 	}
@@ -1026,14 +960,14 @@ func remoteBranchTip(ctx context.Context, g gitRepository, d *PushDestination, i
 // pushCommit pushes commit to d from the host repository without touching its
 // checkout. The container already ran the repository's pre-push hook on commit,
 // so the host skips hooks. Git keeps the user's transport and SSH configuration.
-func pushCommit(ctx context.Context, log *slog.Logger, g gitRepository, commit string, d *PushDestination, force bool) (bool, error) {
+func (w *Checkout) pushCommit(ctx context.Context, log *slog.Logger, g gitRepository, commit string, d *PushDestination, force bool) (bool, error) {
 	args := []string{"push", "--porcelain", "--no-verify"}
 	if force {
 		args = append(args, "--force")
 	}
 	log.InfoContext(ctx, "git push", "remote", d.Remote, "branch", d.Branch, "force", force)
 	ref := "refs/heads/" + d.Branch
-	out, err := g.RunGit(ctx, append(args, "--", d.Remote, commit+":"+ref)...)
+	out, err := w.runRemote(ctx, log, g, d.Remote, append(args, "--", d.Remote, commit+":"+ref)...)
 	if err != nil {
 		return false, err
 	}

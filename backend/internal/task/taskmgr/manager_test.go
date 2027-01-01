@@ -253,7 +253,7 @@ func newTestManager(t testing.TB, cfg Config) *Manager { //nolint:gocritic // Co
 		cfg.Runtimes = newTestRuntime(t, &runtimetest.FakeBackend{}, nil)
 	}
 	if cfg.Checkouts == nil {
-		cfg.Checkouts = repo.NewRegistry()
+		cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource())
 	}
 	if cfg.RuntimeStartTimeout == 0 {
 		cfg.RuntimeStartTimeout = time.Hour
@@ -1098,10 +1098,10 @@ func TestNew(t *testing.T) {
 			{name: "task log store", cfg: Config{ServerCtx: t.Context()}, want: "task manager task log store is required"},
 			{name: "runtime router", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil))}, want: "task manager runtime router is required"},
 			{name: "checkout registry", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes}, want: "task manager checkout registry is required"},
-			{name: "usage rollup", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry()}, want: "task manager usage rollup sink is required"},
-			{name: "runtime start timeout", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}}, want: "task manager runtime start timeout is required"},
-			{name: "logger", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour}, want: "task manager logger is required"},
-			{name: "owner policy", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour, Log: logtest.New(t)}, want: "task manager owner policy is required"},
+			{name: "usage rollup", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource())}, want: "task manager usage rollup sink is required"},
+			{name: "runtime start timeout", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}}, want: "task manager runtime start timeout is required"},
+			{name: "logger", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour}, want: "task manager logger is required"},
+			{name: "owner policy", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour, Log: logtest.New(t)}, want: "task manager owner policy is required"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -1146,7 +1146,7 @@ func TestNew(t *testing.T) {
 			Runtimes:            router,
 			Backends:            map[harness.Name]agent.Backend{"fake": &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}},
 			HarnessEnv:          map[string][]string{string(harness.Codex): {"CODEX_HOME=/tmp/codex"}},
-			Checkouts:           repo.NewRegistry(),
+			Checkouts:           repo.NewRegistry(repo.NoCredentialSource()),
 			Rollup:              task.DiscardRollup{},
 			RuntimeStartTimeout: time.Hour,
 		}

@@ -199,9 +199,9 @@ type Forge interface {
 // Remote URL regex patterns for supported forges.
 var (
 	ghHTTPS = regexp.MustCompile(`^https?://github\.com/([^/]+)/([^/?#]+?)(?:\.git)?$`)
-	ghSSH   = regexp.MustCompile(`^git@github\.com:([^/]+)/([^/?#]+?)(?:\.git)?$`)
+	ghSSH   = regexp.MustCompile(`^(?:git@github\.com:|ssh://git@github\.com/)([^/]+)/([^/?#]+?)(?:\.git)?$`)
 	glHTTPS = regexp.MustCompile(`^https?://gitlab\.com/([^/]+)/([^/?#]+?)(?:\.git)?$`)
-	glSSH   = regexp.MustCompile(`^git@gitlab\.com:([^/]+)/([^/?#]+?)(?:\.git)?$`)
+	glSSH   = regexp.MustCompile(`^(?:git@gitlab\.com:|ssh://git@gitlab\.com/)([^/]+)/([^/?#]+?)(?:\.git)?$`)
 )
 
 // ParseRemoteURL extracts the forge kind, owner, and repo name from a remote URL.

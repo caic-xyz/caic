@@ -15,6 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
+	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/server"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
@@ -238,4 +239,28 @@ func providerMatchesForge(provider auth.Provider, kind forge.Kind) bool {
 	default:
 		return false
 	}
+}
+
+// gitCredentials adapts the signed-in users to the credential with which the
+// server's git reaches a host: the sign-in of the request's user or, for
+// automation, of the task's owner.
+//
+// TODO: Renew an expired token outside of a request. Automation fails meanwhile
+// for an owner who has been away, if GitHub expires the tokens of its app.
+//
+// TODO: Support GitLab sign-in, for the host of gitlab.url, once the above is
+// done: its tokens expire after two hours by default. It needs the
+// write_repository scope, which every user has to approve. The username is
+// oauth2.
+type gitCredentials struct{ store *auth.Store }
+
+func (g gitCredentials) Credential(ctx context.Context, host string) (repo.Credential, bool) {
+	if host != "github.com" {
+		return repo.Credential{}, false
+	}
+	u, ok := g.store.ActingUser(ctx)
+	if !ok || u.Provider != auth.ProviderGitHub || u.AccessToken == "" {
+		return repo.Credential{}, false
+	}
+	return repo.Credential{Username: "x-access-token", Password: u.AccessToken}, true
 }

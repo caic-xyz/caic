@@ -24,6 +24,41 @@ import (
 )
 
 func TestStore(t *testing.T) {
+	t.Run("ActingUser", func(t *testing.T) {
+		t.Parallel()
+		store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		owner, err := store.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "1", Username: "ada"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := store.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "2", Username: "grace"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bound, release, err := store.BindOwner(t.Context(), owner.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+		if u, ok := store.ActingUser(bound); !ok || u.ID != owner.ID {
+			t.Errorf("automation acts as %q, want the owner", u.ID)
+		}
+		if u, ok := store.ActingUser(NewContext(bound, &other)); !ok || u.ID != other.ID {
+			t.Errorf("request acts as %q, want its user", u.ID)
+		}
+		if u, ok := store.ActingUser(t.Context()); ok {
+			t.Errorf("unbound work acts as %q", u.ID)
+		}
+		if err := store.SetDisabled(other.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := store.ActingUser(NewContext(t.Context(), &other)); ok {
+			t.Error("a disabled account still acts")
+		}
+	})
 	t.Run("configuration owns super administrator", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")

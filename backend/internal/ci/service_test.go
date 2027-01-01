@@ -392,7 +392,7 @@ func TestService(t *testing.T) {
 				parsers := backends.Default("", nil)
 				manager, err := taskmgr.New(taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), ServerCtx: t.Context(), Log: log,
 					LogStore: history.NewStore(log, taskslog.NewStore(t.TempDir()), parsers),
-					Runtimes: router, Checkouts: repo.NewRegistry(), Backends: parsers,
+					Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Backends: parsers,
 					Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
 				if err != nil {
 					t.Fatal(err)
@@ -568,7 +568,7 @@ func ownedCIEntryWithPolicy(t *testing.T, policy func(*auth.Store) task.OwnerPol
 	if policy != nil {
 		ownerPolicy = policy(store)
 	}
-	manager, err := taskmgr.New(taskmgr.Config{ServerCtx: t.Context(), Log: log, LogStore: logs, Runtimes: router, Checkouts: repo.NewRegistry(), Backends: parsers, OwnerPolicy: ownerPolicy, Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
+	manager, err := taskmgr.New(taskmgr.Config{ServerCtx: t.Context(), Log: log, LogStore: logs, Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Backends: parsers, OwnerPolicy: ownerPolicy, Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

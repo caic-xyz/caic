@@ -673,18 +673,18 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	if err != nil {
 		return nil, err
 	}
-	info, err := repo.Clone(ctx, h.log.With("repo", target.relPath), req.URL, target.dir, req.Depth)
+	info, err := h.checkouts.Clone(ctx, h.log.With("repo", target.relPath), req.URL, target.dir, req.Depth)
 	if err != nil {
 		e := &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to clone the repository", Cause: err}
-		if failed, ok := errors.AsType[*repo.CloneError](err); ok {
+		if failed, ok := errors.AsType[*repo.RemoteError](err); ok {
 			switch failed.Failure {
-			case repo.CloneAccessDenied:
+			case repo.RemoteAccessDenied:
 				e.Code = api.CodeRemoteAccessDenied
-			case repo.CloneEmpty:
+			case repo.RemoteEmpty:
 				e.Status, e.Code = http.StatusUnprocessableEntity, api.CodeRepositoryEmpty
-			case repo.CloneHostKey:
+			case repo.RemoteHostKey:
 				e.Code = api.CodeRemoteHostKeyUnknown
-			case repo.CloneUnreachable:
+			case repo.RemoteUnreachable:
 				e.Code = api.CodeRemoteUnreachable
 			}
 		}

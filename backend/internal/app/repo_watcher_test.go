@@ -120,7 +120,7 @@ func TestRepoWatcher(t *testing.T) {
 		}
 		initRepo(nested)
 		log := logtest.New(t)
-		registry := repo.NewRegistry()
+		registry := repo.NewRegistry(repo.NoCredentialSource())
 		router, err := runtime.NewRouter([]runtime.System{&runtimetest.FakeSystem{}}, metrics.Nop{})
 		if err != nil {
 			t.Fatal(err)
@@ -164,7 +164,7 @@ func TestRepoWatcher(t *testing.T) {
 					outer = filepath.Join(root, "group", "outer")
 				}
 				log := logtest.New(t)
-				registry := repo.NewRegistry()
+				registry := repo.NewRegistry(repo.NoCredentialSource())
 				for _, dir := range []string{outer, filepath.Join(outer, "nested"), filepath.Join(outer, "src", "nested"), t.TempDir()} {
 					cmd := exec.CommandContext(t.Context(), "git", "init", dir) //nolint:gosec // Initializes a Git fixture in a private test directory.
 					if out, err := cmd.CombinedOutput(); err != nil {
