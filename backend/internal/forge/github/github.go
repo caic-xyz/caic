@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,11 +26,13 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/forge"
 )
 
+const defaultAPIBase = "https://api.github.com"
+
 // Client is a minimal GitHub API client authenticated with a personal access token.
 // It implements [forge.Forge].
 type Client struct {
 	HTTPClient *http.Client
-	// baseURL overrides the GitHub API base URL. Empty means https://api.github.com.
+	// baseURL overrides the GitHub API base URL. Empty means defaultAPIBase.
 	// Used by tests to point at a fake server.
 	baseURL string
 }
@@ -137,8 +140,8 @@ func (c *Client) CreatePR(ctx context.Context, owner, repo, head, base, title, b
 	if err != nil {
 		return forge.PR{}, err
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls", owner, repo)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/pulls", c.apiBase(), owner, repo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(payload))
 	if err != nil {
 		return forge.PR{}, err
 	}
@@ -154,18 +157,19 @@ func (c *Client) CreatePR(ctx context.Context, owner, repo, head, base, title, b
 	if resp.StatusCode != http.StatusCreated {
 		return forge.PR{}, fmt.Errorf("github create PR: status %d: %s", resp.StatusCode, data)
 	}
-	var r createPRResponse
+	var r pullRequest
 	if err := json.Unmarshal(data, &r); err != nil {
 		return forge.PR{}, err
 	}
 	return forge.PR{Number: r.Number, HeadSHA: r.Head.SHA}, nil
 }
 
-// FindPRByBranch returns the PR for the given head branch, or ErrNotFound
-// if no PR exists for that branch.
+// FindPRByBranch returns the newest PR, open or not, from the given branch of
+// the repo itself, or ErrNotFound if none exists. A fork's branch of the same
+// name does not match.
 func (c *Client) FindPRByBranch(ctx context.Context, owner, repo, headBranch string) (forge.PR, error) {
-	url := fmt.Sprintf("https://api.github.com/search/issues?q=repo:%s/%s+head:%s+is:pr", owner, repo, headBranch)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	q := url.Values{"head": {owner + ":" + headBranch}, "state": {"all"}, "sort": {"created"}, "direction": {"desc"}, "per_page": {"1"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/repos/%s/%s/pulls?%s", c.apiBase(), owner, repo, q.Encode()), http.NoBody)
 	if err != nil {
 		return forge.PR{}, err
 	}
@@ -179,25 +183,23 @@ func (c *Client) FindPRByBranch(ctx context.Context, owner, repo, headBranch str
 		return forge.PR{}, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return forge.PR{}, fmt.Errorf("github search PRs: status %d: %s", resp.StatusCode, data)
+		return forge.PR{}, fmt.Errorf("github list PRs: status %d: %s", resp.StatusCode, data)
 	}
-	var r searchPRsResponse
-	if err := json.Unmarshal(data, &r); err != nil {
+	var prs []pullRequest
+	if err := json.Unmarshal(data, &prs); err != nil {
 		return forge.PR{}, err
 	}
-	if len(r.Items) == 0 {
+	if len(prs) == 0 {
 		return forge.PR{}, fmt.Errorf("no PR found for branch %q: %w", headBranch, forge.ErrNotFound)
 	}
-	// Return the first matching PR (most recent).
-	pr := r.Items[0]
-	return forge.PR{Number: pr.Number, HeadSHA: pr.Head.SHA}, nil
+	return forge.PR{Number: prs[0].Number, HeadSHA: prs[0].Head.SHA}, nil
 }
 
 // GetDefaultBranchSHA returns the HEAD commit SHA of branch in the given repo.
 // Uses the lightweight git refs API — no full commit data is fetched.
 func (c *Client) GetDefaultBranchSHA(ctx context.Context, owner, repo, branch string) (string, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/git/ref/heads/%s", c.apiBase(), owner, repo, branch)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/git/ref/heads/%s", c.apiBase(), owner, repo, branch)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, http.NoBody)
 	if err != nil {
 		return "", err
 	}
@@ -232,11 +234,11 @@ func (c *Client) GetDefaultBranchSHA(ctx context.Context, owner, repo, branch st
 
 // GetCheckRuns returns all check runs for the given commit SHA.
 func (c *Client) GetCheckRuns(ctx context.Context, owner, repo, sha string) ([]forge.CheckRun, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/commits/%s/check-runs", c.apiBase(), owner, repo, sha)
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/commits/%s/check-runs", c.apiBase(), owner, repo, sha)
 	var runs []forge.CheckRun
 	for page := 1; ; page++ {
 		var r checkRunsResponse
-		next, err := c.getCheckPage(ctx, url, page, &r)
+		next, err := c.getCheckPage(ctx, apiURL, page, &r)
 		if err != nil {
 			if status, ok := errors.AsType[*checkPageStatusError](err); ok && status.code == http.StatusNotFound && page == 1 {
 				return nil, fmt.Errorf("github get check-runs: %w", forge.ErrNotFound)
@@ -312,8 +314,8 @@ func (c *Client) GetJobLog(ctx context.Context, owner, repo string, jobID int64,
 // the job details endpoint. Labels typically include the job OS (e.g.
 // "ubuntu-latest").
 func (c *Client) GetJobLabels(ctx context.Context, owner, repo string, jobID int64) ([]string, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/actions/jobs/%d", owner, repo, jobID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/actions/jobs/%d", c.apiBase(), owner, repo, jobID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, http.NoBody)
 	if err != nil {
 		return nil, err
 	}
@@ -378,8 +380,8 @@ func (c *Client) MergePR(ctx context.Context, owner, repo string, prNumber int, 
 	if err != nil {
 		return err
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%d/merge", owner, repo, prNumber)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(payload))
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/pulls/%d/merge", c.apiBase(), owner, repo, prNumber)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, apiURL, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -403,8 +405,8 @@ func (c *Client) PostComment(ctx context.Context, owner, repo string, issueNumbe
 	if err != nil {
 		return err
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d/comments", owner, repo, issueNumber)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments", c.apiBase(), owner, repo, issueNumber)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -425,10 +427,10 @@ func (c *Client) Name() string { return "GitHub" }
 
 // runnerUnavailable requires a successful annotation lookup before interpreting a cancellation.
 func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobID int64) (bool, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d/annotations", c.apiBase(), owner, repo, jobID)
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d/annotations", c.apiBase(), owner, repo, jobID)
 	for page := 1; ; page++ {
 		var annotations []checkRunAnnotation
-		next, err := c.getAnnotationPage(ctx, url, page, &annotations)
+		next, err := c.getAnnotationPage(ctx, apiURL, page, &annotations)
 		if err != nil {
 			return false, err
 		}
@@ -451,10 +453,10 @@ func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobI
 // getAnnotationPage bounds the request, and retries a timeout or a short
 // rate-limit delay. The transport already retries gateway errors and
 // HTTP 429, except when the requested delay exceeds its own budget.
-func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, annotations *[]checkRunAnnotation) (bool, error) {
+func (c *Client) getAnnotationPage(ctx context.Context, apiURL string, page int, annotations *[]checkRunAnnotation) (bool, error) {
 	const timeout = 15 * time.Second
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
-	next, err := c.getCheckPage(reqCtx, url, page, annotations)
+	next, err := c.getCheckPage(reqCtx, apiURL, page, annotations)
 	cancel()
 	if ctx.Err() != nil || err == nil {
 		return next, err
@@ -476,7 +478,7 @@ func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, an
 	}
 	reqCtx, cancel = context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return c.getCheckPage(reqCtx, url, page, annotations)
+	return c.getCheckPage(reqCtx, apiURL, page, annotations)
 }
 
 // orgMembershipPage returns one page of the active memberships, and whether
@@ -511,8 +513,8 @@ func (c *Client) orgMembershipPage(ctx context.Context, page int) ([]orgMembersh
 
 // getCheckPage uses GitHub's next-page relation and constructs each request at
 // the configured API origin so pagination cannot send credentials elsewhere.
-func (c *Client) getCheckPage(ctx context.Context, url string, page int, dst any) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s?per_page=30&page=%d", url, page), http.NoBody)
+func (c *Client) getCheckPage(ctx context.Context, apiURL string, page int, dst any) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s?per_page=30&page=%d", apiURL, page), http.NoBody)
 	if err != nil {
 		return false, err
 	}
@@ -537,7 +539,7 @@ func (c *Client) apiBase() string {
 	if c.baseURL != "" {
 		return c.baseURL
 	}
-	return "https://api.github.com"
+	return defaultAPIBase
 }
 
 // ErrTokenRejected reports that the token is revoked, expired, or invalid.
@@ -627,8 +629,8 @@ type createPRRequest struct {
 	Base  string `json:"base"`
 }
 
-// createPRResponse is the relevant subset of the GitHub PR creation response.
-type createPRResponse struct {
+// pullRequest is the relevant subset of a GitHub pull request.
+type pullRequest struct {
 	Number int `json:"number"`
 	Head   struct {
 		SHA string `json:"sha"`
@@ -680,17 +682,6 @@ var nextPageLink = regexp.MustCompile(`>;[ 	]*rel="next"(?:[ 	]*[,;]|[ 	]*$)`)
 // jobResponse is the relevant subset of the GitHub Actions job detail response.
 type jobResponse struct {
 	Labels []string `json:"labels"`
-}
-
-// searchPRsResponse is the relevant subset of the GitHub search PRs response.
-type searchPRsResponse struct {
-	TotalCount int `json:"total_count"`
-	Items      []struct {
-		Number int `json:"number"`
-		Head   struct {
-			SHA string `json:"sha"`
-		} `json:"head"`
-	} `json:"items"`
 }
 
 // actionsRunRe extracts the workflow run ID from a GitHub Actions job URL.

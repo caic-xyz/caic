@@ -137,6 +137,33 @@ func TestClient(t *testing.T) {
 			}
 		})
 	})
+	t.Run("FindPRByBranch", func(t *testing.T) {
+		t.Parallel()
+		serve := func(t *testing.T, body string) *Client {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if r.URL.Path != "/repos/ada/app/pulls" || q.Get("head") != "ada:fix/a&b" || q.Get("state") != "all" {
+					t.Errorf("unexpected request: %s", r.URL)
+				}
+				_, _ = io.WriteString(w, body)
+			}))
+			t.Cleanup(srv.Close)
+			return NewClientForTest("token", srv.URL)
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			pr, err := serve(t, `[{"number":7,"head":{"sha":"abc"}}]`).FindPRByBranch(t.Context(), "ada", "app", "fix/a&b")
+			if want := (forge.PR{Number: 7, HeadSHA: "abc"}); err != nil || pr != want {
+				t.Fatalf("pull request = %+v, %v, want %+v", pr, err, want)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			if _, err := serve(t, `[]`).FindPRByBranch(t.Context(), "ada", "app", "fix/a&b"); !errors.Is(err, forge.ErrNotFound) {
+				t.Fatalf("error = %v, want ErrNotFound", err)
+			}
+		})
+	})
 	t.Run("GetCheckRuns", func(t *testing.T) {
 		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

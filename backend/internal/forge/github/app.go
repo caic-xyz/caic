@@ -96,7 +96,7 @@ func (a *AppClient) InstallationToken(ctx context.Context, installationID int64)
 	}
 	a.mu.Unlock()
 
-	url := fmt.Sprintf("https://api.github.com/app/installations/%d/access_tokens", installationID)
+	url := fmt.Sprintf(defaultAPIBase+"/app/installations/%d/access_tokens", installationID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, http.NoBody)
 	if err != nil {
 		return "", err
@@ -131,7 +131,7 @@ func (a *AppClient) InstallationToken(ctx context.Context, installationID int64)
 // DeleteInstallation removes the app installation, effectively uninstalling it.
 // Used to reject installs from non-allowlisted owners.
 func (a *AppClient) DeleteInstallation(ctx context.Context, installationID int64) error {
-	url := fmt.Sprintf("https://api.github.com/app/installations/%d", installationID)
+	url := fmt.Sprintf(defaultAPIBase+"/app/installations/%d", installationID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, url, http.NoBody)
 	if err != nil {
 		return err
@@ -152,7 +152,7 @@ func (a *AppClient) DeleteInstallation(ctx context.Context, installationID int64
 // This is used to obtain an installation token when no installation ID is cached.
 // It returns [forge.ErrNotFound] when the app is not installed there.
 func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (int64, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/installation", owner, repo)
+	url := fmt.Sprintf(defaultAPIBase+"/repos/%s/%s/installation", owner, repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return 0, err

@@ -64,7 +64,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 		return
 	}
 	pr, err := f.FindPRByBranch(ctx, checkout.Repository.ForgeOwner, checkout.Repository.ForgeRepo, primary.Branch)
-	if err != nil || pr.Number == 0 {
+	if err != nil {
 		return
 	}
 	log.InfoContext(ctx, "found external PR", "repo", primary.Name, "br", primary.Branch, "pr", pr.Number)
@@ -90,7 +90,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 func importedHeadSHA(ctx context.Context, f forge.Forge, entry *taskmgr.Entry, repository *repo.Repository, branch string) (string, error) {
 	pr, err := f.FindPRByBranch(ctx, repository.ForgeOwner, repository.ForgeRepo, branch)
 	if err == nil && pr.HeadSHA != "" {
-		if pr.Number > 0 {
+		if pr.Number != entry.Task().Snapshot().ForgePR {
 			if err := entry.RecordHost(ctx, &agent.MetaPRMessage{ForgeOwner: repository.ForgeOwner, ForgeRepo: repository.ForgeRepo, ForgePR: pr.Number}); err != nil {
 				return "", err
 			}
