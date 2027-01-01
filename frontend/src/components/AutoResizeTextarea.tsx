@@ -97,6 +97,8 @@ export default function AutoResizeTextarea(props: Props) {
   const handleInput = () => {
     const text = getText(editable);
     editable.classList.toggle(emptyClass, text.length === 0);
+    // The selectionchange of this edit comes later, when the selection may be gone.
+    rememberCaret();
     props.onInput(text);
   };
 

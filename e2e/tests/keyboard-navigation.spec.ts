@@ -190,14 +190,29 @@ test("keeps the caret when focus returns by keyboard", async ({ page }) => {
   await page.keyboard.type("!");
   await expect(prompt).toHaveText("hello!");
   // A focus that finds no selection inside the editor starts at the beginning of
-  // the text, which is the one position the editor must overwrite.
+  // the text, which is the one position the editor must overwrite. The edit and
+  // the loss of the selection share one task, before the browser can report the
+  // caret that the edit moved.
   await prompt.evaluate((el) => {
+    document.execCommand("insertText", false, "?");
     window.getSelection()?.removeAllRanges();
     el.blur();
   });
   await prompt.focus();
-  await page.keyboard.type("?");
-  await expect(prompt).toHaveText("hello!?");
+  await page.keyboard.type(".");
+  await expect(prompt).toHaveText("hello!?.");
+  // Without an edit, only the browser's report tells where the caret went.
+  await prompt.evaluate(async (el) => {
+    window.getSelection()?.modify("move", "backward", "character");
+    await new Promise((resolve) => {
+      document.addEventListener("selectionchange", resolve, { once: true });
+    });
+    window.getSelection()?.removeAllRanges();
+    el.blur();
+  });
+  await prompt.focus();
+  await page.keyboard.type("#");
+  await expect(prompt).toHaveText("hello!?#.");
 });
 
 test("a card's context menu keeps the arrow keys, and a focused Stop button is visible", async ({
