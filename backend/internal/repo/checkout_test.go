@@ -863,67 +863,6 @@ func TestCheckout(t *testing.T) {
 		})
 	})
 
-	t.Run("Clone", func(t *testing.T) {
-		t.Parallel()
-		t.Run("error", func(t *testing.T) {
-			t.Parallel()
-			empty := t.TempDir()
-			runGit(t, empty, "init", "-q", "--bare")
-			for _, tc := range []struct {
-				name string
-				url  string
-				want CloneFailure
-			}{
-				{"empty", empty, CloneEmpty},
-				{"missing", filepath.Join(empty, "missing"), CloneAccessDenied},
-				{"unreachable", "http://127.0.0.1:1/app.git", CloneUnreachable},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					t.Parallel()
-					dir := filepath.Join(t.TempDir(), "app")
-					_, err := Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
-					if failed, ok := errors.AsType[*CloneError](err); !ok || failed.Failure != tc.want {
-						t.Fatalf("error = %v, want %s", err, tc.want)
-					}
-					if _, err := os.Stat(dir); !os.IsNotExist(err) {
-						t.Errorf("the failed clone left its directory: %v", err)
-					}
-				})
-			}
-		})
-	})
-	t.Run("newCloneError", func(t *testing.T) {
-		t.Parallel()
-		const noRead = "fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
-		cause := errors.New("exit status 128")
-		for _, tc := range []struct {
-			name string
-			out  string
-			want CloneFailure
-		}{
-			{"https without credentials", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n", CloneAccessDenied},
-			{"https hidden from the credentials", "remote: Repository not found.\nfatal: repository 'https://github.com/ada/app.git/' not found\n", CloneAccessDenied},
-			{"ssh without a key", "git@github.com: Permission denied (publickey).\n" + noRead, CloneAccessDenied},
-			{"ssh hidden from the key", "ERROR: Repository not found.\n" + noRead, CloneAccessDenied},
-			{"ssh unknown host key", "Host key verification failed.\n" + noRead, CloneHostKey},
-			{"ssh unreachable", "ssh: connect to host github.com port 22: Connection refused\n" + noRead, CloneUnreachable},
-			{"ssh unknown host", "ssh: Could not resolve hostname git.invalid: Name or service not known\n" + noRead, CloneUnreachable},
-			{"submodule", noRead + "fatal: clone of 'git@github.com:ada/lib.git' into submodule path '/src/app/lib' failed\n", ""},
-			{"local permission", "fatal: could not create work tree dir 'app': Permission denied\n", ""},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				err := newCloneError(cause, []byte(tc.out))
-				var got CloneFailure
-				if failed, ok := errors.AsType[*CloneError](err); ok {
-					got = failed.Failure
-				}
-				if got != tc.want || !errors.Is(err, cause) {
-					t.Fatalf("failure = %q, %v, want %q", got, err, tc.want)
-				}
-			})
-		}
-	})
 	t.Run("AdoptLocalBranch", func(t *testing.T) {
 		t.Parallel()
 		clone := initTestRepo(t)
@@ -1767,4 +1706,67 @@ done
 func TestMain(m *testing.M) {
 	gittest.Isolate()
 	os.Exit(m.Run())
+}
+
+func TestClone(t *testing.T) {
+	t.Parallel()
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		empty := t.TempDir()
+		runGit(t, empty, "init", "-q", "--bare")
+		for _, tc := range []struct {
+			name string
+			url  string
+			want CloneFailure
+		}{
+			{"empty", empty, CloneEmpty},
+			{"missing", filepath.Join(empty, "missing"), CloneAccessDenied},
+			{"unreachable", "http://127.0.0.1:1/app.git", CloneUnreachable},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				dir := filepath.Join(t.TempDir(), "app")
+				_, err := Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
+				if failed, ok := errors.AsType[*CloneError](err); !ok || failed.Failure != tc.want {
+					t.Fatalf("error = %v, want %s", err, tc.want)
+				}
+				if _, err := os.Stat(dir); !os.IsNotExist(err) {
+					t.Errorf("the failed clone left its directory: %v", err)
+				}
+			})
+		}
+	})
+}
+
+func TestNewCloneError(t *testing.T) {
+	t.Parallel()
+	const noRead = "fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+	cause := errors.New("exit status 128")
+	for _, tc := range []struct {
+		name string
+		out  string
+		want CloneFailure
+	}{
+		{"https without credentials", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n", CloneAccessDenied},
+		{"https hidden from the credentials", "remote: Repository not found.\nfatal: repository 'https://github.com/ada/app.git/' not found\n", CloneAccessDenied},
+		{"ssh without a key", "git@github.com: Permission denied (publickey).\n" + noRead, CloneAccessDenied},
+		{"ssh hidden from the key", "ERROR: Repository not found.\n" + noRead, CloneAccessDenied},
+		{"ssh unknown host key", "Host key verification failed.\n" + noRead, CloneHostKey},
+		{"ssh unreachable", "ssh: connect to host github.com port 22: Connection refused\n" + noRead, CloneUnreachable},
+		{"ssh unknown host", "ssh: Could not resolve hostname git.invalid: Name or service not known\n" + noRead, CloneUnreachable},
+		{"submodule", noRead + "fatal: clone of 'git@github.com:ada/lib.git' into submodule path '/src/app/lib' failed\n", ""},
+		{"local permission", "fatal: could not create work tree dir 'app': Permission denied\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := newCloneError(cause, []byte(tc.out))
+			var got CloneFailure
+			if failed, ok := errors.AsType[*CloneError](err); ok {
+				got = failed.Failure
+			}
+			if got != tc.want || !errors.Is(err, cause) {
+				t.Fatalf("failure = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
 }

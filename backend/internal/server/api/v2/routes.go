@@ -213,6 +213,14 @@ var Routes = []apispec.Route{
 		Resp:     reflect.TypeFor[CreateGitHubRepoResp](),
 	},
 	{
+		Name:     "listGitHubOrgs",
+		Doc:      "Lists the GitHub organizations in which the signed-in user can create a repository.",
+		Method:   "GET",
+		Category: "Server",
+		Path:     "/api/caic/v2/server/repos/github/orgs",
+		Resp:     reflect.TypeFor[GitHubOrgsResp](),
+	},
+	{
 		Name:        "listRepoBranches",
 		Doc:         "Lists branches for a repository.",
 		Method:      "GET",

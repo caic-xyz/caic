@@ -357,6 +357,10 @@ sealed interface ErrorCode {
         override val value = "FORGE_LOGIN_REJECTED"
     }
     @Serializable
+    data object ForgeScopeMissing : ErrorCode {
+        override val value = "FORGE_SCOPE_MISSING"
+    }
+    @Serializable
     data object LoginAccountDisabled : ErrorCode {
         override val value = "LOGIN_ACCOUNT_DISABLED"
     }
@@ -367,10 +371,6 @@ sealed interface ErrorCode {
     @Serializable
     data object LoginNotAllowed : ErrorCode {
         override val value = "LOGIN_NOT_ALLOWED"
-    }
-    @Serializable
-    data object ForgeOwnerNotFound : ErrorCode {
-        override val value = "FORGE_OWNER_NOT_FOUND"
     }
     @Serializable
     data object NotFound : ErrorCode {
@@ -536,10 +536,10 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "UNAUTHORIZED" -> ErrorCode.Unauthorized
             "FORBIDDEN" -> ErrorCode.Forbidden
             "FORGE_LOGIN_REJECTED" -> ErrorCode.ForgeLoginRejected
+            "FORGE_SCOPE_MISSING" -> ErrorCode.ForgeScopeMissing
             "LOGIN_ACCOUNT_DISABLED" -> ErrorCode.LoginAccountDisabled
             "LOGIN_DECLINED" -> ErrorCode.LoginDeclined
             "LOGIN_NOT_ALLOWED" -> ErrorCode.LoginNotAllowed
-            "FORGE_OWNER_NOT_FOUND" -> ErrorCode.ForgeOwnerNotFound
             "NOT_FOUND" -> ErrorCode.NotFound
             "OAUTH_GRANT_NOT_FOUND" -> ErrorCode.OauthGrantNotFound
             "OAUTH_PROVIDER_UNAVAILABLE" -> ErrorCode.OauthProviderUnavailable
@@ -2578,6 +2578,13 @@ data class CreateGitHubRepoReq(
 data class CreateGitHubRepoResp(
     /** Git clone URL, in the protocol that the host's GitHub checkouts use. */
     val url: String,
+)
+
+/** GitHubOrgsResp is the response for GET /api/caic/v2/server/repos/github/orgs. */
+@Serializable
+data class GitHubOrgsResp(
+    /** Login names, sorted. */
+    val orgs: List<String>,
 )
 
 /** RepoBranchesResp is the response for GET /api/caic/v2/server/repos/branches. */

@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -33,12 +34,7 @@ func (w *importedTaskWiring) WireCIMonitoring(ctx context.Context, entry *taskmg
 	if primary == nil || checkout.Repository == nil {
 		return
 	}
-	f := w.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil {
-		if u, ok := w.authStore.FindByProvider(auth.Provider(checkout.Repository.ForgeKind)); ok {
-			f = w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), checkout.Repository.ForgeKind)
-		}
-	}
+	f := w.forgeFor(ctx, log, checkout.Repository)
 	if f == nil {
 		return
 	}
@@ -63,12 +59,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 	if primary == nil || checkout.Repository == nil {
 		return
 	}
-	f := w.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil {
-		if u, ok := w.authStore.FindByProvider(auth.Provider(checkout.Repository.ForgeKind)); ok {
-			f = w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), checkout.Repository.ForgeKind)
-		}
-	}
+	f := w.forgeFor(ctx, log, checkout.Repository)
 	if f == nil {
 		return
 	}
@@ -111,4 +102,20 @@ func importedHeadSHA(ctx context.Context, f forge.Forge, entry *taskmgr.Entry, r
 		return "", err
 	}
 	return sha, nil
+}
+
+// forgeFor returns a client for r, or nil without one. An import has no signed-in
+// user, so it falls back to the login of any user of the forge.
+func (w *importedTaskWiring) forgeFor(ctx context.Context, log *slog.Logger, r *repo.Repository) forge.Forge {
+	f, err := w.forgeMgr.ForgeForInfo(ctx, r)
+	if err == nil {
+		return f
+	}
+	if !errors.Is(err, forge.ErrNoCredential) {
+		log.WarnContext(ctx, "forge client unavailable", "repo", r.ForgeRepo, "err", err)
+	}
+	if u, ok := w.authStore.FindByProvider(auth.Provider(r.ForgeKind)); ok {
+		return w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), r.ForgeKind)
+	}
+	return nil
 }

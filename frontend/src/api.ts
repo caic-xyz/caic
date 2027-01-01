@@ -89,6 +89,7 @@ export const {
   listRepos,
   cloneRepo,
   createGitHubRepo,
+  listGitHubOrgs,
   listRepoBranches,
   botFixCI,
   botFixPR,

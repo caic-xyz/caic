@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,16 @@ func TestClient(t *testing.T) {
 				t.Errorf("request = %s, want %s", *got, want)
 			}
 		})
+		t.Run("organization", func(t *testing.T) {
+			t.Parallel()
+			c, got := serve(t, http.StatusCreated, `{"clone_url":"https://github.com/acme/app.git","ssh_url":"git@github.com:acme/app.git"}`)
+			if _, err := c.CreateRepo(t.Context(), "acme", "app", "", true); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(*got, "POST /orgs/acme/repos ") {
+				t.Errorf("request = %s, want the organization's path", *got)
+			}
+		})
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
 			t.Run("rejected", func(t *testing.T) {
@@ -89,16 +100,41 @@ func TestClient(t *testing.T) {
 					t.Fatalf("error = %v, want the reason from GitHub", err)
 				}
 			})
-			t.Run("unknown organization", func(t *testing.T) {
-				t.Parallel()
-				c, got := serve(t, http.StatusNotFound, `{"message":"Not Found"}`)
-				if _, err := c.CreateRepo(t.Context(), "acme", "app", "", true); !errors.Is(err, ErrOrgNotFound) {
-					t.Fatalf("error = %v, want ErrOrgNotFound", err)
+		})
+	})
+	t.Run("ListRepoOrgs", func(t *testing.T) {
+		t.Parallel()
+		serve := func(t *testing.T, scopes string, status int) *Client {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Oauth-Scopes", scopes)
+				w.WriteHeader(status)
+				if r.URL.Path != "/user/memberships/orgs" || r.URL.Query().Get("state") != "active" {
+					t.Errorf("unexpected request: %s", r.URL)
 				}
-				if !strings.HasPrefix(*got, "POST /orgs/acme/repos ") {
-					t.Errorf("request = %s, want the organization's path", *got)
-				}
-			})
+				_, _ = io.WriteString(w, `[
+					{"role":"member","organization":{"login":"acme"},"permissions":{"can_create_repository":true}},
+					{"role":"admin","organization":{"login":"unstated"}},
+					{"role":"member","organization":{"login":"locked"},"permissions":{"can_create_repository":false}}]`)
+			}))
+			t.Cleanup(srv.Close)
+			return NewClientForTest("token", srv.URL)
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			orgs, err := serve(t, "read:org, read:user, repo", http.StatusOK).ListRepoOrgs(t.Context())
+			if err != nil || !slices.Equal(orgs, []string{"acme", "unstated"}) {
+				t.Fatalf("organizations = %v, %v, want all but the one that denies creation", orgs, err)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			if _, err := serve(t, "read:user, repo", http.StatusForbidden).ListRepoOrgs(t.Context()); !errors.Is(err, ErrScopeMissing) {
+				t.Errorf("error = %v, want ErrScopeMissing", err)
+			}
+			// A GitHub App's token has no scopes, so a new sign-in does not help.
+			if _, err := serve(t, "", http.StatusForbidden).ListRepoOrgs(t.Context()); err == nil || errors.Is(err, ErrScopeMissing) {
+				t.Errorf("error = %v, want another error", err)
+			}
 		})
 	})
 	t.Run("GetCheckRuns", func(t *testing.T) {

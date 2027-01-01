@@ -717,9 +717,35 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	}, nil
 }
 
+// gitHubLoginRejected reports a token that GitHub no longer accepts. It is not
+// a 401, which tells the client that the caic session ended.
+func gitHubLoginRejected(err error) *api.Error {
+	return &api.Error{Status: http.StatusForbidden, Code: api.CodeForgeLoginRejected, Message: "GitHub rejected the token of this sign-in", Cause: err}
+}
+
+// listGitHubOrgs lists the organizations that createGitHubRepo accepts as the
+// owner for the request's user.
+func (h *serverHandlers) listGitHubOrgs(ctx context.Context, _ *api.EmptyReq) (*v2.GitHubOrgsResp, error) {
+	client, ok := h.forgeMgr.GitHubUserClient(ctx)
+	if !ok {
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "sign in with GitHub to list organizations"}
+	}
+	orgs, err := client.ListRepoOrgs(ctx)
+	switch {
+	case errors.Is(err, github.ErrTokenRejected):
+		return nil, gitHubLoginRejected(err)
+	case errors.Is(err, github.ErrScopeMissing):
+		return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForgeScopeMissing, Message: "this sign-in was granted without read:org", Cause: err}
+	case err != nil:
+		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to list the GitHub organizations", Cause: err}
+	}
+	slices.SortFunc(orgs, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return &v2.GitHubOrgsResp{Orgs: orgs}, nil
+}
+
 // createGitHubRepo creates a repository in the GitHub account of the request's
-// user, or in an organization. Cloning is a separate call, so a failed clone can be retried after the
-// repository exists.
+// user, or in an organization. Cloning is a separate call, so a failed clone can
+// be retried after the repository exists.
 func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGitHubRepoReq) (*v2.CreateGitHubRepoResp, error) {
 	client, ok := h.forgeMgr.GitHubUserClient(ctx)
 	if !ok {
@@ -729,21 +755,13 @@ func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGit
 	if _, err := cloneTarget(h.checkoutRoot, req.Name, "", h.checkouts); err != nil {
 		return nil, err
 	}
-	org := req.Owner
-	if u, ok := auth.UserFromContext(ctx); ok && strings.EqualFold(org, u.Username) {
-		org = ""
-	}
-	created, err := client.CreateRepo(ctx, org, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
+	created, err := client.CreateRepo(ctx, req.Owner, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
 	if err != nil {
 		if rejected, ok := errors.AsType[*github.RepoRejectedError](err); ok {
 			return nil, &api.Error{Status: http.StatusUnprocessableEntity, Code: api.CodeRepositoryRejected, Message: "GitHub rejected the repository", Details: map[string]any{"reason": rejected.Reason}, Cause: err}
 		}
-		// Not 401, which tells the client that the caic session ended.
 		if errors.Is(err, github.ErrTokenRejected) {
-			return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForgeLoginRejected, Message: "GitHub rejected the token of this sign-in", Cause: err}
-		}
-		if errors.Is(err, github.ErrOrgNotFound) {
-			return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeForgeOwnerNotFound, Message: "GitHub has no organization " + org + " for this sign-in", Cause: err}
+			return nil, gitHubLoginRejected(err)
 		}
 		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to create the GitHub repository", Cause: err}
 	}
@@ -950,6 +968,7 @@ func (h *serverHandlers) routes() http.Handler {
 	m.HandleFunc("GET /server/repos", handle(h.listRepos))
 	m.HandleFunc("POST /server/repos", handle(h.cloneRepo))
 	m.HandleFunc("POST /server/repos/github", handle(h.createGitHubRepo))
+	m.HandleFunc("GET /server/repos/github/orgs", handle(h.listGitHubOrgs))
 	m.HandleFunc("POST /server/update", handle(h.triggerUpdate))
 	m.HandleFunc("GET /server/repos/branches", h.handleListRepoBranches)
 	return m

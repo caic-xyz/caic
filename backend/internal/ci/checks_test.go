@@ -161,9 +161,8 @@ func BenchmarkFailureSummary(b *testing.B) {
 				b.SetBytes(4 * size)
 				b.ResetTimer()
 				for b.Loop() {
-					summary := FailureSummary(b.Context(), log, f, p, result).String()
-					if summary == "" {
-						b.Fatal("empty prompt")
+					if _, err := FailureSummary(b.Context(), log, f, p, result); err != nil {
+						b.Fatal(err)
 					}
 				}
 			})
@@ -187,7 +186,11 @@ func BenchmarkFailureSummaryRetainedHeap(b *testing.B) {
 				runtime.GC()
 				var before, after runtime.MemStats
 				runtime.ReadMemStats(&before)
-				summary := FailureSummary(b.Context(), log, f, p, result).String()
+				failure, err := FailureSummary(b.Context(), log, f, p, result)
+				if err != nil {
+					b.Fatal(err)
+				}
+				summary := failure.String()
 				runtime.GC()
 				runtime.ReadMemStats(&after)
 				b.ReportMetric(float64(max(after.HeapAlloc, before.HeapAlloc)-before.HeapAlloc), "retained-heap-B")
@@ -215,7 +218,11 @@ func BenchmarkFailurePromptRepairRetainedHeap(b *testing.B) {
 				runtime.GC()
 				var before, after runtime.MemStats
 				runtime.ReadMemStats(&before)
-				prompt := FailureSummary(b.Context(), log, f, p, result).ForPR("https://github.com/owner/repo/pull/123", 123, strings.Repeat("valid-branch-segment/", 100)+"fix")
+				failure, err := FailureSummary(b.Context(), log, f, p, result)
+				if err != nil {
+					b.Fatal(err)
+				}
+				prompt := failure.ForPR("https://github.com/owner/repo/pull/123", 123, strings.Repeat("valid-branch-segment/", 100)+"fix")
 				runtime.GC()
 				runtime.ReadMemStats(&after)
 				b.ReportMetric(float64(max(after.HeapAlloc, before.HeapAlloc)-before.HeapAlloc), "retained-heap-B")
@@ -303,72 +310,95 @@ func (p *ciProvider) GenSync(context.Context, genai.Messages, ...genai.GenOption
 	return genai.Result{Message: genai.NewTextMessage(text)}, p.err
 }
 
-func TestFailureSummaryBounded(t *testing.T) {
+func TestFailureSummary(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for range 300 {
-			if _, err := io.WriteString(w, strings.Repeat("output ", 1024)+"\n"); err != nil {
-				return
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for range 300 {
+				if _, err := io.WriteString(w, strings.Repeat("output ", 1024)+"\n"); err != nil {
+					return
+				}
 			}
+			_, _ = io.WriteString(w, "FAIL useful diagnostic\n")
+		}))
+		t.Cleanup(srv.Close)
+		client := github.NewClient("", ciLogRedirect{url: srv.URL})
+		for _, mode := range []string{"absent", "failed", "empty", "oversized"} {
+			t.Run(mode, func(t *testing.T) {
+				t.Parallel()
+				var p genai.Provider
+				switch mode {
+				case "failed":
+					p = &ciProvider{err: errors.New("unavailable")}
+				case "empty":
+					p = &ciProvider{}
+				case "oversized":
+					p = &ciProvider{text: "useful summary\n" + strings.Repeat("\u754c", 100000)}
+				}
+				checks := make([]forge.Check, 20)
+				for i := range checks {
+					checks[i] = forge.Check{Name: "tests", Owner: "owner", Repo: "repo", RunID: 1, JobID: int64(i + 1), Conclusion: forge.CheckRunConclusionFailure, Labels: []string{"linux"}}
+				}
+				summary, err := FailureSummary(t.Context(), logtest.New(t), client, p, forgecache.Result{Checks: checks})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := summary.String()
+				wrapped := summary.ForPR("https://github.com/owner/repo/pull/123", 123, strings.Repeat("valid-long-branch-segment/", 100)+"fix")
+				if len(wrapped) > 256<<10 {
+					t.Errorf("final repair prompt exceeds 256KiB: %d", len(wrapped))
+				}
+				for _, want := range []string{"https://github.com/owner/repo/pull/123", "branch name abbreviated", "and push the fix:", "remaining failing check(s) omitted", "https://github.com/owner/repo/actions/runs/1/job/1"} {
+					if !strings.Contains(wrapped, want) {
+						t.Errorf("repair prompt lost %q", want)
+					}
+				}
+				longURL := "https://example.com/" + strings.Repeat("nested/", 580) + "pull/123"
+				fullLink := summary.ForPR(longURL, 123, strings.Repeat("segment/", 100)+"fix")
+				if len(fullLink) > 256<<10 || !strings.Contains(fullLink, longURL) {
+					t.Error("repair wrapper lost bounded PR link or exceeded budget")
+				}
+				omittedLink := summary.ForPR(strings.Repeat("x", 5000), 123, "fix")
+				if !strings.Contains(omittedLink, "PR link omitted: too long") || len(omittedLink) > 256<<10 {
+					t.Error("oversized PR link omitted silently or exceeded budget")
+				}
+
+				if mode != "oversized" && !strings.Contains(wrapped, "FAIL useful diagnostic") {
+					t.Error("repair wrapper lost failure context")
+				}
+
+				if len(got) > maxFailurePromptBytes || !utf8.ValidString(got) {
+					t.Fatalf("invalid %d byte prompt", len(got))
+				}
+				for _, want := range []string{"https://github.com/owner/repo/actions/runs/1/job/1", "remaining failing check(s) omitted", "Please fix"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("missing %q", want)
+					}
+				}
+				if mode != "oversized" && !strings.Contains(got, "FAIL useful diagnostic") {
+					t.Error("missing diagnostic")
+				}
+			})
 		}
-		_, _ = io.WriteString(w, "FAIL useful diagnostic\n")
-	}))
-	t.Cleanup(srv.Close)
-	client := github.NewClient("", ciLogRedirect{url: srv.URL})
-	for _, mode := range []string{"absent", "failed", "empty", "oversized"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-			var p genai.Provider
-			switch mode {
-			case "failed":
-				p = &ciProvider{err: errors.New("unavailable")}
-			case "empty":
-				p = &ciProvider{}
-			case "oversized":
-				p = &ciProvider{text: "useful summary\n" + strings.Repeat("\u754c", 100000)}
-			}
-			checks := make([]forge.Check, 20)
-			for i := range checks {
-				checks[i] = forge.Check{Name: "tests", Owner: "owner", Repo: "repo", RunID: 1, JobID: int64(i + 1), Conclusion: forge.CheckRunConclusionFailure, Labels: []string{"linux"}}
-			}
-			summary := FailureSummary(t.Context(), logtest.New(t), client, p, forgecache.Result{Checks: checks})
-			got := summary.String()
-			wrapped := summary.ForPR("https://github.com/owner/repo/pull/123", 123, strings.Repeat("valid-long-branch-segment/", 100)+"fix")
-			if len(wrapped) > 256<<10 {
-				t.Errorf("final repair prompt exceeds 256KiB: %d", len(wrapped))
-			}
-			for _, want := range []string{"https://github.com/owner/repo/pull/123", "branch name abbreviated", "and push the fix:", "remaining failing check(s) omitted", "https://github.com/owner/repo/actions/runs/1/job/1"} {
-				if !strings.Contains(wrapped, want) {
-					t.Errorf("repair prompt lost %q", want)
-				}
-			}
-			longURL := "https://example.com/" + strings.Repeat("nested/", 580) + "pull/123"
-			fullLink := summary.ForPR(longURL, 123, strings.Repeat("segment/", 100)+"fix")
-			if len(fullLink) > 256<<10 || !strings.Contains(fullLink, longURL) {
-				t.Error("repair wrapper lost bounded PR link or exceeded budget")
-			}
-			omittedLink := summary.ForPR(strings.Repeat("x", 5000), 123, "fix")
-			if !strings.Contains(omittedLink, "PR link omitted: too long") || len(omittedLink) > 256<<10 {
-				t.Error("oversized PR link omitted silently or exceeded budget")
-			}
-
-			if mode != "oversized" && !strings.Contains(wrapped, "FAIL useful diagnostic") {
-				t.Error("repair wrapper lost failure context")
-			}
-
-			if len(got) > maxFailurePromptBytes || !utf8.ValidString(got) {
-				t.Fatalf("invalid %d byte prompt", len(got))
-			}
-			for _, want := range []string{"https://github.com/owner/repo/actions/runs/1/job/1", "remaining failing check(s) omitted", "Please fix"} {
-				if !strings.Contains(got, want) {
-					t.Errorf("missing %q", want)
-				}
-			}
-			if mode != "oversized" && !strings.Contains(got, "FAIL useful diagnostic") {
-				t.Error("missing diagnostic")
-			}
-		})
-	}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"You have exceeded a secondary rate limit."}`)
+		}))
+		t.Cleanup(srv.Close)
+		checks := []forge.Check{{Name: "tests", Owner: "owner", Repo: "repo", JobID: 1, Conclusion: forge.CheckRunConclusionFailure, Labels: []string{"linux"}}}
+		client := github.NewClient("", ciLogRedirect{url: srv.URL})
+		summary, err := FailureSummary(t.Context(), logtest.New(t), client, nil, forgecache.Result{Checks: checks})
+		if _, ok := errors.AsType[*forge.RateLimitError](err); !ok {
+			t.Errorf("error = %v, want a RateLimitError", err)
+		}
+		if got := summary.String(); !strings.Contains(got, "job log unavailable") {
+			t.Errorf("the prompt does not say that the log is missing:\n%s", got)
+		}
+	})
 }
 
 func TestFailureMetadataBounds(t *testing.T) {

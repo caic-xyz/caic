@@ -1314,7 +1314,13 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	}
 	if resp.Status != "blocked" {
 		if checkout, ok := s.checkouts.Checkout(syncPrimaryName); ok && checkout.Repository != nil {
-			if f := s.forgeMgr.ForgeForInfo(ctx, checkout.Repository); f != nil {
+			f, err := s.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
+			if errors.Is(err, forge.ErrNoCredential) {
+				s.log.WarnContext(ctx, "no forge client available; skipping PR flow", "task", t.ID, "repo", syncPrimaryName, "forge", checkout.Repository.ForgeKind)
+				return resp, nil
+			}
+			prNumber := 0
+			if err == nil {
 				ciInfo := ci.RepoInfo{
 					RelPath:    checkout.RelPath,
 					BaseBranch: checkout.BaseBranch,
@@ -1322,18 +1328,16 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 					ForgeOwner: checkout.Repository.ForgeOwner,
 					ForgeRepo:  checkout.Repository.ForgeRepo,
 				}
-				prNumber, err := s.ciSvc.StartPRFlow(ctx, entry, f, &ciInfo, syncPrimaryBranch, s.taskMgr.EffectiveBaseBranch(t))
-				if err != nil {
-					s.log.WarnContext(ctx, "create PR", "task", t.ID, "repo", checkout.Repository.ForgeRepo, "branch", syncPrimaryBranch, "err", err)
-					// Without a PR yet, the user must push again to get one.
-					if limit, ok := errors.AsType[*forge.RateLimitError](err); ok && t.Snapshot().ForgePR == 0 {
-						resp.PRRetryAt = apidto.FromTime(limit.ResetAt)
-					}
-				} else {
-					resp.PRNumber = prNumber
+				prNumber, err = s.ciSvc.StartPRFlow(ctx, entry, f, &ciInfo, syncPrimaryBranch, s.taskMgr.EffectiveBaseBranch(t))
+			}
+			if err != nil {
+				s.log.WarnContext(ctx, "create PR", "task", t.ID, "repo", checkout.Repository.ForgeRepo, "branch", syncPrimaryBranch, "err", err)
+				// Without a PR yet, the user must push again to get one.
+				if limit, ok := errors.AsType[*forge.RateLimitError](err); ok && t.Snapshot().ForgePR == 0 {
+					resp.PRRetryAt = apidto.FromTime(limit.ResetAt)
 				}
 			} else {
-				s.log.WarnContext(ctx, "no forge client available; skipping PR flow", "task", t.ID, "repo", syncPrimaryName, "forge", checkout.Repository.ForgeKind)
+				resp.PRNumber = prNumber
 			}
 		} else {
 			s.log.WarnContext(ctx, "repo not found in server list; skipping PR flow", "task", t.ID, "repo", syncPrimaryName)

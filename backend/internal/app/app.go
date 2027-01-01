@@ -232,6 +232,8 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 					return u + "/auth/github/callback"
 				},
 			)
+			// Lists the organizations in which the user can create a repository.
+			githubOAuth.Scopes = append(githubOAuth.Scopes, "read:org")
 		}
 		if cfg.GitLab.OAuthClientID != "" && cfg.GitLab.OAuthClientSecret != "" {
 			gitlabOAuth = oauthclient.NewGitLabConfig(

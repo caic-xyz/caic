@@ -10,6 +10,7 @@ declare const classes: {
   readonly "option": string;
   readonly "optional": string;
   readonly "row": string;
+  readonly "signIn": string;
   readonly "source": string;
   readonly "sources": string;
   readonly "title": string;

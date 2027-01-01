@@ -84,10 +84,10 @@ export type ErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
   | "FORGE_LOGIN_REJECTED"
+  | "FORGE_SCOPE_MISSING"
   | "LOGIN_ACCOUNT_DISABLED"
   | "LOGIN_DECLINED"
   | "LOGIN_NOT_ALLOWED"
-  | "FORGE_OWNER_NOT_FOUND"
   | "NOT_FOUND"
   | "OAUTH_GRANT_NOT_FOUND"
   | "OAUTH_PROVIDER_UNAVAILABLE"
@@ -141,10 +141,10 @@ export const ErrorCodeUnsupportedModel = "UNSUPPORTED_MODEL";
 export const ErrorCodeUnauthorized = "UNAUTHORIZED";
 export const ErrorCodeForbidden = "FORBIDDEN";
 export const ErrorCodeForgeLoginRejected = "FORGE_LOGIN_REJECTED";
+export const ErrorCodeForgeScopeMissing = "FORGE_SCOPE_MISSING";
 export const ErrorCodeLoginAccountDisabled = "LOGIN_ACCOUNT_DISABLED";
 export const ErrorCodeLoginDeclined = "LOGIN_DECLINED";
 export const ErrorCodeLoginNotAllowed = "LOGIN_NOT_ALLOWED";
-export const ErrorCodeForgeOwnerNotFound = "FORGE_OWNER_NOT_FOUND";
 export const ErrorCodeNotFound = "NOT_FOUND";
 export const ErrorCodeOauthGrantNotFound = "OAUTH_GRANT_NOT_FOUND";
 export const ErrorCodeOauthProviderUnavailable = "OAUTH_PROVIDER_UNAVAILABLE";
@@ -1228,6 +1228,12 @@ export interface CreateGitHubRepoReq {
 export interface CreateGitHubRepoResp {
   /** Git clone URL, in the protocol that the host's GitHub checkouts use. */
   url: string;
+}
+
+/** GitHubOrgsResp is the response for GET /api/caic/v2/server/repos/github/orgs. */
+export interface GitHubOrgsResp {
+  /** Login names, sorted. */
+  orgs: string[];
 }
 
 /** RepoBranchesResp is the response for GET /api/caic/v2/server/repos/branches. */

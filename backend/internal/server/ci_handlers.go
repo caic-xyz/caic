@@ -66,9 +66,9 @@ func (h *ciHandlers) handleGetCILog(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no repo info found"})
 		return
 	}
-	f := h.forgeMgr.ForgeForInfo(r.Context(), checkout.Repository)
-	if f == nil {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no forge token configured for this repo"})
+	f, err := h.forgeFor(r.Context(), checkout.Repository)
+	if err != nil {
+		writeError(r.Context(), w, err)
 		return
 	}
 
@@ -125,9 +125,9 @@ func (h *ciHandlers) fixCI(ctx context.Context, req *v2.BotFixCIReq) (*v2.Task, 
 	if checkout.Repository == nil {
 		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no repository metadata configured for this path"}
 	}
-	f := h.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no forge token configured for this repo"}
+	f, err := h.forgeFor(ctx, checkout.Repository)
+	if err != nil {
+		return nil, err
 	}
 
 	state, ok := h.repoStatus.StateFor(req.Repo)
@@ -153,7 +153,11 @@ func (h *ciHandlers) fixCI(ctx context.Context, req *v2.BotFixCIReq) (*v2.Task, 
 		}
 	}
 	result := forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
-	summary := ci.FailureSummary(ctx, h.log, f, h.provider, result)
+	// Do not start an agent turn without the logs that it needs.
+	summary, err := ci.FailureSummary(ctx, h.log, f, h.provider, result)
+	if err != nil {
+		return nil, fmt.Errorf("get CI logs: %w", err)
+	}
 
 	taskID, err := h.taskClient.CreateTask(ctx, task.CreateRequest{Repo: checkout.RelPath, Prompt: summary.String(), OwnerID: requestOwnerID(ctx)})
 	if err != nil {
@@ -200,9 +204,9 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v2.BotFixPRReq) (*v2.Status
 	if !ok || checkout.Repository == nil {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "repo not found"}
 	}
-	f := h.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no forge token configured for this repo"}
+	f, err := h.forgeFor(ctx, checkout.Repository)
+	if err != nil {
+		return nil, err
 	}
 
 	checks := snap.CIChecks
@@ -224,7 +228,11 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v2.BotFixPRReq) (*v2.Status
 		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoCIFailure, Message: "no failing CI checks"}
 	}
 	result := forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
-	summary := ci.FailureSummary(ctx, h.log, f, h.provider, result)
+	// Do not start an agent turn without the logs that it needs.
+	summary, err := ci.FailureSummary(ctx, h.log, f, h.provider, result)
+	if err != nil {
+		return nil, fmt.Errorf("get CI logs: %w", err)
+	}
 
 	prURL := f.PRURL(snap.ForgeOwner, snap.ForgeRepo, snap.ForgePR)
 	prompt := summary.ForPR(prURL, snap.ForgePR, primary.Branch)
@@ -233,6 +241,18 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v2.BotFixPRReq) (*v2.Status
 		return nil, fmt.Errorf("send input: %w", err)
 	}
 	return &v2.StatusResp{Status: "ok"}, nil
+}
+
+// forgeFor returns a client for r, or the API error that says why there is none.
+func (h *ciHandlers) forgeFor(ctx context.Context, r *repo.Repository) (forge.Forge, error) {
+	f, err := h.forgeMgr.ForgeForInfo(ctx, r)
+	if errors.Is(err, forge.ErrNoCredential) {
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no forge token configured for this repo", Cause: err}
+	}
+	if err != nil {
+		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to access the forge of this repo", Cause: err}
+	}
+	return f, nil
 }
 
 // routes returns the handler for CI repair triggers and CI log retrieval.

@@ -42,7 +42,7 @@ type testCIBackend struct {
 
 func (b *testCIBackend) GitHubApp() ci.GitHubAppClient { return b.forgeMgr.GitHubApp() }
 
-func (b *testCIBackend) ForgeForInfo(ctx context.Context, info *ci.RepoInfo) forge.Forge {
+func (b *testCIBackend) ForgeForInfo(ctx context.Context, info *ci.RepoInfo) (forge.Forge, error) {
 	return b.forgeMgr.ForgeForInfo(ctx, &repo.Repository{ForgeKind: info.ForgeKind, ForgeOwner: info.ForgeOwner, ForgeRepo: info.ForgeRepo})
 }
 

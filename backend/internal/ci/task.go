@@ -68,7 +68,8 @@ type TaskEntry interface {
 type Backend interface {
 	// Forge.
 	GitHubApp() GitHubAppClient
-	ForgeForInfo(ctx context.Context, info *RepoInfo) forge.Forge
+	// ForgeForInfo returns [forge.ErrNoCredential] without access to the repo.
+	ForgeForInfo(ctx context.Context, info *RepoInfo) (forge.Forge, error)
 
 	// Tasks.
 	CreateTask(ctx context.Context, req task.CreateRequest) (ksid.ID, error)

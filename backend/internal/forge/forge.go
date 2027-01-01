@@ -19,6 +19,9 @@ import (
 // because the token lacks access to the resource.
 var ErrNotFound = errors.New("not found")
 
+// ErrNoCredential reports that no configured credential gives access to a repo.
+var ErrNoCredential = errors.New("no forge credential")
+
 // Kind identifies the code hosting forge.
 type Kind string
 

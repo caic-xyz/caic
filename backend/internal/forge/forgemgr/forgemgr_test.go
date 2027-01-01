@@ -42,21 +42,21 @@ func TestManager(t *testing.T) {
 	t.Parallel()
 	t.Run("ForgeForInfo remembers only a missing installation", func(t *testing.T) {
 		t.Parallel()
-		app := &fakeApp{errs: map[string]error{"flaky": errors.New("timeout"), "private": forge.ErrNotFound}}
+		app := &fakeApp{errs: map[string]error{"limited": &forge.RateLimitError{}, "private": forge.ErrNotFound}}
 		m := New(logtest.New(t), "", "", app, NoOAuthTokenSource())
-		check := func(name string, found bool, lookups int) {
+		check := func(name string, want error, lookups int) {
 			info := &repo.Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "Owner", ForgeRepo: name}
-			if f := m.ForgeForInfo(t.Context(), info); (f != nil) != found || app.lookups != lookups {
-				t.Fatalf("%s: client = %v after %d lookups, want found %t after %d", name, f, app.lookups, found, lookups)
+			if f, err := m.ForgeForInfo(t.Context(), info); (f == nil) != (want != nil) || !errors.Is(err, want) || app.lookups != lookups {
+				t.Fatalf("%s: client = %v, %v after %d lookups, want error %v after %d", name, f, err, app.lookups, want, lookups)
 			}
 		}
-		check("private", false, 1)
-		check("private", false, 1)
-		check("flaky", false, 2)
-		delete(app.errs, "flaky")
+		check("private", forge.ErrNoCredential, 1)
+		check("private", forge.ErrNoCredential, 1)
+		check("limited", app.errs["limited"], 2)
+		delete(app.errs, "limited")
 		// Neither failure hides the owner's other repos.
-		check("flaky", true, 3)
-		check("other", true, 3)
+		check("limited", nil, 3)
+		check("other", nil, 3)
 	})
 	t.Run("GitHubUserClient ignores the server PAT", func(t *testing.T) {
 		t.Parallel()

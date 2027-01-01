@@ -176,8 +176,11 @@ type pollingWarningBackend struct {
 }
 
 func (b *pollingWarningBackend) ListActiveRepos(context.Context) []ci.RepoInfo { return b.repos }
-func (b *pollingWarningBackend) ForgeForInfo(context.Context, *ci.RepoInfo) forge.Forge {
-	return b.client
+func (b *pollingWarningBackend) ForgeForInfo(context.Context, *ci.RepoInfo) (forge.Forge, error) {
+	if b.client == nil {
+		return nil, forge.ErrNoCredential
+	}
+	return b.client, nil
 }
 func (b *pollingWarningBackend) SetRepoCIStatusIfChanged(string, string, forgecache.Result) bool {
 	return false

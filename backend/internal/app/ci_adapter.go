@@ -62,7 +62,7 @@ func (a *ciAdapter) ResolveWarning(ctx context.Context, category ci.WarningCateg
 func (a *ciAdapter) GitHubApp() ci.GitHubAppClient { return a.forgeMgr.GitHubApp() }
 
 // ForgeForInfo returns a forge client for the given RepoInfo.
-func (a *ciAdapter) ForgeForInfo(ctx context.Context, info *ci.RepoInfo) forge.Forge {
+func (a *ciAdapter) ForgeForInfo(ctx context.Context, info *ci.RepoInfo) (forge.Forge, error) {
 	r := &repo.Repository{
 		ForgeKind:  info.ForgeKind,
 		ForgeOwner: info.ForgeOwner,

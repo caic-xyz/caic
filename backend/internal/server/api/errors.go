@@ -31,14 +31,14 @@ const (
 	// token of the user's sign-in. The caic session is still valid.
 	CodeForgeLoginRejected ErrorCode = "FORGE_LOGIN_REJECTED"
 	CodeForgeNotConfigured ErrorCode = "FORGE_NOT_CONFIGURED"
-	// CodeForgeOwnerNotFound reports that the forge has no such organization,
-	// or hides it from the user's sign-in.
-	CodeForgeOwnerNotFound ErrorCode = "FORGE_OWNER_NOT_FOUND"
 	// CodeForgeRateLimited details carry resetAt, when the forge accepts
 	// requests again, in seconds since the Unix epoch.
 	CodeForgeRateLimited ErrorCode = "FORGE_RATE_LIMITED"
-	CodeHistoryExpired   ErrorCode = "HISTORY_EXPIRED"
-	CodeInternalError    ErrorCode = "INTERNAL_ERROR"
+	// CodeForgeScopeMissing reports that the user's sign-in was granted without
+	// a permission that the request needs. A new sign-in grants it.
+	CodeForgeScopeMissing ErrorCode = "FORGE_SCOPE_MISSING"
+	CodeHistoryExpired    ErrorCode = "HISTORY_EXPIRED"
+	CodeInternalError     ErrorCode = "INTERNAL_ERROR"
 	// CodeInvalidMount details carry the setting, cacheMappings or
 	// customMounts, and the index of its entry whose path md refuses.
 	CodeInvalidMount         ErrorCode = "INVALID_MOUNT"

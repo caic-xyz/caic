@@ -981,7 +981,9 @@ func Clone(ctx context.Context, log *slog.Logger, url, dir string, depth int) (*
 	defer cancel()
 	args := []string{"clone", "--depth", strconv.Itoa(depth), "--recurse-submodules", "--shallow-submodules", url, dir}
 	cmd := exec.CommandContext(cloneCtx, "git", args...) //nolint:gosec // args are validated by the HTTP boundary except URL, which is user input to git.
-	// Fail instead of waiting for credentials on the terminal of the server.
+	// Fail instead of waiting for an answer on the terminal of the server: the
+	// variable stops the prompts of git, and the detachment those of ssh.
+	detachTerminal(cmd)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

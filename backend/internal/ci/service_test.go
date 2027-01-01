@@ -464,9 +464,11 @@ type pollBackend struct {
 	status       forge.CIStatus
 }
 
-func (b *pollBackend) ListActiveRepos(context.Context) []RepoInfo          { return b.active }
-func (b *pollBackend) ListIdleRepos(context.Context) []RepoInfo            { return b.idle }
-func (b *pollBackend) ForgeForInfo(context.Context, *RepoInfo) forge.Forge { return &b.client }
+func (b *pollBackend) ListActiveRepos(context.Context) []RepoInfo { return b.active }
+func (b *pollBackend) ListIdleRepos(context.Context) []RepoInfo   { return b.idle }
+func (b *pollBackend) ForgeForInfo(context.Context, *RepoInfo) (forge.Forge, error) {
+	return &b.client, nil
+}
 func (b *pollBackend) SetRepoCIStatusIfChanged(_, _ string, result forgecache.Result) bool {
 	b.status = result.Status
 	return false

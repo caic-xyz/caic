@@ -7,6 +7,7 @@ package forgemgr
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -121,45 +122,45 @@ func (m *Manager) GitHubAppThrottle() http.RoundTripper {
 
 // ForgeForInfo returns the appropriate [forge.Forge] for the repo's remote, using
 // the configured tokens. Falls back to a GitHub App installation token when no
-// user OAuth token or PAT is available. Returns nil if no token is available.
-func (m *Manager) ForgeForInfo(ctx context.Context, info *repo.Repository) forge.Forge {
+// user OAuth token or PAT is available. It returns [forge.ErrNoCredential] when
+// none gives access to the repo, and another error when GitHub did not answer
+// for the app, such as a [*forge.RateLimitError].
+func (m *Manager) ForgeForInfo(ctx context.Context, info *repo.Repository) (forge.Forge, error) {
 	if f := m.ForgeFor(ctx, info.ForgeKind); f != nil {
-		return f
+		return f, nil
 	}
-	if info.ForgeKind == forge.KindGitHub && m.githubApp != nil {
-		installID := m.InstallationID(info.ForgeOwner)
-		if installID == 0 {
-			key := strings.ToLower(info.ForgeOwner + "/" + info.ForgeRepo)
+	if info.ForgeKind != forge.KindGitHub || m.githubApp == nil {
+		return nil, forge.ErrNoCredential
+	}
+	installID := m.InstallationID(info.ForgeOwner)
+	if installID == 0 {
+		key := strings.ToLower(info.ForgeOwner + "/" + info.ForgeRepo)
+		m.mu.Lock()
+		_, uninstalled := m.githubUninstalled[key]
+		m.mu.Unlock()
+		if uninstalled {
+			return nil, forge.ErrNoCredential
+		}
+		id, err := m.githubApp.RepoInstallation(ctx, info.ForgeOwner, info.ForgeRepo)
+		if errors.Is(err, forge.ErrNotFound) {
+			// Remember only a definitive answer; try again after any other
+			// failure. The owner can have the app on other repos.
 			m.mu.Lock()
-			_, uninstalled := m.githubUninstalled[key]
+			m.githubUninstalled[key] = struct{}{}
 			m.mu.Unlock()
-			if uninstalled {
-				return nil
-			}
-			id, err := m.githubApp.RepoInstallation(ctx, info.ForgeOwner, info.ForgeRepo)
-			if err != nil {
-				// Remember only a definitive answer; try again after any other
-				// failure. The owner can have the app on other repos.
-				if errors.Is(err, forge.ErrNotFound) {
-					m.mu.Lock()
-					m.githubUninstalled[key] = struct{}{}
-					m.mu.Unlock()
-				} else {
-					m.log.WarnContext(ctx, "look up GitHub App installation", "repo", key, "err", err)
-				}
-				return nil
-			}
-			m.StoreInstallationID(info.ForgeOwner, id)
-			installID = id
+			return nil, forge.ErrNoCredential
 		}
-		client, err := m.githubApp.ForgeClient(ctx, installID)
 		if err != nil {
-			m.log.WarnContext(ctx, "create GitHub App forge client", "err", err)
-			return nil
+			return nil, fmt.Errorf("look up GitHub App installation for %s: %w", key, err)
 		}
-		return client
+		m.StoreInstallationID(info.ForgeOwner, id)
+		installID = id
 	}
-	return nil
+	client, err := m.githubApp.ForgeClient(ctx, installID)
+	if err != nil {
+		return nil, fmt.Errorf("create GitHub App forge client: %w", err)
+	}
+	return client, nil
 }
 
 // ForgeFor returns a Forge client for the given kind.

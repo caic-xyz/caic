@@ -198,10 +198,10 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let Unauthorized = ErrorCode("UNAUTHORIZED")
     public static let Forbidden = ErrorCode("FORBIDDEN")
     public static let ForgeLoginRejected = ErrorCode("FORGE_LOGIN_REJECTED")
+    public static let ForgeScopeMissing = ErrorCode("FORGE_SCOPE_MISSING")
     public static let LoginAccountDisabled = ErrorCode("LOGIN_ACCOUNT_DISABLED")
     public static let LoginDeclined = ErrorCode("LOGIN_DECLINED")
     public static let LoginNotAllowed = ErrorCode("LOGIN_NOT_ALLOWED")
-    public static let ForgeOwnerNotFound = ErrorCode("FORGE_OWNER_NOT_FOUND")
     public static let NotFound = ErrorCode("NOT_FOUND")
     public static let OauthGrantNotFound = ErrorCode("OAUTH_GRANT_NOT_FOUND")
     public static let OauthProviderUnavailable = ErrorCode("OAUTH_PROVIDER_UNAVAILABLE")
@@ -2185,6 +2185,16 @@ public struct CreateGitHubRepoResp: Codable {
 
     public init(url: String) {
         self.url = url
+    }
+}
+
+/// GitHubOrgsResp is the response for GET /api/caic/v2/server/repos/github/orgs.
+public struct GitHubOrgsResp: Codable {
+    /// Login names, sorted.
+    public let orgs: [String]
+
+    public init(orgs: [String]) {
+        self.orgs = orgs
     }
 }
 

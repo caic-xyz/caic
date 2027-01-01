@@ -242,7 +242,8 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 	var failure FailurePrompt
 	if result.Status == forge.CIStatusFailure {
 		ciStatus = forge.CIStatusFailure
-		failure = FailureSummary(ctx, svc.log, f, svc.provider, result)
+		// The summary marks the logs that a rate limit withheld; the agent can still start.
+		failure, _ = FailureSummary(ctx, svc.log, f, svc.provider, result)
 		summary = failure.String()
 	} else {
 		// CI passed — attempt a squash merge.
@@ -554,15 +555,17 @@ func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
 			r.addFailure(info.RelPath, last.err, idle)
 			continue
 		}
-		f := r.svc.backend.ForgeForInfo(ctx, &info)
-		if f == nil {
+		f, err := r.svc.backend.ForgeForInfo(ctx, &info)
+		if errors.Is(err, forge.ErrNoCredential) {
 			r.noAccess = r.noAccess || !idle
 			continue
 		}
 		at := time.Now()
-		rctx, rcancel := context.WithTimeout(ctx, 60*time.Second)
-		err := r.svc.pollRepoCIOnce(rctx, info, f)
-		rcancel()
+		if err == nil {
+			rctx, rcancel := context.WithTimeout(ctx, 60*time.Second)
+			err = r.svc.pollRepoCIOnce(rctx, info, f)
+			rcancel()
+		}
 		if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
 			// Nothing was learned, so check again in the next round. The other repos of this forge fail alike; report the limit once.
 			if !r.rateLimited {

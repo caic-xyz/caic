@@ -1,6 +1,6 @@
 // Modal dialog that adds a repository: clones a URL, or first creates it on GitHub, in the signed-in user's account or an organization.
 
-import { createSignal, createUniqueId, For, type JSX, Show, splitProps } from "solid-js";
+import { createSignal, For, type JSX, Show, splitProps } from "solid-js";
 
 import type { RepoVisibility } from "@sdk/types.gen";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
@@ -10,6 +10,7 @@ import { api } from "../api";
 import { errorMessage } from "../errors";
 import Alert from "./Alert";
 import Button from "./Button";
+import { ControlSelect } from "./FormControls";
 import ModalDialog from "./ModalDialog";
 import styles from "./AddRepoDialog.module.css";
 
@@ -30,37 +31,50 @@ function normalizeName(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[^a-zA-Z0-9]+/, "");
 }
 
-function normalizeOwner(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]+/g, "").replace(/^[^a-zA-Z0-9]+/, "");
+// A sign-in from before caic requested read:org cannot list organizations.
+function lacksScope(cause: unknown): boolean {
+  return cause instanceof APIError && cause.code === "FORGE_SCOPE_MISSING";
 }
 
 export default function AddRepoDialog() {
   const s = useAppState();
-  const ownersID = createUniqueId();
   let form!: HTMLFormElement;
   const [source, setSource] = createSignal<RepoSource>("clone");
   const [url, setURL] = createSignal("");
   const [path, setPath] = createSignal("");
   const [name, setName] = createSignal("");
   const [owner, setOwner] = createSignal("");
+  const [orgs, setOrgs] = createSignal<readonly string[]>([]);
+  const [orgsLoading, setOrgsLoading] = createSignal(false);
+  const [orgsError, setOrgsError] = createSignal<{ cause: unknown } | null>(null);
+  let orgsLoaded = false;
   const [description, setDescription] = createSignal("");
   const [visibility, setVisibility] = createSignal<RepoVisibility>("private");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<ErrorMessage | null>(null);
   const creating = () => source() === "create";
   const title = () => (s.gitHubAccount() === null ? "Clone Repository" : "Add Repository");
-  // Listing the user's organizations needs a permission that the sign-in does not request, so suggest the owners of
-  // the GitHub repositories that caic already has.
-  const knownOwners = () => {
-    // remoteURL is the browse URL, https://github.com/<owner>/<name>.
-    const owners = s.repos().flatMap((repo) => (repo.forge === "github" ? [repo.remoteURL?.split("/")[3]] : []));
-    return [...new Set(owners)].filter((login) => login && login !== s.gitHubAccount()).sort();
-  };
   const canSubmit = () => !busy() && (creating() ? name() : url().trim()) !== "";
 
   function selectSource(value: RepoSource) {
     setSource(value);
     setError(null);
+    if (creating()) void loadOrgs();
+  }
+
+  // A failure leaves the user's own account; choosing the source again retries.
+  async function loadOrgs() {
+    if (orgsLoaded || orgsLoading()) return;
+    setOrgsLoading(true);
+    setOrgsError(null);
+    try {
+      setOrgs((await api.listGitHubOrgs()).orgs);
+      orgsLoaded = true;
+    } catch (cause: unknown) {
+      setOrgsError({ cause });
+    } finally {
+      setOrgsLoading(false);
+    }
   }
 
   // After creating a repository, the dialog moves to cloning its URL, so a retry after a failed clone does not create
@@ -91,10 +105,8 @@ export default function AddRepoDialog() {
     } catch (e: unknown) {
       setError(errorMessage(e, action));
       setBusy(false);
-      // Disabling the fields dropped the focus. Return it to the one to correct: the first, unless GitHub refused the
-      // owner.
-      const field = e instanceof APIError && e.code === "FORGE_OWNER_NOT_FOUND" ? "[name='owner']" : "[type='text']";
-      form.querySelector<HTMLInputElement>(`input${field}`)?.focus();
+      // Disabling the fields dropped the focus. The first one, the name or the URL, is the one to correct.
+      form.querySelector<HTMLInputElement>("input[type='text']")?.focus();
     }
   }
 
@@ -170,25 +182,35 @@ export default function AddRepoDialog() {
               spellcheck={false}
               disabled={busy()}
             />
-            <Field
-              label="Owner"
-              optional
-              name="owner"
-              value={owner()}
-              onValue={setOwner}
-              normalize={normalizeOwner}
-              maxLength={100}
-              placeholder={s.gitHubAccount() ?? ""}
-              list={ownersID}
-              autocomplete="off"
-              autocapitalize="none"
-              spellcheck={false}
-              disabled={busy()}
-            />
-            <datalist id={ownersID}>
-              <For each={knownOwners()}>{(login) => <option value={login} />}</For>
-            </datalist>
+            <label class={styles.label}>
+              Owner
+              <ControlSelect value={owner()} onChange={(e) => setOwner(e.currentTarget.value)} disabled={busy()}>
+                <option value="">{s.gitHubAccount()}</option>
+                <For each={orgs()}>
+                  {(org) => (
+                    <option value={org} selected={org === owner()}>
+                      {org}
+                    </option>
+                  )}
+                </For>
+                <Show when={orgsLoading()}>
+                  <option disabled>Loading organizations…</option>
+                </Show>
+              </ControlSelect>
+            </label>
           </div>
+          <Show when={orgsError()}>
+            {(e) => (
+              <Show
+                when={lacksScope(e().cause)}
+                fallback={<Alert error={errorMessage(e().cause, "list your organizations")} />}
+              >
+                <a class={styles.signIn} href="/auth/github/start?next=%2F" rel="external">
+                  Sign in with GitHub again to list your organizations
+                </a>
+              </Show>
+            )}
+          </Show>
           <Field
             label="Description"
             optional

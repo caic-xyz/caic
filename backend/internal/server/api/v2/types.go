@@ -1816,6 +1816,11 @@ func (r *CreateGitHubRepoReq) Validate() error {
 	}
 }
 
+// GitHubOrgsResp is the response for GET /api/caic/v2/server/repos/github/orgs.
+type GitHubOrgsResp struct {
+	Orgs []string `json:"orgs"` // Login names, sorted.
+}
+
 // CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.
 type CreateGitHubRepoResp struct {
 	URL string `json:"url"` // Git clone URL, in the protocol that the host's GitHub checkouts use.

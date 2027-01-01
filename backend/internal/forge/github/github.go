@@ -35,7 +35,8 @@ type Client struct {
 }
 
 // NewClient returns a Client that authenticates with token and throttles/retries
-// via throttle. The transport chain is: Header → Retry → throttle.
+// via throttle. The transport chain is: Header → RateLimitReporter →
+// Retry → throttle.
 // When token is empty, requests are unauthenticated (lower rate limits).
 func NewClient(token string, throttle http.RoundTripper) *Client {
 	h := http.Header{
@@ -62,8 +63,7 @@ func NewClient(token string, throttle http.RoundTripper) *Client {
 //
 // It returns a [*RepoRejectedError] when GitHub refuses the repository, such as
 // for a name already in use or an organization that restricts who creates
-// repositories, [ErrOrgNotFound] when org is not an organization that the token
-// can see, and [ErrTokenRejected] when the token is no longer valid.
+// repositories, and [ErrTokenRejected] when the token is no longer valid.
 func (c *Client) CreateRepo(ctx context.Context, org, name, description string, private bool) (CreatedRepo, error) {
 	payload, err := json.Marshal(createRepoRequest{Name: name, Description: description, Private: private, AutoInit: true})
 	if err != nil {
@@ -86,13 +86,11 @@ func (c *Client) CreateRepo(ctx context.Context, org, name, description string, 
 	if err != nil {
 		return CreatedRepo{}, err
 	}
-	switch {
-	case resp.StatusCode == http.StatusCreated:
-	case resp.StatusCode == http.StatusUnauthorized:
+	switch resp.StatusCode {
+	case http.StatusCreated:
+	case http.StatusUnauthorized:
 		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrTokenRejected, data)
-	case resp.StatusCode == http.StatusNotFound && org != "":
-		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrOrgNotFound, data)
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnprocessableEntity:
+	case http.StatusForbidden, http.StatusUnprocessableEntity:
 		var r errorResponse
 		if err := json.Unmarshal(data, &r); err != nil {
 			return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, err)
@@ -109,6 +107,28 @@ func (c *Client) CreateRepo(ctx context.Context, org, name, description string, 
 		return CreatedRepo{}, errors.New("github create repo: response has no clone URL")
 	}
 	return CreatedRepo{HTTPSURL: r.CloneURL, SSHURL: r.SSHURL}, nil
+}
+
+// ListRepoOrgs returns the organizations of the token's owner, without those in
+// which GitHub states that they cannot create a repository. It returns [ErrScopeMissing] when the token was granted
+// without read:org, which GitHub requires to list them, and [ErrTokenRejected]
+// when the token is no longer valid.
+func (c *Client) ListRepoOrgs(ctx context.Context) ([]string, error) {
+	var orgs []string
+	for page := 1; ; page++ {
+		memberships, next, err := c.orgMembershipPage(ctx, page)
+		if err != nil {
+			return nil, fmt.Errorf("github list organizations: %w", err)
+		}
+		for i := range memberships {
+			if m := &memberships[i]; m.Permissions == nil || m.Permissions.CanCreateRepository {
+				orgs = append(orgs, m.Organization.Login)
+			}
+		}
+		if !next {
+			return orgs, nil
+		}
+	}
 }
 
 // CreatePR creates a pull request on GitHub and returns its metadata.
@@ -459,6 +479,36 @@ func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, an
 	return c.getCheckPage(reqCtx, url, page, annotations)
 }
 
+// orgMembershipPage returns one page of the active memberships, and whether
+// another one follows.
+func (c *Client) orgMembershipPage(ctx context.Context, page int) ([]orgMembership, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/user/memberships/orgs?state=active&per_page=100&page=%d", c.apiBase(), page), http.NoBody)
+	if err != nil {
+		return nil, false, err
+	}
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, false, ErrTokenRejected
+	}
+	// Only the token of an OAuth app has scopes; one of a GitHub App has
+	// permissions, which signing in again does not change.
+	if scopes := resp.Header.Get("X-Oauth-Scopes"); scopes != "" && !orgScope.MatchString(scopes) {
+		return nil, false, ErrScopeMissing
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	var out []orgMembership
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 4<<20), &out); err != nil {
+		return nil, false, err
+	}
+	return out, slices.ContainsFunc(resp.Header.Values("Link"), nextPageLink.MatchString), nil
+}
+
 // getCheckPage uses GitHub's next-page relation and constructs each request at
 // the configured API origin so pagination cannot send credentials elsewhere.
 func (c *Client) getCheckPage(ctx context.Context, url string, page int, dst any) (bool, error) {
@@ -493,8 +543,12 @@ func (c *Client) apiBase() string {
 // ErrTokenRejected reports that the token is revoked, expired, or invalid.
 var ErrTokenRejected = errors.New("token rejected")
 
-// ErrOrgNotFound reports that GitHub shows the token no such organization.
-var ErrOrgNotFound = errors.New("organization not found")
+// ErrScopeMissing reports that the token was granted without a scope that the
+// request needs. A new sign-in grants it.
+var ErrScopeMissing = errors.New("token lacks a scope")
+
+// orgScope matches a scope that lets a token read organization memberships.
+var orgScope = regexp.MustCompile(`\b(read|write|admin):org\b`)
 
 // RepoRejectedError reports that GitHub refused to create a repository.
 type RepoRejectedError struct {
@@ -524,6 +578,21 @@ type createRepoRequest struct {
 type createRepoResponse struct {
 	CloneURL string `json:"clone_url"`
 	SSHURL   string `json:"ssh_url"`
+}
+
+// orgMembership is the relevant subset of a GitHub organization membership.
+type orgMembership struct {
+	Organization orgLogin `json:"organization"`
+	// Permissions is optional in GitHub's schema, and absent from its example.
+	Permissions *orgPermissions `json:"permissions"`
+}
+
+type orgLogin struct {
+	Login string `json:"login"`
+}
+
+type orgPermissions struct {
+	CanCreateRepository bool `json:"can_create_repository"`
 }
 
 // errorResponse is the relevant subset of a GitHub failure.

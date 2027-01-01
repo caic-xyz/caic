@@ -729,14 +729,15 @@ func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolRe
 		dest = "main"
 	}
 	var head, tail string
+	if !resp.PRRetryAt.IsZero() {
+		tail = fmt.Sprintf("Its pull request was not created: the Git host refuses requests until %s. Push again then.", resp.PRRetryAt.AsTime().Format(time.RFC3339))
+	}
 	switch {
 	case resp.Status == "blocked":
 		head = fmt.Sprintf("Did not push task #%d to %s: blocked by safety issues:", num, dest)
 		tail = "Retry with force to push anyway."
-	case !resp.PRRetryAt.IsZero():
-		return mcp.TextToolResult(fmt.Sprintf("Pushed task #%d to %s, but did not create its pull request: the Git host refuses requests until %s. Push again then.", num, dest, resp.PRRetryAt.AsTime().Format(time.RFC3339)))
 	case len(resp.SafetyIssues) == 0:
-		return mcp.TextToolResult(fmt.Sprintf("Pushed task #%d to %s.", num, dest))
+		head = fmt.Sprintf("Pushed task #%d to %s.", num, dest)
 	default:
 		head = fmt.Sprintf("Pushed task #%d to %s despite safety issues:", num, dest)
 	}

@@ -32,6 +32,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/server/repos` | Lists all discovered repositories. |  | `Repo[]` |
 | POST | `/api/caic/v2/server/repos` | Clones a repository into the server's root directory. | `CloneRepoReq` | `Repo` |
 | POST | `/api/caic/v2/server/repos/github` | Creates a repository with a README in the signed-in user's GitHub account. Clone it with cloneRepo. | `CreateGitHubRepoReq` | `CreateGitHubRepoResp` |
+| GET | `/api/caic/v2/server/repos/github/orgs` | Lists the GitHub organizations in which the signed-in user can create a repository. |  | `GitHubOrgsResp` |
 | GET | `/api/caic/v2/server/repos/branches` | Lists branches for a repository. |  | `RepoBranchesResp` |
 
 ## Auth
@@ -140,10 +141,10 @@ All errors return:
 | 401 | `UNAUTHORIZED` |
 | 403 | `FORBIDDEN` |
 | 403 | `FORGE_LOGIN_REJECTED` |
+| 403 | `FORGE_SCOPE_MISSING` |
 | 403 | `LOGIN_ACCOUNT_DISABLED` |
 | 403 | `LOGIN_DECLINED` |
 | 403 | `LOGIN_NOT_ALLOWED` |
-| 404 | `FORGE_OWNER_NOT_FOUND` |
 | 404 | `NOT_FOUND` |
 | 404 | `OAUTH_GRANT_NOT_FOUND` |
 | 404 | `OAUTH_PROVIDER_UNAVAILABLE` |
@@ -259,10 +260,10 @@ ErrorCode is a machine-readable API error identifier.
 | `UNAUTHORIZED` |  |
 | `FORBIDDEN` |  |
 | `FORGE_LOGIN_REJECTED` |  |
+| `FORGE_SCOPE_MISSING` |  |
 | `LOGIN_ACCOUNT_DISABLED` |  |
 | `LOGIN_DECLINED` |  |
 | `LOGIN_NOT_ALLOWED` |  |
-| `FORGE_OWNER_NOT_FOUND` |  |
 | `NOT_FOUND` |  |
 | `OAUTH_GRANT_NOT_FOUND` |  |
 | `OAUTH_PROVIDER_UNAVAILABLE` |  |
@@ -1241,6 +1242,14 @@ CreateGitHubRepoResp is the response for POST /api/caic/v2/server/repos/github.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `url` | `string` | Git clone URL, in the protocol that the host's GitHub checkouts use. | yes |
+
+### GitHubOrgsResp
+
+GitHubOrgsResp is the response for GET /api/caic/v2/server/repos/github/orgs.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `orgs` | `string[]` | Login names, sorted. | yes |
 
 ### RepoBranchesResp
 

@@ -4,6 +4,7 @@ package ci
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -67,7 +68,10 @@ type FailurePrompt struct{ text string }
 // Full logs remain available through job links. When the aggregate budget is
 // exhausted, remaining checks are counted explicitly rather than fetched and
 // retained. LLM failure and oversized responses follow the same excerpt budget.
-func FailureSummary(ctx context.Context, log *slog.Logger, f forge.Forge, provider genai.Provider, result forgecache.Result) FailurePrompt {
+//
+// The prompt is usable even with an error, which is the [*forge.RateLimitError]
+// that withheld job logs from it.
+func FailureSummary(ctx context.Context, log *slog.Logger, f forge.Forge, provider genai.Provider, result forgecache.Result) (FailurePrompt, error) {
 	if log == nil {
 		panic("logger is required")
 	}
@@ -80,6 +84,7 @@ func FailureSummary(ctx context.Context, log *slog.Logger, f forge.Forge, provid
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s CI: %d check(s) failed:\n", failureMetadata(f.Name(), 128), failed)
 	included := 0
+	var limited error
 	// Leave enough room for an omitted-check count, cancellation and instruction.
 	const footerBudget = 256
 	for i := range result.Checks {
@@ -112,6 +117,9 @@ func FailureSummary(ctx context.Context, log *slog.Logger, f forge.Forge, provid
 			fetched, err := f.GetJobLog(ctx, c.Owner, c.Repo, c.JobID, true)
 			if err != nil {
 				log.WarnContext(ctx, "CI job log unavailable", "job", c.JobID, "err", err)
+				if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
+					limited = err
+				}
 				text = "(job log unavailable: " + failureMetadata(err.Error(), 1024) + ")"
 			} else {
 				text = forge.LimitLogExcerpt(fetched, forge.MaxLogExcerptBytes)
@@ -130,7 +138,7 @@ func FailureSummary(ctx context.Context, log *slog.Logger, f forge.Forge, provid
 		fmt.Fprintf(&sb, "\n[%d remaining failing check(s) omitted from this prompt; consult the forge CI results.]\n", omitted)
 	}
 	sb.WriteString("\nPlease fix the failures above.")
-	return FailurePrompt{text: sb.String()}
+	return FailurePrompt{text: sb.String()}, limited
 }
 
 // String returns the failure prompt for direct injection or default-branch repair.

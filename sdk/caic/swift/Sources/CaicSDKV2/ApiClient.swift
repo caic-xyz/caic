@@ -489,6 +489,10 @@ public final class ApiClient {
     public func createGitHubRepo(req: CreateGitHubRepoReq) async throws -> CreateGitHubRepoResp {
         try await request("POST", path: "/api/caic/v2/server/repos/github", body: try encoder.encode(req))
     }
+    /// Lists the GitHub organizations in which the signed-in user can create a repository.
+    public func listGitHubOrgs() async throws -> GitHubOrgsResp {
+        try await request("GET", path: "/api/caic/v2/server/repos/github/orgs")
+    }
     /// Lists branches for a repository.
     public func listRepoBranches(repo: String) async throws -> RepoBranchesResp {
         try await request("GET", path: "/api/caic/v2/server/repos/branches?repo=\(repo.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")

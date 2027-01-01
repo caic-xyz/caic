@@ -13,3 +13,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `snapshot.go`: Git targets and ordered snapshots preserve repository summaries and identify clean task branches.
 - `submodule.go`: Resolve pinned submodule graphs from host object stores for child-first publication.
 - `submodule_test.go`: Tests pinned dependency publication independently of mutable checkout topology.
+- `terminal_unix.go`: Detaches a child process from the server's controlling terminal on Unix hosts.
+- `terminal_windows.go`: Leaves child processes attached to the server's console on Windows hosts.
