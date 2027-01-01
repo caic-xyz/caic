@@ -224,7 +224,7 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	}
 	cfg.Runtime.SkipWarmup = true
 	cfg.FakeCI = smoketest.SimulateCI
-	cfg.UsageFetchers = smoketest.UsageFetchers(visualFixtures)
+	cfg.UsageFetchers = smoketest.UsageFetchers()
 
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", addr)

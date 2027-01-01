@@ -20,5 +20,4 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `runtime_test.go`: Tests for fake agent, runtime, and repository fixtures used by smoke and e2e tests.
 - `smoke_test.go`: Smoke tests group real md lifecycle, native replay, submodule synchronization, pushes, and container-free helper checks.
 - `usage.go`: Fake usage providers that return canned quota data for smoke and e2e tests.
-- `usage_test.go`: Tests deterministic usage-provider fixtures for smoke and e2e tests.
 - `vnc.go`: Minimal VNC (RFB) server that serves a fake IDE screenshot for e2e

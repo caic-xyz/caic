@@ -16,8 +16,8 @@ glasses cards in `TestGlassesScreenshots` in
 into a directory, such as the website's `public/videos`, in landscape and in
 portrait for phones, each in both themes; add `--draft` for quick previews. Do
 not commit videos here. Change the story in
-[tests/gen-tour.spec.ts](tests/gen-tour.spec.ts), and the camera, cursor, and
-caption styling in [tour.ts](tour.ts).
+[tests/gen-tour.spec.ts](tests/gen-tour.spec.ts), and the camera, cursor,
+caption styling, and phone frame in [tour.ts](tour.ts).
 
 Run one video encoder at a time, in the script and by hand: each AV1 encoder
 takes gigabytes of memory, and several at once run the machine out of it.

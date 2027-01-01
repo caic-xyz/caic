@@ -75,6 +75,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/voice-mobile.spec.ts`: Browser coverage for voice setup focus, choices, microphone recovery, native focus, mobile task navigation, and the mobile prompt above the voice panel.
 - `tests/voice-setup.spec.ts`: Exercises production voice discovery and JS/CSS setup recovery through keyboard retry.
 - `tests/widget.spec.ts`: E2E tests for generative UI widget rendering.
-- `tour.ts`: Composes the product tour: a timeline of interface stills with a camera, a cursor, and captions, rendered frame by frame.
+- `tour.ts`: Composes the product tour: a timeline of interface stills with a camera, a cursor, captions, and a phone frame, rendered frame by frame.
 - `visual-fixtures.ts`: Deterministic API fixtures and timing rules for documentation resource charts, usage trends, and turns.
 - `visual.ts`: Deterministic browser setup and paired appearance captures for documentation screenshots.

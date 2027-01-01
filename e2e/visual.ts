@@ -13,6 +13,7 @@ import type {
   ImageRefreshStatus,
   ServerHealth,
   Task,
+  UsageResp,
 } from "../sdk/caic/ts/v2/types.gen";
 import {
   resourceHistory,
@@ -212,6 +213,8 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   // bodies and payload-free metadata to the same deterministic raw positions.
   // The health events are replaced too: the server samples the real host, so a
   // capture would record whichever CPU level the machine happened to report.
+  // The server also tints a provider by the real hour's pricing; the fixed
+  // clock is off-peak.
   const fixtures = {
     apiPrefix: API_PREFIX,
     samples: toWire(resourceHistory()) as Wire<EventStats[]>,
@@ -330,9 +333,21 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         const pathname = new URL(url, location.href).pathname;
         if (pathname === `${apiPrefix}/tasks/events`) {
           this.addEventListener("message", (event) => {
-            const value = JSON.parse(event.data) as { kind?: string; health?: unknown };
-            if (value.kind !== "health") return;
-            value.health = health;
+            const value = JSON.parse(event.data) as {
+              kind?: string;
+              health?: unknown;
+              usage?: Wire<UsageResp>;
+            };
+            if (value.kind === "health") {
+              value.health = health;
+            } else if (value.kind === "usage") {
+              for (const provider of value.usage?.providers ?? []) {
+                if (provider.pricingPhase) provider.pricingPhase = "off-peak";
+                delete provider.pricingTransitionAt;
+              }
+            } else {
+              return;
+            }
             Object.defineProperty(event, "data", { value: JSON.stringify(value) });
           });
           return;

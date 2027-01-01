@@ -218,6 +218,10 @@ test("generate the product tour", async ({ page, api, browser }) => {
     const shot = async (colorScheme: TourTheme) => {
       await page.emulateMedia({ colorScheme });
       await waitForVisualReadiness(page);
+      // The voice bar mounts after the page, on every load.
+      if (portrait) {
+        await expect(page.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
+      }
       return page.screenshot({ animations: "disabled", caret: "hide" });
     };
     return { dark: await shot("dark"), light: await shot("light") };
@@ -238,9 +242,6 @@ test("generate the product tour", async ({ page, api, browser }) => {
   await resizeViewport(page, tourWindow);
   await page.goto("/");
   await expect(page.locator("[data-task-id]")).toHaveCount(others.length);
-  if (portrait) {
-    await expect(page.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
-  }
   const input = page.getByTestId("prompt-input");
   const top = { x: 0, y: 40, width: 800, height: 440 };
 

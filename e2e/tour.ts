@@ -1,4 +1,4 @@
-// Composes the product tour: a timeline of interface stills with a camera, a cursor, and captions, rendered frame by frame.
+// Composes the product tour: a timeline of interface stills with a camera, a cursor, captions, and a phone frame, rendered frame by frame.
 import type { Browser } from "@playwright/test";
 import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -41,10 +41,12 @@ const canvas = {
   width: tourWindow.width + 2 * border.margin,
   height: windowTop + tourWindow.height + (portrait ? phone.gesture + phone.bezel + 10 : 24),
 };
+/** bottomBar is the color of the app's voice bar, which the gesture bar continues. */
 const palettes = {
   light: {
     canvas: "#dbe5f0",
     bezel: "#1b2735",
+    bottomBar: "#dce6f1",
     window: "#f4f7fb",
     text: "#1b2735",
     press: "#1864a9",
@@ -53,6 +55,7 @@ const palettes = {
   dark: {
     canvas: "#222d39",
     bezel: "#4a5a6b",
+    bottomBar: "#202b36",
     window: "#131920",
     text: "#eef5fc",
     press: "#7ebcff",
@@ -117,7 +120,9 @@ const stage = (theme: TourTheme) => `<!doctype html>
     width: ${tourWindow.width + 2 * phone.bezel}px; height: ${tourWindow.height + phone.status + phone.gesture + 2 * phone.bezel}px;
     display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
     border: ${phone.bezel}px solid ${palettes[theme].bezel}; border-radius: ${phone.radius}px;
-    background: ${palettes[theme].window}; box-shadow: 0 6px 20px ${palettes[theme].shadow};
+    background: ${palettes[theme].window};
+    /* It fades out before the canvas ends, which would otherwise cut it into a visible edge. */
+    box-shadow: 0 2px 7px ${palettes[theme].shadow};
     color: ${palettes[theme].text}; font: 600 12px "DejaVu Sans";
   }
   #status { height: ${phone.status}px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; }
@@ -125,8 +130,7 @@ const stage = (theme: TourTheme) => `<!doctype html>
   #status span:last-child { justify-content: end; }
   #status i { width: 11px; height: 11px; border-radius: 50%; background: #000; }
   #status svg { width: 15px; height: 15px; fill: currentcolor; }
-  /* It continues the color of the app's bottom bar. */
-  #gesture { height: ${phone.gesture}px; display: grid; place-items: center; background: ${palettes[theme].canvas}; }
+  #gesture { height: ${phone.gesture}px; display: grid; place-items: center; background: ${palettes[theme].bottomBar}; }
   #gesture i { width: 108px; height: 4px; border-radius: 2px; background: currentcolor; }
   #scene { position: absolute; inset: 0; transform-origin: 0 0; }
   #scene img { position: absolute; width: ${tourWindow.width}px; height: ${tourWindow.height}px; }

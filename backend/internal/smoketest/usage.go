@@ -10,19 +10,19 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
-// fakeFetcher implements usage.ProviderFetcher with a static response.
+// fakeFetcher implements usage.ProviderFetcher for an account with static usage.
 type fakeFetcher struct {
 	provider agent.QuotaProvider
-	label    string
 	authKind usage.AuthKind
-	resp     usage.ProviderQuota
+	limits   []usage.QuotaRateLimit
+	balance  usage.QuotaBalance
 }
 
 // Provider implements usage.ProviderFetcher.
 func (f *fakeFetcher) Provider() agent.QuotaProvider { return f.provider }
 
 // Label implements usage.ProviderFetcher.
-func (f *fakeFetcher) Label() string { return f.label }
+func (f *fakeFetcher) Label() string { return f.provider.String() }
 
 // AuthKind implements usage.ProviderFetcher.
 func (f *fakeFetcher) AuthKind() usage.AuthKind { return f.authKind }
@@ -32,77 +32,42 @@ func (f *fakeFetcher) UsageURL() string { return "https://example.com" }
 
 // Get implements usage.ProviderFetcher.
 func (f *fakeFetcher) Get(_ context.Context) *usage.ProviderQuota {
-	resp := f.resp
-	resp.FetchedAt = time.Now()
-	return &resp
+	return &usage.ProviderQuota{
+		Provider:   f.provider,
+		Label:      f.Label(),
+		AuthKind:   f.authKind,
+		FetchedAt:  time.Now(),
+		RateLimits: f.limits,
+		Balance:    f.balance,
+	}
 }
 
-// UsageFetchers returns canned provider usage for smoke and e2e tests. Visual
-// fixtures preserve the legacy provider set used by tracked screenshots.
-func UsageFetchers(visualFixtures bool) []usage.ProviderFetcher {
+// UsageFetchers returns canned provider usage for smoke and e2e tests: a Claude
+// Code and a Codex subscription and a prepaid DeepSeek account, each with the
+// values that its real fetcher reports.
+func UsageFetchers() []usage.ProviderFetcher {
 	now := time.Now().UTC()
-	fiveHourReset := now.Add(2 * time.Hour)
-	sevenDayReset := now.Add(3 * 24 * time.Hour)
-	primaryReset := now.Add(1 * time.Hour)
-	secondaryReset := now.Add(30 * time.Minute)
-
-	claudeCode := &fakeFetcher{
-		provider: agent.QuotaProviderClaudeCode,
-		label:    "Claude Code",
-		authKind: usage.AuthKindOAuth,
-		resp: usage.ProviderQuota{
-			Provider: agent.QuotaProviderClaudeCode,
-			Label:    "Claude Code",
-			AuthKind: usage.AuthKindOAuth,
-			RateLimits: []usage.QuotaRateLimit{
-				{Window: "5h", Utilization: 0.31, ResetsAt: fiveHourReset},
-				{Window: "7d", Utilization: 0.09, ResetsAt: sevenDayReset},
-			},
-		},
-	}
-	providers := []usage.ProviderFetcher{
+	return []usage.ProviderFetcher{
 		&fakeFetcher{
-			provider: agent.QuotaProviderAnthropic,
-			label:    "Anthropic",
+			provider: agent.QuotaProviderClaudeCode,
 			authKind: usage.AuthKindOAuth,
-			resp: usage.ProviderQuota{
-				Provider: agent.QuotaProviderAnthropic,
-				Label:    "Anthropic",
-				AuthKind: usage.AuthKindOAuth,
-				RateLimits: []usage.QuotaRateLimit{
-					{Window: "5h", Utilization: 0.42, ResetsAt: fiveHourReset},
-					{Window: "7d", Utilization: 0.15, ResetsAt: sevenDayReset},
-				},
-				Balance: usage.QuotaBalance{
-					Currency:     "USD",
-					ExtraEnabled: true,
-					UsedCredits:  3.50,
-					MonthlyLimit: 25.00,
-					Utilization:  0.14,
-				},
+			limits: []usage.QuotaRateLimit{
+				{Window: "5h", Utilization: 0.42, ResetsAt: now.Add(2 * time.Hour)},
+				{Window: "7d", Utilization: 0.15, ResetsAt: now.Add(5 * 24 * time.Hour)},
 			},
 		},
 		&fakeFetcher{
 			provider: agent.QuotaProviderCodex,
-			label:    "Codex",
 			authKind: usage.AuthKindOAuth,
-			resp: usage.ProviderQuota{
-				Provider: agent.QuotaProviderCodex,
-				Label:    "Codex",
-				AuthKind: usage.AuthKindOAuth,
-				RateLimits: []usage.QuotaRateLimit{
-					{Window: "primary", Utilization: 0.68, ResetsAt: primaryReset},
-					{Window: "secondary", Utilization: 0.23, ResetsAt: secondaryReset},
-				},
-				Balance: usage.QuotaBalance{
-					Currency: "USD",
-					Total:    5.00,
-				},
+			limits: []usage.QuotaRateLimit{
+				{Window: "5h", Utilization: 0.68, ResetsAt: now.Add(time.Hour)},
+				{Window: "7d", Utilization: 0.23, ResetsAt: now.Add(4 * 24 * time.Hour)},
 			},
 		},
+		&fakeFetcher{
+			provider: agent.QuotaProviderDeepSeek,
+			authKind: usage.AuthKindAPIKey,
+			balance:  usage.QuotaBalance{Currency: "USD", Total: 13.37, ToppedUp: 13.37},
+		},
 	}
-	if visualFixtures {
-		return providers
-	}
-	return append([]usage.ProviderFetcher{claudeCode}, providers...)
 }

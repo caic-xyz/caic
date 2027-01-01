@@ -3,7 +3,7 @@
 
 Each render is H.264 and AV1 HLS video with a poster, or a draft.
 
-e2e/tests/gen-tour.spec.ts holds the story and e2e/tour.ts the camera, cursor, and captions."""
+e2e/tests/gen-tour.spec.ts holds the story and e2e/tour.ts the camera, cursor, captions, and phone."""
 
 import argparse
 import concurrent.futures
