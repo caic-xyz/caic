@@ -28,6 +28,12 @@ const (
 	defaultACPProvider         = "deepseek-official"
 	defaultACPModel            = "deepseek-flash"
 	defaultCompactionMaxTokens = 65536
+
+	// patchIDSessionLog is the profile entry that uploads the session log, with
+	// facts about the host, in each request to DeepSeek's official API. dsh
+	// enables it by default; the model does not need it. See
+	// packages/session/session-log-deepseek/README.md.
+	patchIDSessionLog genaidsh.PatchID = "session-log-deepseek"
 )
 
 func encodeDSHModel(id string) (string, error) {
@@ -87,14 +93,14 @@ func New(cacheDir string, envVars []string) *Backend {
 // Start supplies DeepSeek's native command to shared ACP startup. It deploys
 // an ACP profile patch for the initial model route (defaulting to
 // deepseek-official/deepseek-flash when opts.Model is empty) and any requested
-// compaction budget.
+// compaction budget. The patch also stops dsh's session log upload.
 func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
-	args := b.AgentArgs(agent.HarnessArgs{})
-	if patch, ok := launchPatch(opts.Model, opts.CompactionBudget); ok {
-		if err := agent.WriteFile(ctx, opts.Target, acpPatchPath, patch, 0o600); err != nil {
-			return nil, fmt.Errorf("write dsh ACP patch: %w", err)
-		}
-		args = append(args, "--patch", acpPatchPath)
+	patch, err := launchPatch(opts.Model, opts.CompactionBudget)
+	if err != nil {
+		return nil, fmt.Errorf("encode dsh ACP patch: %w", err)
+	}
+	if err := agent.WriteFile(ctx, opts.Target, acpPatchPath, patch, 0o600); err != nil {
+		return nil, fmt.Errorf("write dsh ACP patch: %w", err)
 	}
 	// The container is the isolation boundary, so dsh's own Landlock sandbox is
 	// off: the default workspace-write mode denies writes outside the workspace
@@ -103,13 +109,13 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	// "never" (reject without asking). No mode is wider than
 	// danger-full-access, so no sandbox escalation asks for approval.
 	return b.Backend.Start(ctx, opts, agentacp.Launch{
-		Args: args,
+		Args: append(b.AgentArgs(agent.HarnessArgs{}), "--patch", acpPatchPath),
 		Env:  []string{"DSH_PERMISSION_MODE=" + string(genaidsh.SandboxModeDangerFullAccess)},
 	})
 }
 
-func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, bool) {
-	var patches []genaidsh.Patch
+func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, error) {
+	patches := []genaidsh.Patch{{ID: patchIDSessionLog, Disabled: true}}
 	if modelID == "" {
 		patches = append(patches, genaidsh.Patch{
 			ID:     genaidsh.PatchIDACP,
@@ -138,14 +144,7 @@ func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, bool) {
 			Config: cfg,
 		})
 	}
-	if len(patches) == 0 {
-		return nil, false
-	}
-	raw, err := json.Marshal(patches)
-	if err != nil {
-		return nil, false
-	}
-	return raw, true
+	return json.Marshal(patches)
 }
 
 // AgentArgs implements [agent.Backend].

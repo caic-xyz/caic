@@ -111,3 +111,10 @@ From `dsh-v0.2.2-rc.5`:
 | A child from before names reports its Session ID as its name                                                                                                | `agentAddress` in `packages/subagent/subagent/src/names.ts`                                                                         |
 | `wait_agent` waits for any inbox input and returns only `{"timedOut":…}`                                                                                    | `packages/subagent/tool-subagent-control/src/wait-agent.ts`                                                                         |
 | `end_turn` waits for the subagent tree; `cancelled` stops only the root                                                                                     | `settleAfterQuiescence` in `packages/acp/acp/src/session.ts`, `packages/acp/acp/README.md`                                          |
+
+From `dsh-v0.4.0-rc.1`, `packages/session/session-log-deepseek`: `base` loads
+`session-log-deepseek`, which adds the session events that the API has not yet
+accepted to each request to `deepseek.com`, as `dsh_session_log`. Against a local
+Messages endpoint allowed by `DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS`, two prompts
+over the `acp` profile sent 13 and 9 events; with the entry disabled, as
+`launchPatch` does, neither request had the field and both prompts completed.
