@@ -149,11 +149,11 @@ func TestTaskAccessTransportMatrix(t *testing.T) {
 	mineID := ksid.NewID()
 	mine := mustNewTask(t, mineID, agent.Prompt{Text: "owned task"}, harness.Claude)
 	mine.OwnerID = owner.ID
-	insertTestTask(s, mineID, mine)
+	insertTestTask(s, mine)
 	foreignID := ksid.NewID()
 	foreign := mustNewTask(t, foreignID, agent.Prompt{Text: "foreign task"}, harness.Claude)
 	foreign.OwnerID = "other"
-	insertTestTask(s, foreignID, foreign)
+	insertTestTask(s, foreign)
 
 	registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 	if !ok {
@@ -167,7 +167,7 @@ func TestTaskAccessTransportMatrix(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks", nil)
 		w := httptest.NewRecorder()
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
@@ -189,7 +189,7 @@ func TestTaskAccessTransportMatrix(t *testing.T) {
 		streamCtx = context.WithValue(streamCtx, httpLoggerKey{}, logtest.New(t))
 		req := httptest.NewRequestWithContext(streamCtx, http.MethodGet, "/tasks/events", nil)
 		w := httptest.NewRecorder()
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		body := w.Body.String()
 		if !strings.Contains(body, mineID.String()) {
 			t.Fatalf("task-list SSE does not contain owned task %s: %s", mineID, body)

@@ -58,7 +58,7 @@ func TestMCPDetailOnlyInvalidation(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "Detail update"}, harness.Claude)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	base, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 	if !ok {
 		t.Fatalf("registry type=%T", s.mcpHandlers.protocol.Registry)
@@ -144,11 +144,11 @@ func TestMCPReleasedNotifications(t *testing.T) {
 			tk := mustNewTask(t, id, agent.Prompt{Text: "Owned task"}, harness.Claude)
 			tk.OwnerID = owner.ID
 			taskruntest.SetState(tk, task.StateRunning)
-			insertTestTask(s, id, tk)
+			insertTestTask(s, tk)
 			foreignID := ksid.NewID()
 			foreign := mustNewTask(t, foreignID, agent.Prompt{Text: "Private work"}, harness.Claude)
 			foreign.OwnerID = other.ID
-			insertTestTask(s, foreignID, foreign)
+			insertTestTask(s, foreign)
 			server := httptest.NewServer(handler)
 			t.Cleanup(server.Close)
 			client := server.Client()
@@ -382,7 +382,7 @@ func TestMCPReleasedNotifications(t *testing.T) {
 			restored := mustNewTask(t, id, agent.Prompt{Text: "Restored task"}, harness.Claude)
 			restored.OwnerID = owner.ID
 			taskruntest.SetState(restored, task.StateWaiting)
-			insertTestTask(s, id, restored)
+			insertTestTask(s, restored)
 			readUpdates()
 			_, replaced, _ := post(ownerToken.AccessToken, session, "resources/read", `{"uri":"gomode://notifications"}`)
 			data, err = json.Marshal(replaced.Result)
@@ -474,15 +474,15 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 		f := fixture{s: s, ownedID: ksid.NewID(), delegatingID: ksid.NewID(), childID: ksid.NewID(), foreignID: ksid.NewID()}
 		owned := mustNewTask(t, f.ownedID, agent.Prompt{Text: "owned task"}, harness.Claude)
 		owned.OwnerID = ownerID
-		insertTestTask(s, f.ownedID, owned)
+		insertTestTask(s, owned)
 		delegating := mustNewTask(t, f.delegatingID, agent.Prompt{Text: "delegating task"}, harness.Claude)
-		insertTestTask(s, f.delegatingID, delegating)
+		insertTestTask(s, delegating)
 		child := mustNewTask(t, f.childID, agent.Prompt{Text: "child task"}, harness.Claude)
 		child.ParentTaskID = f.delegatingID
-		insertTestTask(s, f.childID, child)
+		insertTestTask(s, child)
 		foreign := mustNewTask(t, f.foreignID, agent.Prompt{Text: "foreign task"}, harness.Claude)
 		foreign.OwnerID = "usr_other"
-		insertTestTask(s, f.foreignID, foreign)
+		insertTestTask(s, foreign)
 		return f
 	}
 	store := openTestAuthStore(t)
@@ -1116,7 +1116,7 @@ func TestMCPHandlers(t *testing.T) {
 		seeded := make([]string, 0, count)
 		for range count {
 			id := ksid.NewID()
-			insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "subscription initial state item"}, harness.Claude))
+			insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: "subscription initial state item"}, harness.Claude))
 			seeded = append(seeded, id.String())
 		}
 		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
@@ -1220,11 +1220,11 @@ func TestMCPHandlers(t *testing.T) {
 		mineID := ksid.NewID()
 		mine := mustNewTask(t, mineID, agent.Prompt{Text: "subscription initial state item owned"}, harness.Claude)
 		mine.OwnerID = user.ID
-		insertTestTask(s, mineID, mine)
+		insertTestTask(s, mine)
 		otherID := ksid.NewID()
 		other := mustNewTask(t, otherID, agent.Prompt{Text: "subscription initial state item foreign"}, harness.Claude)
 		other.OwnerID = "other-owner"
-		insertTestTask(s, otherID, other)
+		insertTestTask(s, other)
 		ctx, cancel := context.WithCancel(t.Context())
 		ctx = auth.NewContext(ctx, &user)
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
@@ -1347,7 +1347,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
-		insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "focus subscription"}, harness.Claude))
+		insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: "focus subscription"}, harness.Claude))
 		registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 		if !ok {
 			t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
@@ -1373,7 +1373,7 @@ func TestMCPHandlers(t *testing.T) {
 			cancel()
 			wg.Wait()
 		})
-		testTaskHandlers(s).taskSvc.focusTask(t.Context(), id)
+		s.taskHandlers.taskSvc.focusTask(t.Context(), id)
 		select {
 		case update := <-got:
 			if !slices.Equal(update.ResourceURIs, []string{"caic://conversation/context", "gomode://notifications"}) {
@@ -1389,7 +1389,7 @@ func TestMCPHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "subscription state changes"}, harness.Claude)
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 		registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 		if !ok {
 			t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
@@ -1487,7 +1487,7 @@ func TestMCPHandlers(t *testing.T) {
 		tk := mustNewTask(t, id, agent.Prompt{Text: "test"}, harness.Claude)
 		tk.SetManualTitle("Fix tests")
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 
 		body := mcpRequestJSON("tools/call", `"name":"tasks_list","arguments":{},"inputResponses":{},"requestState":"retry-state"`)
 		body = strings.Replace(body, `"io.modelcontextprotocol/clientCapabilities":{}`, `"io.modelcontextprotocol/clientCapabilities":{},"example.com/clientTrace":"trace-1"`, 1)

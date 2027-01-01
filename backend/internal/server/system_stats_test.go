@@ -313,7 +313,7 @@ func TestTaskListServerHealth(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		stats := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
-		h := testTaskHandlers(s)
+		h := s.taskHandlers
 		h.systemStats = stats
 		for attempt := range 2 {
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
@@ -378,7 +378,7 @@ func TestTaskListServerHealth(t *testing.T) {
 				ctx, cancel := context.WithCancel(ctx)
 				cancel()
 				w := httptest.NewRecorder()
-				testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
+				s.taskHandlers.handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
 				if got := strings.Contains(w.Body.String(), `"kind":"health"`); got != tc.allowed {
 					t.Fatalf("health present = %v: %s", got, w.Body.String())
 				}
@@ -391,7 +391,7 @@ func TestTaskListServerHealth(t *testing.T) {
 			s := newTestRouter(t, nil)
 			stats := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 			stats.record(&v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95}, nil)
-			testTaskHandlers(s).systemStats = stats
+			s.taskHandlers.systemStats = stats
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
 			t.Cleanup(cancel)
 			w := &flushRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
@@ -418,7 +418,7 @@ func TestTaskListServerHealth(t *testing.T) {
 					}
 				}
 			}
-			testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
+			s.taskHandlers.handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
 			if len(health) != 1 || !health[0].CPUHigh || !health[0].MemHigh || len(heartbeats) != 3 {
 				t.Fatalf("health=%+v, heartbeats=%+v", health, heartbeats)
 			}

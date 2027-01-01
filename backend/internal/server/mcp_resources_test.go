@@ -187,7 +187,7 @@ func TestMCPResources(t *testing.T) {
 					created := mustNewTask(t, createdID, agent.Prompt{Text: "newly created"}, harness.Claude)
 					created.OwnerID = "owner"
 					created.ParentTaskID = parentID
-					insertTestTask(s, createdID, created)
+					insertTestTask(s, created)
 					synctest.Wait()
 					select {
 					case update := <-updates:
@@ -277,7 +277,7 @@ func TestMCPResources(t *testing.T) {
 			}
 			t.Cleanup(func() { cancel(); workers.Wait() })
 			synctest.Wait()
-			testTaskHandlers(s).taskSvc.focusTask(withMCPClientSession(ctx, "tab-a"), ksid.NewID())
+			s.taskHandlers.taskSvc.focusTask(withMCPClientSession(ctx, "tab-a"), ksid.NewID())
 			synctest.Wait()
 			select {
 			case update := <-updates["tab-a"]:
@@ -295,7 +295,7 @@ func TestMCPResources(t *testing.T) {
 			cancel()
 			workers.Wait()
 			synctest.Wait()
-			svc := testTaskHandlers(s).taskSvc
+			svc := s.taskHandlers.taskSvc
 			svc.focusMu.Lock()
 			defer svc.focusMu.Unlock()
 			if len(svc.focusSubscribers) != 0 {
@@ -331,7 +331,7 @@ func TestMCPResources(t *testing.T) {
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: string(state)}, harness.Claude)
 			tk.OwnerID = ownerID
 			taskruntest.SetState(tk, state)
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 			return tk
 		}
 		// icon decodes item's icon. A dot is opaque at its centre, a ring
@@ -496,8 +496,8 @@ func TestMCPResources(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "task"}, harness.Claude)
 		tk.SetManualTitle(strings.Repeat("€", maxMCPTaskTitle))
-		insertTestTask(s, id, tk)
-		registry := &mcpResources{taskSvc: testTaskHandlers(s).taskSvc}
+		insertTestTask(s, tk)
+		registry := &mcpResources{taskSvc: s.taskHandlers.taskSvc}
 		keys := []mcpResourceKey{{URI: "caic://tasks/" + id.String(), Kind: mcpResourceTask, TaskID: id}}
 		var yielded bool
 		for resource, err := range registry.resourceDescriptors(localOperatorContext(t.Context()), keys) {
@@ -548,7 +548,7 @@ func TestMCPResources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			svc := testTaskHandlers(s).taskSvc
+			svc := s.taskHandlers.taskSvc
 			svc.focusMu.Lock()
 			registered := len(svc.focusSubscribers)
 			svc.focusMu.Unlock()
@@ -570,7 +570,7 @@ func TestMCPResources(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			registry := &mcpResources{serverConfig: s.serverHandlers, taskSvc: testTaskHandlers(s).taskSvc}
+			registry := &mcpResources{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Scopes: []string{mcpScopeRead}, Remote: true})
 			ctx = auth.NewContext(ctx, &auth.User{ID: "user-1"})
 			if _, err := registry.subscriptionSources(ctx, mcp.SubscriptionFilter{ResourcesListChanged: true}); err != nil {
@@ -712,7 +712,7 @@ func BenchmarkMCPResources(b *testing.B) {
 	for range 20 {
 		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk.ID, tk)
+		insertTestTask(s, tk)
 	}
 	reg := s.mcpHandlers.protocol.Registry
 	request := &mcp.ResourcesReadParams{URI: "gomode://notifications"}

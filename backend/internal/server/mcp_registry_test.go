@@ -95,8 +95,8 @@ func TestMCPRegistry(t *testing.T) {
 		s := newTestRouter(t, nil)
 		first := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "first conversation"}, harness.Claude)
 		second := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "second conversation"}, harness.Claude)
-		insertTestTask(s, first.ID, first)
-		insertTestTask(s, second.ID, second)
+		insertTestTask(s, first)
+		insertTestTask(s, second)
 		registry := s.mcpHandlers.protocol.Registry
 		meta := func(session string) mcp.RequestMeta {
 			return mcp.RequestMeta{Session: session}
@@ -126,7 +126,7 @@ func TestMCPRegistry(t *testing.T) {
 					t.Fatalf("%q inherited active instructions: %s", session, instructions)
 				}
 			} else {
-				number := taskNumberForID(testTaskHandlers(s).taskSvc.taskListSnapshot(localOperatorContext(t.Context())), want.String())
+				number := taskNumberForID(s.taskHandlers.taskSvc.taskListSnapshot(localOperatorContext(t.Context())), want.String())
 				if !strings.Contains(instructions, fmt.Sprintf("[Active task: #%d (%s)]", number, want)) {
 					t.Fatalf("%q instructions omit focused task %s", session, want)
 				}
@@ -182,8 +182,8 @@ func TestMCPRegistry(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
-		insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "active instruction task"}, harness.Claude))
-		svc := testTaskHandlers(s).taskSvc
+		insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: "active instruction task"}, harness.Claude))
+		svc := s.taskHandlers.taskSvc
 		svc.focusTask(localOperatorContext(t.Context()), id)
 		registry := &mcpRegistry{
 			mcpTools:     &mcpTools{taskSvc: svc},
@@ -215,7 +215,7 @@ func TestMCPRegistry(t *testing.T) {
 			s := newTestRouter(t, nil)
 			target := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "target"}, harness.Claude)
 			taskruntest.SetState(target, task.StateAsking)
-			insertTestTask(s, target.ID, target)
+			insertTestTask(s, target)
 			session, gate := newGatedInputSession(t, target, claudecode.New().NewWire, auth.NewLocalStore())
 			executor := agent.NewMCPExecutor(localOperatorContext(t.Context()))
 			ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
@@ -403,7 +403,7 @@ func TestMCPRegistry(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			delegating := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "delegating"}, harness.Claude)
-			insertTestTask(s, delegating.ID, delegating)
+			insertTestTask(s, delegating)
 			result, err := s.TaskMCPScoper.ForTask(delegating.ID).CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: jsontext.Value(`{"prompt":"child","repos":["repo"]}`)})
 			if err != nil {
 				t.Fatalf("CallTool() error: %v", err)

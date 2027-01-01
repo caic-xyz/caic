@@ -70,9 +70,9 @@ func TestTasksShowOnGlasses(t *testing.T) {
 			id := ksid.NewID()
 			tk := mustNewTask(t, id, agent.Prompt{Text: []string{"Fix the flaky login test", "Add dark mode"}[i%2]}, harness.Claude)
 			taskruntest.SetState(tk, state)
-			insertTestTask(s, id, tk)
+			insertTestTask(s, tk)
 		}
-		return &mcpTools{taskSvc: testTaskHandlers(s).taskSvc}
+		return &mcpTools{taskSvc: s.taskHandlers.taskSvc}
 	}
 	call := func(t *testing.T, c *mcpTools, display string) mcp.ToolResult[mcp.TextOutput] {
 		return c.handleTasksShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{Params: mcp.RequestParams{Meta: *glassesRequestMeta(t, display)}})
@@ -192,7 +192,7 @@ func TestTasksShowOnGlasses(t *testing.T) {
 func TestTaskShowOnGlasses(t *testing.T) {
 	t.Parallel()
 	call := func(t *testing.T, s *testRouter, display, task string) mcp.ToolResult[mcp.TextOutput] {
-		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: testTaskHandlers(s).taskSvc}
+		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 		return c.handleTaskShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskNumberArgs]{
 			Params:    mcp.RequestParams{Meta: *glassesRequestMeta(t, display)},
 			Arguments: mcpschema.TaskNumberArgs{TaskNumber: mcpschema.TaskReference(task)},
@@ -204,7 +204,7 @@ func TestTaskShowOnGlasses(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "Fix the flaky login test"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 		return s
 	}
 	t.Run("Halo gets a card in the circle with the state dot", func(t *testing.T) {
@@ -714,7 +714,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: fmt.Sprintf("Task %d", i)}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 	}
 	// The seeded legacy tasks are visible to both readers. Each follow-up
 	// request must still have task-read scope and use its own visible ordering.
@@ -910,7 +910,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "Another task"}, harness.Claude)
 		tk.OwnerID = accounts[user].ID
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 		var out mcp.InputResult
 		result(t, post(t, owner, mcp.MethodInput, "", &p), &out)
 		target(t, &out)

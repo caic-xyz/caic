@@ -42,7 +42,7 @@ func TestServerUpdate(t *testing.T) {
 		t.Parallel()
 		t.Run("administrator", func(t *testing.T) {
 			t.Parallel()
-			h := testTaskHandlers(newTestRouter(t, nil))
+			h := newTestRouter(t, nil).taskHandlers
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
 			t.Cleanup(cancel)
 			var got []v2.UpdateStatus
@@ -76,7 +76,7 @@ func TestServerUpdate(t *testing.T) {
 		})
 		t.Run("member", func(t *testing.T) {
 			t.Parallel()
-			h := testTaskHandlers(newTestRouter(t, nil))
+			h := newTestRouter(t, nil).taskHandlers
 			h.authStore = openTestAuthStore(t)
 			member, err := h.authStore.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "member"})
 			if err != nil {

@@ -53,7 +53,7 @@ func historyHTTPFixture(t testing.TB) (*testRouter, *taskrun.Task, string) {
 	s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: claudecode.New()})
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "history"}, harness.Claude)
 	taskruntest.SetState(tk, task.StateRunning)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	e, _ := s.taskMgr.GetEntry(tk.ID)
 	p := filepath.Join(t.TempDir(), "history.jsonl")
 	data := `{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}` + "\n" +
@@ -759,7 +759,7 @@ func TestHistoryResources(t *testing.T) {
 		}
 		replacement := mustNewTask(t, tk.ID, agent.Prompt{Text: "replacement"}, harness.Claude)
 		taskruntest.SetState(replacement, task.StateRunning)
-		insertTestTask(s, tk.ID, replacement)
+		insertTestTask(s, replacement)
 		if w := historyRequest(t, s, recent, ""); w.Code != 409 {
 			t.Fatalf("replacement accepted old reference: %d", w.Code)
 		}
@@ -1845,7 +1845,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: claudecode.New()})
 		tk := mustNewTask(t, ksid.ID(1), agent.Prompt{Text: "restart history"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, tk.ID, tk)
+		insertTestTask(s, tk)
 		e, _ := s.taskMgr.GetEntry(tk.ID)
 		e.LogPath.Set(path)
 		var config net.ListenConfig

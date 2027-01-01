@@ -36,9 +36,9 @@ func TestNotificationFeed(t *testing.T) {
 			tk := mustNewTask(t, id, agent.Prompt{Text: "Resume task"}, "claude")
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.RateLimitMessage{Status: agent.RateLimitStatusRejected, ResetsAt: time.Now().Add(time.Hour), QuotaProvider: agent.QuotaProviderAnthropic, RateLimitType: "fivehour"}}), nil)
 			taskruntest.SetState(tk, taskstate.StateWaiting)
-			insertTestTask(s, id, tk)
+			insertTestTask(s, tk)
 			feed := newNotificationFeed()
-			svc := testTaskHandlers(s).taskSvc
+			svc := s.taskHandlers.taskSvc
 			if got := feed.notifications(localOperatorContext(t.Context()), svc, ""); len(got) != 0 {
 				t.Fatalf("initial quota baseline=%+v", got)
 			}
@@ -54,13 +54,13 @@ func TestNotificationFeed(t *testing.T) {
 		id := ksid.NewID()
 		synctest.Test(t, func(t *testing.T) {
 			s := newTestRouter(t, nil)
-			svc := testTaskHandlers(s).taskSvc
+			svc := s.taskHandlers.taskSvc
 			feed := newNotificationFeed()
 			ctx := auth.NewContext(t.Context(), &auth.User{ID: "owner"})
 			tk := mustNewTask(t, id, agent.Prompt{Text: "owned"}, "claude")
 			tk.OwnerID = "owner"
 			taskruntest.SetState(tk, taskstate.StateRunning)
-			insertTestTask(s, id, tk)
+			insertTestTask(s, tk)
 			feed.notifications(ctx, svc, "")
 			results := make(chan []mcpschema.ServiceNotification, 1)
 			var workers sync.WaitGroup
@@ -86,7 +86,7 @@ func TestNotificationFeed(t *testing.T) {
 			replacement := mustNewTask(t, id, agent.Prompt{Text: "foreign"}, "claude")
 			replacement.OwnerID = "foreign"
 			taskruntest.SetState(replacement, taskstate.StateWaiting)
-			insertTestTask(s, id, replacement)
+			insertTestTask(s, replacement)
 			feed.mu.Unlock()
 			synctest.Wait()
 			if got := <-results; len(got) != 0 {
@@ -95,7 +95,7 @@ func TestNotificationFeed(t *testing.T) {
 			restored := mustNewTask(t, id, agent.Prompt{Text: "restored"}, "claude")
 			restored.OwnerID = "owner"
 			taskruntest.SetState(restored, taskstate.StateWaiting)
-			insertTestTask(s, id, restored)
+			insertTestTask(s, restored)
 			if got := feed.notifications(ctx, svc, ""); len(got) != 0 {
 				t.Fatalf("replacement incarnation was not a quiet baseline: %+v", got)
 			}

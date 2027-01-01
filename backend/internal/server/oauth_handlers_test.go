@@ -737,8 +737,8 @@ func TestMCPToolFocusAuthenticated(t *testing.T) {
 			id := ksid.NewID()
 			target := mustNewTask(t, id, agent.Prompt{Text: "focus target"}, harness.Claude)
 			target.OwnerID = user.ID
-			insertTestTask(s, id, target)
-			svc := testTaskHandlers(s).taskSvc
+			insertTestTask(s, target)
+			svc := s.taskHandlers.taskSvc
 			ch, cancel := svc.subscribeTaskFocus(auth.NewContext(t.Context(), &user))
 			t.Cleanup(cancel)
 

@@ -139,8 +139,8 @@ func TestTaskService(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "replay"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk.ID, tk)
-		svc := testTaskHandlers(s).taskSvc
+		insertTestTask(s, tk)
+		svc := s.taskHandlers.taskSvc
 		tasks, replays, _ := svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), nil)
 		if len(tasks) != 1 || replays != nil {
 			t.Fatalf("nil cursor: tasks=%d replays=%+v", len(tasks), replays)
@@ -161,7 +161,7 @@ func TestTaskService(t *testing.T) {
 	t.Run("focusTask/boundedSessions", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		svc := testTaskHandlers(s).taskSvc
+		svc := s.taskHandlers.taskSvc
 		recent := withMCPClientSession(t.Context(), "recent")
 		victim := withMCPClientSession(t.Context(), "victim")
 		id := ksid.NewID()
@@ -202,7 +202,7 @@ func TestTaskService(t *testing.T) {
 	t.Run("focusTask/concurrentSessions", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		svc := testTaskHandlers(s).taskSvc
+		svc := s.taskHandlers.taskSvc
 		var workers sync.WaitGroup
 		for i := range 32 {
 			workers.Go(func() {
@@ -237,10 +237,10 @@ func TestTaskService(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, tc.harness)
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk.ID, tk)
+				insertTestTask(s, tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				session, _ := newGatedInputSession(t, tk, tc.wireFactory, auth.NewLocalStore())
-				_, err := testTaskHandlers(s).taskSvc.compactContext(t.Context(), entry, &v2.CompactReq{Instructions: "preserve the failing test"})
+				_, err := s.taskHandlers.taskSvc.compactContext(t.Context(), entry, &v2.CompactReq{Instructions: "preserve the failing test"})
 				apiError, ok := errors.AsType[*api.Error](err)
 				if !ok || apiError.Status != http.StatusBadRequest || apiError.Message != "the harness does not support custom compaction instructions" {
 					t.Fatalf("compact error=%v, want unsupported-instructions bad request", err)
@@ -256,7 +256,7 @@ func TestTaskService(t *testing.T) {
 	t.Run("focusTask/userIsolation", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		svc := testTaskHandlers(s).taskSvc
+		svc := s.taskHandlers.taskSvc
 		ctx := auth.NewContext(t.Context(), &auth.User{ID: "owner"})
 		ch, cancel := svc.subscribeTaskFocus(ctx)
 		t.Cleanup(cancel)
@@ -292,7 +292,7 @@ func TestTaskService(t *testing.T) {
 	t.Run("focusTask/sessionIsolation", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		svc := testTaskHandlers(s).taskSvc
+		svc := s.taskHandlers.taskSvc
 		owner := auth.NewContext(t.Context(), &auth.User{ID: "owner"})
 		first := ksid.NewID()
 		second := ksid.NewID()
@@ -361,13 +361,13 @@ func TestTaskService(t *testing.T) {
 		inactiveID := ksid.NewID()
 		inactive := mustNewTask(t, inactiveID, agent.Prompt{Text: "inactive"}, harness.Claude)
 		taskruntest.SetState(inactive, task.StateStopped)
-		insertTestTask(s, inactiveID, inactive)
+		insertTestTask(s, inactive)
 
 		activeID := ksid.NewID()
 		active := mustNewTask(t, activeID, agent.Prompt{Text: "active"}, harness.Claude)
-		insertTestTask(s, activeID, active)
+		insertTestTask(s, active)
 
-		tasks := testTaskHandlers(s).taskSvc.taskListSnapshot(localOperatorContext(t.Context()))
+		tasks := s.taskHandlers.taskSvc.taskListSnapshot(localOperatorContext(t.Context()))
 		if len(tasks) != 2 {
 			t.Fatalf("task count = %d, want 2", len(tasks))
 		}
@@ -393,7 +393,7 @@ func TestTaskService(t *testing.T) {
 		source := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "source"}, harness.Claude)
 		source.OwnerID = user.ID
 		taskruntest.SetState(source, task.StateWaiting)
-		insertTestTask(s, source.ID, source)
+		insertTestTask(s, source)
 		entry, _ := s.taskMgr.GetEntry(source.ID)
 		stale := auth.NewContext(t.Context(), &user)
 		if err := store.SetDisabled(user.ID, true); err != nil {
@@ -402,7 +402,7 @@ func TestTaskService(t *testing.T) {
 		if err := store.SetDisabled(user.ID, false); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := testTaskHandlers(s).taskSvc.createTask(stale, &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: "stale"}}, nil); err == nil {
+		if _, err := s.taskHandlers.taskSvc.createTask(stale, &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: "stale"}}, nil); err == nil {
 			t.Fatal("stale no-repo create regained authority")
 		}
 		if _, err := entry.Lifecycle.Fork(stale, &taskmgr.ForkParams{OwnerID: user.ID, Prompt: agent.Prompt{Text: "stale"}}); !errors.Is(err, auth.ErrAccountDisabled) {
@@ -432,7 +432,7 @@ func TestTaskService(t *testing.T) {
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				tk.OwnerID = user.ID
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk.ID, tk)
+				insertTestTask(s, tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				_, conn := newGatedInputSession(t, tk, claudecode.New().NewWire, store)
 				ctx := auth.NewContext(t.Context(), &user)
@@ -443,7 +443,7 @@ func TestTaskService(t *testing.T) {
 					if err := store.SetDisabled(user.ID, false); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil); err == nil {
+					if _, err := s.taskHandlers.taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil); err == nil {
 						t.Fatal("stale detached input admitted")
 					}
 					return
@@ -451,7 +451,7 @@ func TestTaskService(t *testing.T) {
 				sent := make(chan error, 1)
 				var workers sync.WaitGroup
 				workers.Go(func() {
-					_, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil)
+					_, err := s.taskHandlers.taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil)
 					sent <- err
 				})
 				t.Cleanup(workers.Wait)
@@ -482,7 +482,7 @@ func TestTaskService(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk.ID, tk)
+				insertTestTask(s, tk)
 				e, _ := s.taskMgr.GetEntry(tk.ID)
 				wake, unsubscribe := tk.SubscribeTimelineWakeups(t.Context())
 				t.Cleanup(unsubscribe)
@@ -504,7 +504,7 @@ func TestTaskService(t *testing.T) {
 					workers.Wait()
 				})
 				workers.Go(func() {
-					response, err := testTaskHandlers(s).taskSvc.sendInput(ctx, e, &v2.InputReq{Prompt: v2.Prompt{Text: "accepted input"}}, nil)
+					response, err := s.taskHandlers.taskSvc.sendInput(ctx, e, &v2.InputReq{Prompt: v2.Prompt{Text: "accepted input"}}, nil)
 					if err == nil && (response == nil || response.Status != "sent") {
 						err = fmt.Errorf("input response = %+v", response)
 					}
@@ -573,7 +573,7 @@ func TestTaskService(t *testing.T) {
 						t.Fatal(err)
 					}
 					registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-					h := testTaskHandlers(s).routes()
+					h := s.taskHandlers.routes()
 					const prompt = `<script>alert("xss")</script> & "quotes" & émojis 🎉`
 					body := mustJSON(t, v2.CreateTaskReq{
 						InitialPrompt: v2.Prompt{Text: prompt},
@@ -660,7 +660,7 @@ func TestTaskService(t *testing.T) {
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/tasks", strings.NewReader(`{"repos":[{"name":"myrepo"}],"harness":"claude"}`))
-			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			s.taskHandlers.routes().ServeHTTP(w, r)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 			}
@@ -679,7 +679,7 @@ func TestTaskService(t *testing.T) {
 				t.Fatal(err)
 			}
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"delegate the review"},"repos":[{"name":"myrepo"}],"harness":"claude","caicMCP":true}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -709,7 +709,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}})
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","tailscale":true}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -730,7 +730,7 @@ func TestTaskService(t *testing.T) {
 		t.Run("error/MissingRepo", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test task"}}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -749,7 +749,7 @@ func TestTaskService(t *testing.T) {
 		t.Run("error/UnknownRepo", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"nonexistent"}],"harness":"claude"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -769,7 +769,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"nonexistent"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -792,7 +792,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Codex: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"codex","model":"nonexistent"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -815,7 +815,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}, WireFactory: claudecode.New().NewWire}})
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","runtimeName":"nonexistent"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -838,7 +838,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			// Set docker image in user preferences.
 			if err := s.prefs.Update("default", func(p *preferences.Preferences) {
@@ -898,7 +898,7 @@ func TestTaskService(t *testing.T) {
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude"}`)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/tasks", body)
 			w := httptest.NewRecorder()
-			handlePrompt(testTaskHandlers(s).taskSvc.createTask)(w, req)
+			handlePrompt(s.taskHandlers.taskSvc.createTask)(w, req)
 
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
@@ -967,7 +967,7 @@ func TestTaskService(t *testing.T) {
 			}
 			createReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","gitHubToken":true}`))
 			createW := httptest.NewRecorder()
-			handlePrompt(testTaskHandlers(s).taskSvc.createTask)(createW, createReq)
+			handlePrompt(s.taskHandlers.taskSvc.createTask)(createW, createReq)
 			if createW.Code != http.StatusOK {
 				t.Fatalf("create status = %d, want %d: %s", createW.Code, http.StatusOK, createW.Body.String())
 			}
@@ -979,7 +979,7 @@ func TestTaskService(t *testing.T) {
 			infoReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v2/tasks/"+taskResp.ID.String()+"/info", http.NoBody)
 			infoReq.SetPathValue("id", taskResp.ID.String())
 			infoW := httptest.NewRecorder()
-			handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.getTaskInfo)(infoW, infoReq)
+			handleWithTask(s.taskHandlers, s.taskHandlers.taskSvc.getTaskInfo)(infoW, infoReq)
 			if infoW.Code != http.StatusOK {
 				t.Fatalf("info status = %d, want %d: %s", infoW.Code, http.StatusOK, infoW.Body.String())
 			}
@@ -1009,7 +1009,7 @@ func TestTaskService(t *testing.T) {
 			// Regression: creating a task with no repos panicked with
 			// "makeslice: cap out of range" because len(req.Repos)-1 == -1.
 			s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude","model":"m1","effort":"high"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -1046,7 +1046,7 @@ func TestTaskService(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude","model":"m1"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -1070,7 +1070,7 @@ func TestTaskService(t *testing.T) {
 			// Creating a no-repo task with no registered harness backends returns
 			// a clear 400 instead of panicking.
 			s := newTestRouter(t, map[harness.Name]agent.Backend{})
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude"}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -1085,7 +1085,7 @@ func TestTaskService(t *testing.T) {
 		t.Run("error/UnknownField", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
+			handler := handlePrompt(s.taskHandlers.taskSvc.createTask)
 
 			body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repo":"r","harness":"claude","bogus":true}`)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
@@ -1139,7 +1139,7 @@ func TestTaskService(t *testing.T) {
 					}
 					body := fmt.Sprintf(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","runtimeName":%q}`, tc.requested)
 					w := httptest.NewRecorder()
-					handlePrompt(testTaskHandlers(s).taskSvc.createTask)(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", strings.NewReader(body)))
+					handlePrompt(s.taskHandlers.taskSvc.createTask)(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", strings.NewReader(body)))
 					if w.Code != http.StatusOK {
 						t.Fatalf("create: %d %s", w.Code, w.Body.String())
 					}
@@ -1185,13 +1185,13 @@ func TestTaskService(t *testing.T) {
 				t.Parallel()
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
-				insertTestTask(s, tk.ID, tk)
+				insertTestTask(s, tk)
 
 				body := strings.NewReader(tt.bodyJSON)
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/input", body)
 				req.SetPathValue("id", tk.ID.String())
 				w := httptest.NewRecorder()
-				handleTaskPrompt(testTaskHandlers(s), testTaskHandlers(s).taskSvc.sendInput)(w, req)
+				handleTaskPrompt(s.taskHandlers, s.taskHandlers.taskSvc.sendInput)(w, req)
 				if w.Code != tt.wantStatus {
 					t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
 				}
@@ -1208,13 +1208,13 @@ func TestTaskService(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			taskruntest.SetState(tk, state)
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 
 			body := strings.NewReader(bodyJSON)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/restart", body)
 			req.SetPathValue("id", tk.ID.String())
 			w := httptest.NewRecorder()
-			handleTaskPrompt(testTaskHandlers(s), testTaskHandlers(s).taskSvc.restartTask)(w, req)
+			handleTaskPrompt(s.taskHandlers, s.taskHandlers.taskSvc.restartTask)(w, req)
 			if w.Code != wantStatus {
 				t.Errorf("status = %d, want %d", w.Code, wantStatus)
 			}
@@ -1239,12 +1239,12 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 			req.SetPathValue("id", tk.ID.String())
 			w := httptest.NewRecorder()
-			handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
+			handleWithTask(s.taskHandlers, s.taskHandlers.taskSvc.purgeTask)(w, req)
 			if w.Code != http.StatusConflict {
 				t.Errorf("status = %d, want %d", w.Code, http.StatusConflict)
 			}
@@ -1261,13 +1261,13 @@ func TestTaskService(t *testing.T) {
 			taskruntest.SetState(tk, task.StateWaiting)
 			s := newTestRouter(t, nil)
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 			recordRouterTaskLog(t, s, tk)
 
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 			req.SetPathValue("id", tk.ID.String())
 			w := httptest.NewRecorder()
-			handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
+			handleWithTask(s.taskHandlers, s.taskHandlers.taskSvc.purgeTask)(w, req)
 			if w.Code != http.StatusOK {
 				t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
 			}
@@ -1289,7 +1289,7 @@ func TestTaskService(t *testing.T) {
 			taskruntest.SetState(tk, task.StateRunning)
 			s := newTestRouter(t, nil)
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 			recordRouterTaskLog(t, s, tk)
 
 			// Use an already-cancelled context to simulate shutdown scenario
@@ -1300,7 +1300,7 @@ func TestTaskService(t *testing.T) {
 			req = req.WithContext(ctx)
 			req.SetPathValue("id", tk.ID.String())
 			w := httptest.NewRecorder()
-			handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
+			handleWithTask(s.taskHandlers, s.taskHandlers.taskSvc.purgeTask)(w, req)
 			if w.Code != http.StatusInternalServerError {
 				t.Errorf("status = %d, want %d", w.Code, http.StatusInternalServerError)
 			}
@@ -1388,10 +1388,10 @@ func BenchmarkTaskListSnapshot(b *testing.B) {
 		if i%2 == 0 {
 			taskruntest.SetState(tk, task.StateStopped)
 		}
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 	}
 
-	taskSvc := testTaskHandlers(s).taskSvc
+	taskSvc := s.taskHandlers.taskSvc
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -1409,10 +1409,10 @@ func BenchmarkTaskListSnapshotWithReplay(b *testing.B) {
 		if i%2 == 0 {
 			taskruntest.SetState(tk, task.StateStopped)
 		}
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 	}
 
-	taskSvc := testTaskHandlers(s).taskSvc
+	taskSvc := s.taskHandlers.taskSvc
 	// Seed every cursor to the current sequence so the benchmark measures the
 	// steady state where no task has pending transitions to replay.
 	cursors := map[string]uint64{}

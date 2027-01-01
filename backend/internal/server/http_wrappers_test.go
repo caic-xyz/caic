@@ -817,12 +817,12 @@ func TestHandleWithTask(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "read only"}, harness.Claude)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	version, _ := s.taskMgr.ChangeSnapshot()
 	for _, suffix := range []string{"", "/handoff"} {
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+tk.ID.String()+suffix, http.NoBody)
 		w := httptest.NewRecorder()
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s: %d %s", suffix, w.Code, w.Body.String())
 		}
@@ -839,7 +839,7 @@ func TestHandleWithTask(t *testing.T) {
 	version, _ = s.taskMgr.ChangeSnapshot()
 	queueReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/tasks/"+tk.ID.String()+"/input", strings.NewReader(`{"prompt":{"text":"queued"},"queue":true}`))
 	queueW := httptest.NewRecorder()
-	testTaskHandlers(s).routes().ServeHTTP(queueW, queueReq)
+	s.taskHandlers.routes().ServeHTTP(queueW, queueReq)
 	if queueW.Code != http.StatusOK {
 		t.Fatalf("queue: %d %s", queueW.Code, queueW.Body.String())
 	}
@@ -866,7 +866,7 @@ func TestHandleWithTask(t *testing.T) {
 		req.Header.Set("Content-Type", tc.contentType)
 		req.Header.Set("Accept", tc.accept)
 		w := httptest.NewRecorder()
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != tc.status || decodeError(t, w).Code != api.CodeBadRequest {
 			t.Fatalf("rejected cancel = %d %s, want %d", w.Code, w.Body, tc.status)
 		}
@@ -877,7 +877,7 @@ func TestHandleWithTask(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, path, strings.NewReader(body))
 	w := httptest.NewRecorder()
-	testTaskHandlers(s).routes().ServeHTTP(w, req)
+	s.taskHandlers.routes().ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
 	}

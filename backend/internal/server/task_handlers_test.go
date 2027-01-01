@@ -108,12 +108,12 @@ func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid
 		},
 	}}
 	s := newTestRouter(t, nil)
-	testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, backend)
+	s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, backend)
 	registerRouterCheckout(t, s.checkouts, "repo", newRouterTestCheckout(t.TempDir()))
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
 	tk.Repos = []repo.Mount{{Name: "repo", Branch: "caic-1", ContainerPath: "/workspace/repo"}}
 	tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{SSHHost: "ctr"}, "", 0)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	recordRouterTaskLog(t, s, tk)
 	return s, backend, tk.ID
 }
@@ -127,7 +127,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		for _, submodule := range []string{"", "lib with space/nested"} {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/range?repository=0&base="+diffTestCommit+"&submodule="+url.QueryEscape(submodule)+"&path=renamed.go&originalPath=old.go", nil)
-			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			s.taskHandlers.routes().ServeHTTP(w, r)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 			}
@@ -144,7 +144,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			s, backend, taskID := newTaskDiffTestRouter(t)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/range?repository=0&path=renamed.go"+query, nil)
-			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			s.taskHandlers.routes().ServeHTTP(w, r)
 			if w.Code != http.StatusBadRequest || len(backend.fileDiffCalls) != 0 {
 				t.Fatalf("range accepted invalid query %q: %d, %+v", query, w.Code, backend.fileDiffCalls)
 			}
@@ -156,7 +156,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			s, backend, taskID := newTaskDiffTestRouter(t)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/file?repository=0&path=file.go&base="+base, nil)
-			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			s.taskHandlers.routes().ServeHTTP(w, r)
 			if w.Code != http.StatusBadRequest || len(backend.fileDiffCalls) != 0 {
 				t.Fatalf("file accepted range base %q: %d, %+v", base, w.Code, backend.fileDiffCalls)
 			}
@@ -168,7 +168,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		s, backend, taskID := newTaskDiffTestRouter(t)
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/index", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
+		s.taskHandlers.routes().ServeHTTP(w, r)
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
@@ -197,7 +197,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		t.Parallel()
 		s, backend, taskID := newTaskDiffTestRouter(t)
 		backend.RepositoryStatusValue.Submodules = []runtime.SubmoduleStatus{{Path: "lib with space/nested", Status: runtime.RepositoryStatus{Ahead: 1, Commits: []runtime.GitCommit{{SHA: diffTestCommit, Subject: "Child commit", Stat: []runtime.GitFileStat{{Path: "tracked.txt", LinesAdded: 1}}}}, Uncommitted: []runtime.GitFileStatus{{Path: "new.txt", IndexStatus: "?", WorktreeStatus: "?", LinesAdded: 1}}}}}
-		h := testTaskHandlers(s).routes()
+		h := s.taskHandlers.routes()
 		request := func(suffix string) *httptest.ResponseRecorder {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+suffix, nil))
@@ -239,7 +239,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 					{ContainerPath: "/home/user/src/reference", Branch: "main"},
 				}),
 			}), nil)
-			h := testTaskHandlers(s).routes()
+			h := s.taskHandlers.routes()
 			return backend, func(suffix string) *httptest.ResponseRecorder {
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+suffix, nil))
@@ -319,7 +319,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		s, backend, taskID := newTaskDiffTestRouter(t)
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/file?repository=0&commit="+diffTestCommit+"&path=committed.go&originalPath=", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
+		s.taskHandlers.routes().ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
@@ -342,7 +342,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		s, backend, taskID := newTaskDiffTestRouter(t)
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/file?repository=0&commit=&path=renamed.go&originalPath=old.go", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
+		s.taskHandlers.routes().ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
@@ -363,7 +363,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		t.Parallel()
 
 		s, backend, taskID := newTaskDiffTestRouter(t)
-		h := testTaskHandlers(s).routes()
+		h := s.taskHandlers.routes()
 		urls := []string{
 			"/tasks/" + taskID.String() + "/diff/file?repository=bad&commit=&path=file.go&originalPath=",
 			"/tasks/" + taskID.String() + "/diff/file?repository=-1&commit=&path=file.go&originalPath=",
@@ -395,7 +395,7 @@ func TestTaskHandlersMissingTask(t *testing.T) {
 				t.Run(endpoint, func(t *testing.T) {
 					w := httptest.NewRecorder()
 					r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/tasks/"+id+"/"+endpoint, strings.NewReader(`{"prompt":{"text":"hello"}}`))
-					testTaskHandlers(s).routes().ServeHTTP(w, r)
+					s.taskHandlers.routes().ServeHTTP(w, r)
 					if w.Code != http.StatusNotFound {
 						t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 					}
@@ -413,7 +413,7 @@ func TestTaskHandlersVNCWithoutDisplay(t *testing.T) {
 
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/t1/vnc/ws", nil)
 	r.SetPathValue("id", tk.ID.String())
@@ -437,7 +437,7 @@ func TestTaskHandlersHandoff(t *testing.T) {
 		&agent.UserInputMessage{Text: "finish the feature"},
 		&agent.TextMessage{Text: "The API remains to be connected."},
 	}), nil)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+tk.ID.String()+"/handoff", nil)
 	s.taskHandlers.routes().ServeHTTP(w, r)
@@ -459,7 +459,7 @@ func TestTaskHandlersHandoff(t *testing.T) {
 func TestGitReadsRefreshTaskSummary(t *testing.T) {
 	t.Parallel()
 	s, backend, taskID := newTaskDiffTestRouter(t)
-	mgr := testTaskHandlers(s).taskSvc.taskMgr
+	mgr := s.taskHandlers.taskSvc.taskMgr
 	entry, _ := mgr.GetEntry(taskID)
 	tk := entry.Task()
 	tk.RestoreRepositorySummary(&repo.GitSnapshot{
@@ -474,7 +474,7 @@ func TestGitReadsRefreshTaskSummary(t *testing.T) {
 	read := func() {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/index", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, r)
+		s.taskHandlers.routes().ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 		}
@@ -518,17 +518,17 @@ func TestTaskHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}, harness.Claude)
 		tk.OwnerID = "owner"
-		insertTestTask(s, tk.ID, tk)
+		insertTestTask(s, tk)
 		get := func(t *testing.T, userID, path string) *httptest.ResponseRecorder {
 			ctx := auth.NewContext(testHTTPContext(t), &auth.User{ID: userID})
 			w := httptest.NewRecorder()
-			testTaskHandlers(s).routes().ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+			s.taskHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
 			return w
 		}
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			entry, _ := s.taskMgr.GetEntry(tk.ID)
-			got, err := testTaskHandlers(s).taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
+			got, err := s.taskHandlers.taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -577,13 +577,13 @@ func TestTaskHandlers(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 			taskruntest.SetState(tk, task.StateAsking)
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 			entry, _ := s.taskMgr.GetEntry(tk.ID)
 			data := testJPEG(t, 960, 480)
 			if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: "next", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
 				t.Fatal(err)
 			}
-			apiTask, err := testTaskHandlers(s).taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
+			apiTask, err := s.taskHandlers.taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -597,7 +597,7 @@ func TestTaskHandlers(t *testing.T) {
 			}{{attachment.URL, 960}, {attachment.ThumbnailURL, 96}, {attachment.PreviewURL, 480}} {
 				w := httptest.NewRecorder()
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v2"), nil)
-				testTaskHandlers(s).routes().ServeHTTP(w, req)
+				s.taskHandlers.routes().ServeHTTP(w, req)
 				if w.Code != http.StatusOK {
 					t.Fatalf("image status = %d: %s", w.Code, w.Body.String())
 				}
@@ -607,7 +607,7 @@ func TestTaskHandlers(t *testing.T) {
 				conditional := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v2"), nil)
 				conditional.Header.Set("If-None-Match", w.Header().Get("ETag"))
 				cached := httptest.NewRecorder()
-				testTaskHandlers(s).routes().ServeHTTP(cached, conditional)
+				s.taskHandlers.routes().ServeHTTP(cached, conditional)
 				if cached.Code != 304 || cached.Header().Get("Cache-Control") != attachmentCacheControl {
 					t.Fatalf("conditional %d %v", cached.Code, cached.Header())
 				}
@@ -628,7 +628,7 @@ func TestTaskHandlers(t *testing.T) {
 					s := newTestRouter(t, nil)
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, "")
 					taskruntest.SetState(tk, task.StateAsking)
-					insertTestTask(s, tk.ID, tk)
+					insertTestTask(s, tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					data := bytes.Repeat([]byte("queued attachment bytes"), 1000)
 					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv4.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
@@ -637,7 +637,7 @@ func TestTaskHandlers(t *testing.T) {
 					inputID := entry.PendingInput().ID
 					req := httptest.NewRequestWithContext(testHTTPContext(t), method, "/tasks/"+tk.ID.String()+"/input/"+inputID.String()+"/images/0", nil)
 					w := httptest.NewRecorder()
-					testTaskHandlers(s).routes().ServeHTTP(w, req)
+					s.taskHandlers.routes().ServeHTTP(w, req)
 					if w.Code != 200 {
 						t.Fatalf("status=%d: %s", w.Code, w.Body.String())
 					}
@@ -684,7 +684,7 @@ func TestTaskHandlers(t *testing.T) {
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, "")
 					tk.OwnerID = "owner"
 					taskruntest.SetState(tk, task.StateAsking)
-					insertTestTask(s, tk.ID, tk)
+					insertTestTask(s, tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					// Exercise both the initial read and the streamed continuation.
 					data := bytes.Repeat([]byte("queued attachment bytes"), 1000)
@@ -709,7 +709,7 @@ func TestTaskHandlers(t *testing.T) {
 					if tc.otherTask {
 						other := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "other"}, "")
 						other.OwnerID = "owner"
-						insertTestTask(s, other.ID, other)
+						insertTestTask(s, other)
 						taskID = other.ID
 					}
 					userID := "owner"
@@ -723,7 +723,7 @@ func TestTaskHandlers(t *testing.T) {
 					}
 					req := httptest.NewRequestWithContext(ctx, method, "/tasks/"+taskID.String()+"/input/"+inputID.String()+"/images/"+tc.index, nil)
 					w := httptest.NewRecorder()
-					testTaskHandlers(s).routes().ServeHTTP(w, req)
+					s.taskHandlers.routes().ServeHTTP(w, req)
 					if w.Code != tc.want {
 						t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body.String())
 					}
@@ -746,7 +746,7 @@ func TestTaskFile(t *testing.T) {
 		w := httptest.NewRecorder()
 		ctx := auth.NewContext(testHTTPContext(t), &auth.User{ID: "other"})
 		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/"+id.String()+"/raw?path=/workspace/repo/notes.md", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", w.Code)
 		}
@@ -755,10 +755,10 @@ func TestTaskFile(t *testing.T) {
 	t.Run("HEAD stops before later reads", func(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &failingFileRuntime{})
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &failingFileRuntime{})
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodHead, "/tasks/"+id.String()+"/raw?path=/file", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != 200 || w.Body.Len() != 0 {
 			t.Fatalf("HEAD status %d, body %d bytes", w.Code, w.Body.Len())
 		}
@@ -766,10 +766,10 @@ func TestTaskFile(t *testing.T) {
 	t.Run("late read errors abort the download", func(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &failingFileRuntime{})
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &failingFileRuntime{})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := context.WithValue(localOperatorContext(r.Context()), httpLoggerKey{}, testTaskHandlers(s).log)
-			testTaskHandlers(s).routes().ServeHTTP(w, r.WithContext(ctx))
+			ctx := context.WithValue(localOperatorContext(r.Context()), httpLoggerKey{}, s.taskHandlers.log)
+			s.taskHandlers.routes().ServeHTTP(w, r.WithContext(ctx))
 		}))
 		t.Cleanup(server.Close)
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/tasks/"+id.String()+"/raw?path=/file", http.NoBody)
@@ -795,14 +795,14 @@ func TestTaskFile(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
 		backend := &runtimetest.FakeBackend{Files: map[string][]byte{"/file": []byte("before")}}
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, backend)
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, backend)
 		for _, text := range []string{"before", "after"} {
 			backend.Files["/file"] = []byte(text)
 			w := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/file", nil)
 			req.Header.Set("If-None-Match", "*")
 			req.Header.Set("If-Modified-Since", "Wed, 21 Oct 2037 07:28:00 GMT")
-			testTaskHandlers(s).routes().ServeHTTP(w, req)
+			s.taskHandlers.routes().ServeHTTP(w, req)
 			if w.Code != 200 || w.Body.String() != text {
 				t.Fatalf("modified file status %d, content %q", w.Code, w.Body.String())
 			}
@@ -812,7 +812,7 @@ func TestTaskFile(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
 		backend := &shrinkingFileRuntime{Files: map[string][]byte{"/file": []byte("0123456789")}}
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, backend)
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, backend)
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/file", nil)
 		req.Header.Set("Range", "bytes=0-9")
@@ -823,7 +823,7 @@ func TestTaskFile(t *testing.T) {
 				t.Fatalf("stream abort = %v", got)
 			}
 		}()
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 	})
 
 	t.Run("byte ranges", func(t *testing.T) {
@@ -850,14 +850,14 @@ func TestTaskFile(t *testing.T) {
 			t.Run(tc.header+tc.ifRange, func(t *testing.T) {
 				t.Parallel()
 				s, _, id := newTaskDiffTestRouter(t)
-				testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{"/file": []byte("0123456789")}})
+				s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{"/file": []byte("0123456789")}})
 				w := httptest.NewRecorder()
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/file", nil)
 				req.Header.Set("Range", tc.header)
 				req.Header.Set("Accept-Encoding", "gzip")
 				req.Header.Set("If-Range", tc.ifRange)
 				req.Header.Set("If-None-Match", "*")
-				compressMiddleware(testTaskHandlers(s).routes()).ServeHTTP(w, req)
+				compressMiddleware(s.taskHandlers.routes()).ServeHTTP(w, req)
 				if w.Code != tc.status || w.Header().Get("Content-Range") != tc.contentRange {
 					t.Fatalf("status %d, range %q: %s", w.Code, w.Header().Get("Content-Range"), w.Body.String())
 				}
@@ -896,11 +896,11 @@ func TestTaskFile(t *testing.T) {
 	t.Run("ranged image uses the original prefix", func(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{"/image": []byte("\x89PNG\r\n\x1a\nimage")}})
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{"/image": []byte("\x89PNG\r\n\x1a\nimage")}})
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/image", nil)
 		req.Header.Set("Range", "bytes=8-10")
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != 206 || w.Body.String() != "ima" || w.Header().Get("Content-Type") != "image/png" {
 			t.Fatalf("ranged image: %d, %q, %q", w.Code, w.Body.String(), w.Header().Get("Content-Type"))
 		}
@@ -953,10 +953,10 @@ func TestTaskFile(t *testing.T) {
 			if tc.content != "" {
 				files[name] = []byte(tc.content)
 			}
-			testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: files})
+			s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: files})
 			w := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?"+url.Values{"path": {tc.path}}.Encode(), nil)
-			testTaskHandlers(s).routes().ServeHTTP(w, req)
+			s.taskHandlers.routes().ServeHTTP(w, req)
 			if w.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body.String())
 			}
@@ -984,13 +984,13 @@ func TestTaskFile(t *testing.T) {
 	t.Run("directory lists its children", func(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{
 			"/dir/a.txt":     []byte("a"),
 			"/dir/sub/b.txt": []byte("b"),
 		}})
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/dir", nil)
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		want := `{"path":"/dir","entries":[{"name":"a.txt","isDir":false,"size":1},{"name":"sub","isDir":true,"size":0}],"truncated":false}`
 		if w.Code != http.StatusOK || w.Body.String() != want {
 			t.Fatalf("status %d, body %q", w.Code, w.Body.String())
@@ -1003,13 +1003,13 @@ func TestTaskFile(t *testing.T) {
 	t.Run("ranged directory lists its children", func(t *testing.T) {
 		t.Parallel()
 		s, _, id := newTaskDiffTestRouter(t)
-		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{
+		s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, &runtimetest.FakeBackend{Files: map[string][]byte{
 			"/dir/a.txt": []byte("a"),
 		}})
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/dir", nil)
 		req.Header.Set("Range", "bytes=0-1")
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"a.txt"`) {
 			t.Fatalf("status %d, body %q", w.Code, w.Body.String())
 		}
@@ -1209,7 +1209,7 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	s := newTestRouter(t, nil)
 	kept := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "kept"}, harness.Claude)
 	taskruntest.SetState(kept, task.StateWaiting)
-	insertTestTask(s, kept.ID, kept)
+	insertTestTask(s, kept)
 	s.taskMgr.CompleteRestoration(nil)
 
 	// connect checks the heartbeat-first contract and returns the
@@ -1242,8 +1242,8 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	}
 	taskruntest.SetState(kept, task.StateWaiting)
 	added := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "added"}, harness.Claude)
-	insertTestTask(s, added.ID, added)
-	testTaskHandlers(s).warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("gap")})
+	insertTestTask(s, added)
+	s.taskHandlers.warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("gap")})
 
 	_, b, snap := connect()
 	states := map[ksid.ID]v2.TaskState{}
@@ -1265,7 +1265,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "private prompt"}, harness.Claude)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	s.taskMgr.CompleteRestoration(nil)
 	r := connectTaskListStream(t, s, "")
 	readNextTaskListEvent(t, r)
@@ -1275,7 +1275,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	}
 	readNextTaskListEvent(t, r)
 	tk.Restore(task.State("invalid-state"), time.Time{})
-	out, _, membership := testTaskHandlers(s).taskSvc.taskListSnapshotWithReplay(testHTTPContext(t), map[string]uint64{})
+	out, _, membership := s.taskHandlers.taskSvc.taskListSnapshotWithReplay(testHTTPContext(t), map[string]uint64{})
 	if len(out) != 0 {
 		t.Fatalf("failed DTO count = %d", len(out))
 	}
@@ -1285,7 +1285,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	s.taskMgr.NotifyTaskChange()
 	// A warning is a deterministic barrier after the task-diff pass. The stream
 	// must not synthesize a delete before it despite the failed conversion.
-	testTaskHandlers(s).warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("barrier")})
+	s.taskHandlers.warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("barrier")})
 	for {
 		event := readNextTaskListEvent(t, r)
 		if event.Kind == v2.TaskListEventKindDelete {
@@ -1313,12 +1313,12 @@ func TestTaskListIncompleteDTOOnConnect(t *testing.T) {
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "private prompt"}, harness.Claude)
 	tk.Restore(task.State("invalid-state"), time.Time{})
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	s.taskMgr.CompleteRestoration(nil)
 	ctx, cancel := context.WithCancel(testHTTPContext(t))
 	cancel()
 	w := httptest.NewRecorder()
-	testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
+	s.taskHandlers.handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
 	for line := range strings.SplitSeq(w.Body.String(), "\n") {
 		data, ok := strings.CutPrefix(line, "data: ")
 		if !ok {
@@ -1342,9 +1342,9 @@ func TestTaskListToolFocus(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	first, second := ksid.NewID(), ksid.NewID()
-	insertTestTask(s, first, mustNewTask(t, first, agent.Prompt{Text: "first tab's task"}, harness.Claude))
-	insertTestTask(s, second, mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
-	taskSvc := testTaskHandlers(s).taskSvc
+	insertTestTask(s, mustNewTask(t, first, agent.Prompt{Text: "first tab's task"}, harness.Claude))
+	insertTestTask(s, mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
+	taskSvc := s.taskHandlers.taskSvc
 	// One tool call completes before its tab opens a scoped stream.
 	taskSvc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-a"), first)
 	a := connectTaskListStream(t, s, "tab-a")
@@ -1390,7 +1390,7 @@ func TestTaskListToolFocus(t *testing.T) {
 		}
 	}
 	marker := ksid.NewID()
-	insertTestTask(s, marker, mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
+	insertTestTask(s, mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
 	for {
 		e := readNextTaskListEvent(t, inactive)
 		if e.Kind == v2.TaskListEventKindFocus {
@@ -1444,7 +1444,7 @@ func TestTaskListEventsReplayTransitions(t *testing.T) {
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
 	taskruntest.SetState(tk, task.StateWaiting)
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 
 	r := connectTaskListStream(t, s, "")
 	for range 3 {
@@ -1486,7 +1486,7 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 	tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 	taskruntest.SetState(tk, task.StateWaiting)
 	registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-	insertTestTask(s, tk.ID, tk)
+	insertTestTask(s, tk)
 	recordRouterTaskLog(t, s, tk)
 
 	r := connectTaskListStream(t, s, "")
@@ -1497,7 +1497,7 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/"+tk.ID.String()+"/purge", http.NoBody)
 	req.SetPathValue("id", tk.ID.String())
 	w := httptest.NewRecorder()
-	handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
+	handleWithTask(s.taskHandlers, s.taskHandlers.taskSvc.purgeTask)(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("purge status = %d, want 200: %s", w.Code, w.Body.String())
 	}
@@ -1525,13 +1525,13 @@ func BenchmarkTaskListStreamInitialBatch(b *testing.B) {
 			s := newTestRouter(b, nil)
 			for range count {
 				id := ksid.NewID()
-				insertTestTask(s, id, mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude))
+				insertTestTask(s, mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude))
 			}
 			s.taskMgr.CompleteRestoration(nil)
 			ctx, cancel := context.WithCancel(context.WithValue(localOperatorContext(b.Context()), httpLoggerKey{}, logtest.New(b)))
 			cancel()
 			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil)
-			handler := testTaskHandlers(s)
+			handler := s.taskHandlers
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

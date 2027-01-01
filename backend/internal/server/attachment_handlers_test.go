@@ -71,7 +71,7 @@ func attachmentRequest(t *testing.T, s *testRouter, id, location, query string) 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
 		"/tasks/"+id+"/attachments/"+location+query, nil)
-	testTaskHandlers(s).routes().ServeHTTP(w, req)
+	s.taskHandlers.routes().ServeHTTP(w, req)
 	return w
 }
 
@@ -139,7 +139,7 @@ func TestTaskAttachment(t *testing.T) {
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
 				"/tasks/"+id.String()+"/attachments/"+location+"?max=480", nil)
 			req.Header.Set("If-None-Match", first.Header().Get("ETag"))
-			testTaskHandlers(s).routes().ServeHTTP(w, req)
+			s.taskHandlers.routes().ServeHTTP(w, req)
 			if w.Code != http.StatusNotModified || w.Header().Get("Cache-Control") != "private, max-age=2592000, immutable" {
 				t.Fatalf("conditional response = %d %v", w.Code, w.Header())
 			}
@@ -158,7 +158,7 @@ func TestTaskAttachment(t *testing.T) {
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
 			"/tasks/"+id.String()+"/attachments/"+location+"?max=480", nil)
 		req.Header.Set("If-None-Match", etag)
-		testTaskHandlers(s).routes().ServeHTTP(w, req)
+		s.taskHandlers.routes().ServeHTTP(w, req)
 		if w.Code != http.StatusNotModified {
 			t.Fatalf("status = %d, want 304 without a log", w.Code)
 		}

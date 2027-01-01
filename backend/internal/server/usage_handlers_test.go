@@ -87,7 +87,7 @@ func TestLocalUsage(t *testing.T) {
 							tk = mustNewTask(t, live.ID, agent.Prompt{Text: "restored"}, harness.Pi)
 							tk.StartedAt = loaded[0].StartedAt
 						}
-						insertTestTask(s, tk.ID, tk)
+						insertTestTask(s, tk)
 						if phase != "live" {
 							entry, _ := s.taskMgr.GetEntry(tk.ID)
 							entry.Finish(result)
@@ -146,7 +146,7 @@ func TestLocalUsage(t *testing.T) {
 					s := newTestRouter(t, nil)
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, h)
 					tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.ResultMessage{CostReported: known}}}, nil)
-					insertTestTask(s, tk.ID, tk)
+					insertTestTask(s, tk)
 					if terminal {
 						entry, _ := s.taskMgr.GetEntry(tk.ID)
 						entry.Finish(&task.Result{State: task.StatePurged, CostKnown: known, CostComplete: known})
@@ -203,7 +203,7 @@ func TestUsageHandlers(t *testing.T) {
 							QuotaProvider: agent.QuotaProviderClaudeCode, Status: agent.RateLimitStatusRejected,
 							QuotaWindow: "5h", ResetsAt: resetAt,
 						}}}, nil)
-						insertTestTask(s, tk.ID, tk)
+						insertTestTask(s, tk)
 					}
 					readUsage := func(want float64) {
 						got := s.usageHandlers.buildResp(t.Context()).Providers[0].RateLimits[0].Utilization
@@ -244,7 +244,7 @@ func TestUsageHandlers(t *testing.T) {
 				QuotaWindow: "7d", Utilization: 1, ResetsAt: now.Add(time.Hour),
 			}}}, nil)
 			taskruntest.SetState(tk, task.StateWaiting)
-			insertTestTask(s, tk.ID, tk)
+			insertTestTask(s, tk)
 			before, _, _, _ := s.taskMgr.TaskChanges(0)
 			f := &staticUsageFetcher{quota: usage.ProviderQuota{
 				Provider: agent.QuotaProviderCodex, AuthKind: usage.AuthKindOAuth, FetchedAt: refusedAt.Add(-time.Second),
@@ -524,7 +524,7 @@ func TestTaskListEventsUsage(t *testing.T) {
 		}
 		var workers sync.WaitGroup
 		workers.Go(func() {
-			testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
+			s.taskHandlers.handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
 		})
 		return workers.Wait
 	}

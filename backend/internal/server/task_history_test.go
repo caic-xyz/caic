@@ -34,7 +34,7 @@ func TestTaskHistory(t *testing.T) {
 	id := ksid.NewID()
 	tk := mustNewTask(t, id, agent.Prompt{Text: "history"}, harness.Claude)
 	taskruntest.SetState(tk, task.StateRunning)
-	insertTestTask(s, id, tk)
+	insertTestTask(s, tk)
 	entry, ok := s.taskMgr.GetEntry(id)
 	if !ok {
 		t.Fatal("missing test task")
@@ -102,7 +102,7 @@ func TestTaskHistory(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "watch"}, harness.Pi)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, id, tk)
+		insertTestTask(s, tk)
 		entry, ok := s.taskMgr.GetEntry(id)
 		if !ok {
 			t.Fatal("missing test task")
@@ -117,7 +117,7 @@ func TestTaskHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 		entry.LogPath.Set(path)
-		owner := testTaskHandlers(s).taskSvc.history
+		owner := s.taskHandlers.taskSvc.history
 		t.Cleanup(func() { owner.prune(true) })
 
 		first, firstGen, release, err := owner.acquire(t.Context(), entry)
@@ -205,7 +205,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	price := &historyPricerSpy{}
 	price.rate.Store(10)
 	tk.Pricer = price
-	insertTestTask(s, id, tk)
+	insertTestTask(s, tk)
 	entry, ok := s.taskMgr.GetEntry(id)
 	if !ok {
 		t.Fatal("missing test task")
@@ -219,7 +219,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry.LogPath.Set(path)
-	owner := testTaskHandlers(s).taskSvc.history
+	owner := s.taskHandlers.taskSvc.history
 	t.Cleanup(func() { owner.prune(true) })
 	first, _, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
@@ -301,7 +301,7 @@ func TestTaskHistoryBoundedLeases(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	owner := testTaskHandlers(s).taskSvc.history
+	owner := s.taskHandlers.taskSvc.history
 	t.Cleanup(func() { owner.prune(true) })
 	var held *history.Source
 	var releaseHeld func()

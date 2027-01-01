@@ -84,9 +84,6 @@ func newTestPrefs(t testing.TB) *preferences.Store {
 	return store
 }
 
-// testRouter bundles a Router with the dependencies tests poke directly. The
-// production Router exposes these only through handler concerns; the wrapper
-// keeps test access ergonomic without re-adding fields to Router.
 func newRouterTestCheckout(dir string) *repo.Checkout {
 	return &repo.Checkout{
 		BaseBranch: "main",
@@ -106,6 +103,9 @@ func registerRouterCheckout(t testing.TB, registry *repo.Registry, relPath strin
 	}
 }
 
+// testRouter bundles a Router with the dependencies tests poke directly. The
+// production Router exposes these only through handler concerns; the wrapper
+// keeps test access ergonomic without re-adding fields to Router.
 type testRouter struct {
 	*Router
 
@@ -131,10 +131,6 @@ type testRuntimeBackend interface {
 	runtime.Repository
 }
 
-// newTestRouter creates a Router for tests. Tests commonly mutate auth/host
-// fields (authStore, sessionSecret, hostPolicy) on the returned Router and then
-// call buildHandler; buildHandler re-syncs hostPolicy into the MCP concern, and
-// the authHandlers copies must be synced by the test if exercised.
 func newTestRuntime(t testing.TB, backend testRuntimeBackend) *runtime.Router {
 	router, err := runtime.NewRouter([]runtime.System{&testRuntimeSystem{testRuntimeBackend: backend}}, metrics.Nop{})
 	if err != nil {
@@ -216,6 +212,10 @@ func (stubHostResolver) LookupHost(context.Context, string) ([]string, error) {
 	return nil, nil
 }
 
+// newTestRouter creates a Router for tests. Tests commonly mutate auth/host
+// fields (authStore, sessionSecret, hostPolicy) on the returned Router and then
+// call buildHandler; buildHandler re-syncs hostPolicy into the MCP concern, and
+// the authHandlers copies must be synced by the test if exercised.
 func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testRouter {
 	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
 	if err != nil {
@@ -302,10 +302,6 @@ func newTestOAuthRouter(t testing.TB, authStore *auth.Store) *testRouter {
 	s := newTestRouterWithAuthHost(t, authStore, "", newTestHostPolicy(t, "https://caic.example.com"))
 	s.sessionSecret = []byte("0123456789abcdef0123456789abcdef")
 	return s
-}
-
-func testTaskHandlers(s *testRouter) *taskHandlers {
-	return s.taskHandlers
 }
 
 func TestNew(t *testing.T) {
@@ -675,15 +671,9 @@ func mustNewTask(t testing.TB, id ksid.ID, prompt agent.Prompt, h harness.Name) 
 	return tk
 }
 
-// insertTestTask registers a task in the test server's manager, keyed by the
-// task's own ID (and by the supplied path id when a test addresses it
-// differently).
-func insertTestTask(s *testRouter, id ksid.ID, tk *taskrun.Task) {
-	e := s.taskMgr.NewEntry(tk, nil)
-	s.taskMgr.Insert(id, e)
-	if tk.ID != id {
-		s.taskMgr.Insert(tk.ID, e)
-	}
+// insertTestTask registers tk in the test server's manager under its own ID.
+func insertTestTask(s *testRouter, tk *taskrun.Task) {
+	s.taskMgr.Insert(tk.ID, s.taskMgr.NewEntry(tk, nil))
 }
 
 // testEntries returns a snapshot of every registered task entry (test-only).
@@ -705,7 +695,7 @@ func settleLogs(t *testing.T, logDir string) {
 }
 
 // loadPurgedTasksForTest reads logs from disk and registers purged tasks via
-// the manager. Replaces the deleted Server.loadPurgedTasks helper.
+// the manager.
 func loadPurgedTasksForTest(tb testing.TB, s *testRouter, logDir string) error {
 	store := taskhistory.NewStore(logtest.New(tb), taskslog.NewStore(logDir), agentbackends.Default("", nil))
 	plain, err := store.LoadUnsettled()
@@ -846,56 +836,6 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 	})
 
-	t.Run("PerRepoLimit", func(t *testing.T) {
-		t.Parallel()
-		logDir := t.TempDir()
-
-		// Write 7 tasks for repo "a" and 3 for repo "b".
-		for i := range 7 {
-			meta := controlJSON(t, &logdata.MetaMessage{
-				Version: 4, Prompt: fmt.Sprintf("a-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "a", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
-			})
-			trailer := controlJSON(t, &logdata.MetaResultMessage{State: "purged"})
-			writeLogFile(t, logDir, fmt.Sprintf("a-%d.jsonl", i), meta, trailer)
-		}
-		for i := range 3 {
-			meta := controlJSON(t, &logdata.MetaMessage{
-				Version: 4, Prompt: fmt.Sprintf("b-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "b", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, i+10, 0, 0, 0, time.UTC)),
-			})
-			trailer := controlJSON(t, &logdata.MetaResultMessage{State: "purged"})
-			writeLogFile(t, logDir, fmt.Sprintf("b-%d.jsonl", i), meta, trailer)
-		}
-
-		settleLogs(t, logDir)
-
-		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := loadPurgedTasksForTest(t, s, logDir); err != nil {
-			t.Fatal(err)
-		}
-
-		entries := testEntries(s)
-		// Count tasks per repo.
-		counts := map[string]int{}
-		for _, e := range entries {
-			repoName := ""
-			if p := e.Task().Primary(); p != nil {
-				repoName = p.Name
-			}
-			counts[repoName]++
-		}
-		if counts["a"] != 5 {
-			t.Errorf("repo a: got %d tasks, want 5", counts["a"])
-		}
-		if counts["b"] != 3 {
-			t.Errorf("repo b: got %d tasks, want 3", counts["b"])
-		}
-		if len(entries) != 8 {
-			t.Errorf("total tasks = %d, want 8 (5 from a + 3 from b)", len(entries))
-		}
-	})
-
 	t.Run("CostInJSON", func(t *testing.T) {
 		t.Parallel()
 		logDir := t.TempDir()
@@ -925,7 +865,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 			t.Fatalf("len(entries) = %d, want 1", len(entries))
 		}
 		for _, e := range entries {
-			h := testTaskHandlers(s)
+			h := s.taskHandlers
 			j, err := taskDTO(t.Context(), e, h.taskSvc.taskMgr, h.taskSvc.checkouts, h.taskSvc.authStore)
 			if err != nil {
 				t.Fatal(err)
@@ -1094,17 +1034,14 @@ func TestLoadPurgedTasks(t *testing.T) {
 		t.Parallel()
 		logDir := t.TempDir()
 
-		// Write 6 tasks for repo-a and 6 for repo-b; expect only the 5 most
-		// recently active per repo (10 total) to be loaded.
-		// Use times relative to now so all tasks pass the 7-day filter.
-		// Task i has stoppedAt = now - (11-i)*hour so task 0 is oldest, task 11 newest.
+		// Write 6 tasks for repo-a, 6 for repo-b and 3 for repo-c; expect only the
+		// 5 most recently active per repo (13 total) to be loaded.
+		// Use times relative to now so all tasks are within SettledRetention.
+		// Task i has stoppedAt = now - (14-i)*hour so task 0 is oldest, task 14 newest.
 		now := time.Now().UTC()
-		for i := range 12 {
-			repoName := "repo-a"
-			if i >= 6 {
-				repoName = "repo-b"
-			}
-			stoppedAt := now.Add(-time.Duration(11-i) * time.Hour)
+		for i := range 15 {
+			repoName := []string{"repo-a", "repo-b", "repo-c"}[i/6]
+			stoppedAt := now.Add(-time.Duration(14-i) * time.Hour)
 			meta := controlJSON(t, &logdata.MetaMessage{
 				Version:   4,
 				Prompt:    fmt.Sprintf("task %d", i),
@@ -1119,16 +1056,16 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// Settle the logs (compress terminal plain logs) so the per-repo cap,
 		// which applies to the settled scan, is exercised. Preserve each log's
 		// mtime on the compressed file: the cap orders by mtime.
-		for i := range 12 {
+		for i := range 15 {
 			name := fmt.Sprintf("%02d.jsonl", i)
-			if err := os.Chtimes(filepath.Join(logDir, name), now.Add(-time.Duration(11-i)*time.Hour), now.Add(-time.Duration(11-i)*time.Hour)); err != nil {
+			if err := os.Chtimes(filepath.Join(logDir, name), now.Add(-time.Duration(14-i)*time.Hour), now.Add(-time.Duration(14-i)*time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		settleLogs(t, logDir)
-		for i := range 12 {
+		for i := range 15 {
 			name := fmt.Sprintf("%02d.jsonl.zst", i)
-			if err := os.Chtimes(filepath.Join(logDir, name), now.Add(-time.Duration(11-i)*time.Hour), now.Add(-time.Duration(11-i)*time.Hour)); err != nil {
+			if err := os.Chtimes(filepath.Join(logDir, name), now.Add(-time.Duration(14-i)*time.Hour), now.Add(-time.Duration(14-i)*time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1139,8 +1076,8 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 
 		entries := testEntries(s)
-		if len(entries) != 10 {
-			t.Fatalf("len(entries) = %d, want 10 (5 per repo)", len(entries))
+		if len(entries) != 13 {
+			t.Fatalf("len(entries) = %d, want 13 (5 + 5 + 3)", len(entries))
 		}
 
 		// Collect prompts and verify oldest task per repo was dropped.
@@ -1246,7 +1183,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 		// Forking inherits Tailscale, which a server without an API access
 		// token refuses rather than falling back to browser authentication.
-		_, err := testTaskHandlers(s).taskSvc.forkTask(t.Context(), entries[0], &v2.ForkTaskReq{Prompt: v2.Prompt{Text: "fork"}}, nil)
+		_, err := s.taskHandlers.taskSvc.forkTask(t.Context(), entries[0], &v2.ForkTaskReq{Prompt: v2.Prompt{Text: "fork"}}, nil)
 		var apiErr *api.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Message != tailscale.ErrNoAPIKey.Error() {
 			t.Errorf("forkTask() error = %v, want the missing API key reason", err)
