@@ -47,137 +47,46 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	"github.com/caic-xyz/caic/backend/internal/ci"
-	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/gittest"
-	"github.com/caic-xyz/caic/backend/internal/repo"
-	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	"github.com/caic-xyz/caic/metrics"
 )
 
 func TestNew(t *testing.T) {
 	t.Parallel()
 	validDependencies := func(t *testing.T) Dependencies {
-		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
-		checkoutRegistry := repo.NewRegistry()
-		authStore := auth.NewLocalStore()
-		taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
-		return Dependencies{
-			AuthStore:       authStore,
-			Checkouts:       checkoutRegistry,
-			RepoStatus:      ci.NewRepoStatusStore(),
-			Runtimes:        runtimeRouter,
-			TaskMgr:         taskMgr,
-			HistorySpoolDir: t.TempDir(),
-			Preferences:     newTestPrefs(t),
-			ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
-			Warnings:        NewWarningStore(taskMgr),
-			Caches:          NewCacheStore(logtest.New(t)),
-			Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-			UsageRollup:     newTestUsageRollup(t),
-			Tailscale:       newTestTailscale(t),
-		}
+		return newTestDependencies(t, auth.NewLocalStore(), taskmgr.Config{})
 	}
-
-	t.Run("missing runtime", func(t *testing.T) {
-		t.Parallel()
-		if _, err := New(t.Context(), logtest.New(t), Dependencies{}); err == nil {
-			t.Fatal("New() error = nil, want runtime required")
-		}
-	})
-
-	t.Run("missing repos", func(t *testing.T) {
-		t.Parallel()
-		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
-		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), logtest.New(t), Dependencies{
-			Runtimes:    runtimeRouter,
-			TaskMgr:     newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry}),
-			Preferences: newTestPrefs(t),
-			RepoStatus:  ci.NewRepoStatusStore(),
+	for _, tc := range []struct {
+		name   string
+		remove func(*Dependencies)
+		want   string
+	}{
+		{"missing runtime", func(d *Dependencies) { d.Runtimes = nil }, "runtime is required"},
+		{"missing repos", func(d *Dependencies) { d.Checkouts = nil }, "checkout registry is required"},
+		{"missing repo status", func(d *Dependencies) { d.RepoStatus = nil }, "repo status store is required"},
+		{"missing forge manager", func(d *Dependencies) { d.ForgeMgr = nil }, "forge manager is required"},
+		{"missing warning store", func(d *Dependencies) { d.Warnings = nil }, "warning store is required"},
+		{"missing cache store", func(d *Dependencies) { d.Caches = nil }, "cache store is required"},
+		{"missing history spool directory", func(d *Dependencies) { d.HistorySpoolDir = "" }, "history spool directory is required"},
+		{"missing account store", func(d *Dependencies) { d.AuthStore = nil }, "account store is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := validDependencies(t)
+			tc.remove(&d)
+			if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != tc.want {
+				t.Fatalf("New() error = %v, want %q", err, tc.want)
+			}
 		})
-		if err == nil || err.Error() != "checkout registry is required" {
-			t.Fatalf("New() error = %v, want checkout registry required", err)
-		}
-	})
-
-	t.Run("missing repo status", func(t *testing.T) {
-		t.Parallel()
-		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
-		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), logtest.New(t), Dependencies{
-			Checkouts:   checkoutRegistry,
-			Runtimes:    runtimeRouter,
-			TaskMgr:     newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry}),
-			Preferences: newTestPrefs(t),
-		})
-		if err == nil || err.Error() != "repo status store is required" {
-			t.Fatalf("New() error = %v, want repo status store required", err)
-		}
-	})
-
-	t.Run("missing forge manager", func(t *testing.T) {
-		t.Parallel()
-		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
-		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), logtest.New(t), Dependencies{
-			Checkouts:   checkoutRegistry,
-			RepoStatus:  ci.NewRepoStatusStore(),
-			Runtimes:    runtimeRouter,
-			TaskMgr:     newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry}),
-			Preferences: newTestPrefs(t),
-		})
-		if err == nil || err.Error() != "forge manager is required" {
-			t.Fatalf("New() error = %v, want forge manager required", err)
-		}
-	})
-
-	t.Run("missing warning store", func(t *testing.T) {
-		t.Parallel()
-		d := validDependencies(t)
-		d.Warnings = nil
-		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "warning store is required" {
-			t.Fatalf("New() error = %v, want warning store required", err)
-		}
-	})
-
-	t.Run("missing cache store", func(t *testing.T) {
-		t.Parallel()
-		d := validDependencies(t)
-		d.Caches = nil
-		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "cache store is required" {
-			t.Fatalf("New() error = %v, want cache store required", err)
-		}
-	})
-
-	t.Run("missing history spool directory", func(t *testing.T) {
-		t.Parallel()
-		d := validDependencies(t)
-		d.HistorySpoolDir = ""
-		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "history spool directory is required" {
-			t.Fatalf("New() error = %v, want history spool directory required", err)
-		}
-	})
-	t.Run("missing account store", func(t *testing.T) {
-		t.Parallel()
-		d := validDependencies(t)
-		d.AuthStore = nil
-		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "account store is required" {
-			t.Fatalf("New() error = %v, want account store required", err)
-		}
-	})
+	}
 
 	t.Run("automatic external URL keeps session MCP without remote OAuth", func(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatalf("auth.Open: %v", err)
-		}
+		store := openTestAuthStore(t)
 		d.AuthStore = store
 		d.SessionSecret = []byte("0123456789abcdef0123456789abcdef")
 		d.HostPolicy = newTestHostPolicy(t, "")
@@ -235,10 +144,7 @@ func TestRouter(t *testing.T) {
 					s := newTestRouter(t, nil)
 					var logs bytes.Buffer
 					s.log = slog.New(slog.NewJSONHandler(&logs, nil))
-					h, err := s.buildHandler()
-					if err != nil {
-						t.Fatalf("buildHandler: %v", err)
-					}
+					h := s.mustBuildHandler(t)
 					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/tasks/missing/clear-context", strings.NewReader("{}"))
 					req.Header.Set("X-Request-ID", tc.sent)
 					w := httptest.NewRecorder()
@@ -296,10 +202,7 @@ func TestRouter(t *testing.T) {
 					t.Parallel()
 					var s *testRouter
 					if tt.account {
-						store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-						if err != nil {
-							t.Fatalf("auth.Open: %v", err)
-						}
+						store := openTestAuthStore(t)
 						s = newTestRouterWithAuthHost(t, store, "", nil)
 					} else {
 						s = newTestRouter(t, nil)
@@ -359,19 +262,13 @@ func TestHostIsLoopback(t *testing.T) {
 // RequireUser rejected with 401, silently breaking login.
 func TestLoginCallbackPublic(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-	if err != nil {
-		t.Fatalf("open auth store: %v", err)
-	}
+	store := openTestAuthStore(t)
 	s := newTestOAuthRouter(t, store)
 	redirect := func(*http.Request) string { return "https://caic.example.com/auth/github/callback" }
 	s.authHandlers.githubOAuth = oauthclient.NewGitHubConfig("client-id", "client-secret", redirect)
 	s.authHandlers.gitlabOAuth = oauthclient.NewGitLabConfig("client-id", "client-secret", "https://gitlab.com", redirect)
 	s.authHandlers.googleOAuth = oauthclient.NewGoogleConfig("client-id", "client-secret", redirect)
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler() error = %v", err)
-	}
+	h := s.mustBuildHandler(t)
 
 	// Sanity: the /api/ subtree is session-gated. This makes the callback checks
 	// below meaningful — they pass only because the callback is reachable without
@@ -475,9 +372,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 3 {
@@ -538,9 +433,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 1 {
@@ -573,9 +466,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "task.jsonl", meta, initMsg, result, trailer)
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 1 {
@@ -636,9 +527,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "b.jsonl", metaB, trailerB)
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 2 {
@@ -684,9 +573,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		t.Parallel()
 		logDir := t.TempDir()
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 0 {
@@ -725,9 +612,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "task.jsonl", lines...)
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 1 {
@@ -788,9 +673,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 13 {
@@ -843,9 +726,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "purged.jsonl", meta("purged task"), trailer)
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 3 {
@@ -879,9 +760,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "feat.jsonl", meta, trailer)
 
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 
 		entries := s.entries()
 		if len(entries) != 1 {
@@ -911,10 +790,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 func TestVoiceRoutesByMode(t *testing.T) {
 	t.Parallel()
 	newRouter := func(t *testing.T) (*testRouter, *auth.User) {
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := openTestAuthStore(t)
 		user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice"})
 		if err != nil {
 			t.Fatal(err)
@@ -944,10 +820,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		s.voiceGateway.Issuer = "https://caic.example.com"
 		s.voiceGateway.InstanceID = "caic-main"
 		s.voiceGateway.SigningKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		cookie := sessionCookie(t, s, user)
 		if got := status(t, h, cookie, "/api/caic/v2/voice/token"); got != http.StatusOK {
 			t.Fatalf("token endpoint = %d, want 200", got)
@@ -961,10 +834,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		t.Parallel()
 		s, user := newRouter(t)
 		s.voiceBridge = &voicertc.Bridge{}
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		cookie := sessionCookie(t, s, user)
 		path := "/api/voicegateway/v3/voice/choices"
 		if got := status(t, h, cookie, path); got != http.StatusOK {
@@ -978,10 +848,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 	t.Run("disabled serves neither", func(t *testing.T) {
 		t.Parallel()
 		s, user := newRouter(t)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		cookie := sessionCookie(t, s, user)
 		for _, path := range []string{"/api/voicegateway/v3/voice/choices", "/api/caic/v2/voice/token"} {
 			if got := status(t, h, cookie, path); got != http.StatusNotFound {
@@ -994,10 +861,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 func TestExternalVoiceToken(t *testing.T) {
 	t.Parallel()
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestAuthStore(t)
 	user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice"})
 	if err != nil {
 		t.Fatal(err)
@@ -1015,10 +879,7 @@ func TestExternalVoiceToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := s.mustBuildHandler(t)
 	path := "https://caic.example.com/api/caic/v2/voice/token"
 	manifestReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/.well-known/gomode.json", http.NoBody)
 	manifestW := httptest.NewRecorder()
@@ -1085,10 +946,7 @@ func TestBuildHandler(t *testing.T) {
 	t.Run("unknown API path returns 404 not SPA", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/does/not/exist", http.NoBody)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -1103,10 +961,7 @@ func TestBuildHandler(t *testing.T) {
 	t.Run("preferences rejects unknown runtime", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":10,"runtimeName":"ghost"}}`))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -1128,10 +983,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Run(delay, func(t *testing.T) {
 				t.Parallel()
 				s := newTestRouter(t, nil)
-				h, err := s.buildHandler()
-				if err != nil {
-					t.Fatal(err)
-				}
+				h := s.mustBuildHandler(t)
 				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":`+delay+`}}`))
 				req.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
@@ -1167,10 +1019,7 @@ func TestBuildHandler(t *testing.T) {
 					t.Fatalf("geoip.NewChecker: %v", err)
 				}
 				s.ipgeoChecker = checker
-				h, err := s.buildHandler()
-				if err != nil {
-					t.Fatalf("buildHandler() error = %v", err)
-				}
+				h := s.mustBuildHandler(t)
 				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/server/config", http.NoBody)
 				req.RemoteAddr = "198.51.100.1:1234"
 				req.Header.Set(tc.header, "127.0.0.1")
@@ -1197,10 +1046,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("geoip.NewChecker: %v", err)
 		}
 		s.ipgeoChecker = checker
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/server/config", http.NoBody)
 		req.RemoteAddr = "192.0.2.10:1234"
 		req.Header.Set("X-Forwarded-For", "127.0.0.1")
@@ -1326,21 +1172,14 @@ func TestBuildHandler(t *testing.T) {
 
 	t.Run("MCP rejects caic session JWT in authorization header", func(t *testing.T) {
 		t.Parallel()
-		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-		if err != nil {
-			t.Fatalf("open auth store: %v", err)
-		}
+		store := openTestAuthStore(t)
 		user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice", AccessToken: "forge-token"})
 		if err != nil {
 			t.Fatalf("upsert user: %v", err)
 		}
 		s := newTestOAuthRouter(t, store)
 		secret := s.sessionSecret
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		sessionJWT, _, err := store.IssueToken(&user, secret, sessionTTL, auth.SessionInfo{})
 		if err != nil {
 			t.Fatalf("issue session token: %v", err)
@@ -1386,12 +1225,8 @@ func TestBuildHandler(t *testing.T) {
 			s, h, user, registered := newMCPOAuthLifecycleRouter(t)
 			token := authorizeMCPClient(t, s.authStore, h, &user, &registered)
 			s.hostPolicy = nil
-			s.ipgeoChecker = nil
 			s.trustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
-			h, err := s.buildHandler()
-			if err != nil {
-				t.Fatal(err)
-			}
+			h = s.mustBuildHandler(t)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://caic.example.com/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.RemoteAddr = tc.peer
 			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
@@ -1461,10 +1296,7 @@ func TestBuildHandler(t *testing.T) {
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "https://caic.example.com")
 		s.mcpHandlers.rateLimiter = ratelimit.New(1, time.Minute, 1)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		for i, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.Host = "caic.example.com"
@@ -1489,14 +1321,8 @@ func TestBuildHandler(t *testing.T) {
 
 	t.Run("OAuth limits unauthenticated callers to a burst of 20", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		h, err := newTestOAuthRouter(t, store).buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		store := openTestAuthStore(t)
+		h := newTestOAuthRouter(t, store).mustBuildHandler(t)
 		for i := 1; i <= 21; i++ {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/oauth/register", strings.NewReader(`{}`))
 			req.RemoteAddr = "192.0.2.56:1234"
@@ -1513,16 +1339,9 @@ func TestBuildHandler(t *testing.T) {
 		s := newTestRouter(t, nil)
 		secret := make([]byte, 32)
 		s.sessionSecret = secret
-		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-		if err != nil {
-			t.Fatalf("open auth store: %v", err)
-		}
+		store := openTestAuthStore(t)
 		s.authStore = store
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/.well-known/gomode.json", http.NoBody)
 		w := httptest.NewRecorder()
@@ -1557,11 +1376,7 @@ func TestBuildHandler(t *testing.T) {
 		s := newTestRouter(t, nil)
 		secret := make([]byte, 32)
 		s.sessionSecret = secret
-		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-		if err != nil {
-			t.Fatalf("open auth store: %v", err)
-		}
+		store := openTestAuthStore(t)
 		s.authStore = store
 		if _, err := s.buildHandler(); err != nil {
 			t.Fatalf("buildHandler() with auth error = %v", err)
@@ -1571,10 +1386,7 @@ func TestBuildHandler(t *testing.T) {
 	t.Run("static handler rejects non-GET", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 			req := httptest.NewRequestWithContext(t.Context(), method, "/", http.NoBody)
 			w := httptest.NewRecorder()
@@ -1589,10 +1401,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "https://caic.example.com")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "evil.example.com"
@@ -1607,10 +1416,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "https://caic.example.com")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "caic.example.com"
@@ -1625,10 +1431,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "https://caic.example.com")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "CAIC.Example.COM"
@@ -1642,10 +1445,7 @@ func TestBuildHandler(t *testing.T) {
 	t.Run("no host check when hostPolicy nil", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "anything.example.com"
@@ -1660,10 +1460,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		// First FQDN request locks the host.
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
@@ -1697,10 +1494,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		// Lock on port 8080.
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
@@ -1734,10 +1528,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		// IP request before any FQDN — allowed.
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
@@ -1768,10 +1559,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "localhost:8080"
@@ -1786,10 +1574,7 @@ func TestBuildHandler(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.hostPolicy = newTestHostPolicy(t, "")
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		req.Host = "CAIC.Example.COM"

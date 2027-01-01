@@ -30,7 +30,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
@@ -39,10 +38,7 @@ const mcpAuthDefaultScope = mcpScopeRead + " " + mcpScopeTasksRead + " " + mcpSc
 
 func TestOAuthUserAuthority(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestAuthStore(t)
 	user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice"})
 	if err != nil {
 		t.Fatal(err)
@@ -120,12 +116,12 @@ func TestOAuthServer(t *testing.T) {
 		t.Run("refresh token and grant list survive server restart", func(t *testing.T) {
 			t.Parallel()
 			s, _, user, registered := newMCPOAuthLifecycleRouter(t)
-			tokenResp := authorizeMCPClient(t, s.authStore, s.mustBuildMCPOAuthLifecycleHandler(t), &user, &registered)
+			tokenResp := authorizeMCPClient(t, s.authStore, s.mustBuildHandler(t), &user, &registered)
 			s.oauthServer.Close()
 
 			restarted := newTestRouterWithAuthHost(t, s.authStore, s.oauthRefreshTokenPath, newTestHostPolicy(t, "https://caic.example.com"))
 			restarted.sessionSecret = []byte("0123456789abcdef0123456789abcdef")
-			h := restarted.mustBuildMCPOAuthLifecycleHandler(t)
+			h := restarted.mustBuildHandler(t)
 
 			grants := listOAuthGrants(t, s.authStore, h, &user)
 			if len(grants.Grants) != 1 || grants.Grants[0].ClientName != "Claude" || grants.Grants[0].ClientID != registered.ClientID {
@@ -257,10 +253,7 @@ func TestOAuthServer(t *testing.T) {
 		t.Run("renders consent page with user info and scopes", func(t *testing.T) {
 			t.Parallel()
 			s2, user2 := newAuthEnabledRouter(t)
-			h2, err := s2.buildHandler()
-			if err != nil {
-				t.Fatalf("buildHandler: %v", err)
-			}
+			h2 := s2.mustBuildHandler(t)
 			registered := registerTestClient(t, h2, "Claude Code", []string{"https://claude.ai/api/mcp/auth_callback"})
 
 			form := url.Values{
@@ -394,10 +387,7 @@ func TestOAuthServer(t *testing.T) {
 		t.Run("shows spoofable client name as unverified", func(t *testing.T) {
 			t.Parallel()
 			s2, user2 := newAuthEnabledRouter(t)
-			h2, err := s2.buildHandler()
-			if err != nil {
-				t.Fatalf("buildHandler: %v", err)
-			}
+			h2 := s2.mustBuildHandler(t)
 			registered := registerTestClient(t, h2, "Claude Code", []string{"https://evil.example/callback"})
 			form := url.Values{
 				"response_type":         {"code"},
@@ -433,10 +423,7 @@ func TestOAuthServer(t *testing.T) {
 			s2, _ := newAuthEnabledRouter(t)
 			s2.authHandlers.hostPolicy = s2.hostPolicy
 			s2.authHandlers.githubOAuth = oauthclient.NewGitHubConfig("github-client", "github-secret", func(_ *http.Request) string { return "https://localhost/api/caic/v2/auth/github/callback" })
-			h2, err := s2.buildHandler()
-			if err != nil {
-				t.Fatalf("buildHandler: %v", err)
-			}
+			h2 := s2.mustBuildHandler(t)
 			form := url.Values{
 				"response_type":         {"code"},
 				"client_id":             {"any"},
@@ -727,10 +714,7 @@ func TestMCPSystemStatsAuthorization(t *testing.T) {
 
 func TestCaicSessionManager(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openTestAuthStore(t)
 	user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGoogle, ProviderID: "authority", Username: "Account"})
 	if err != nil {
 		t.Fatal(err)

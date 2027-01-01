@@ -1308,10 +1308,7 @@ func TestTaskListToolFocus(t *testing.T) {
 func TestConversationTaskEventsRequiresID(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := s.mustBuildHandler(t)
 	for _, tc := range []struct {
 		name  string
 		query string

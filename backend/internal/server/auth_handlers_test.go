@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,10 +23,7 @@ func TestAuthHandlers(t *testing.T) {
 	t.Parallel()
 	t.Run("handleGetMe/current role", func(t *testing.T) {
 		t.Parallel()
-		s, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := openTestAuthStore(t)
 		u, err := s.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "role-test"})
 		if err != nil {
 			t.Fatal(err)
@@ -37,10 +33,7 @@ func TestAuthHandlers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, err := router.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := router.mustBuildHandler(t)
 		for _, role := range []auth.Role{auth.RoleMember, auth.RoleAdmin} {
 			if err := s.SetRole(u.ID, role); err != nil {
 				t.Fatal(err)

@@ -11,7 +11,6 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -22,7 +21,6 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
-	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 
@@ -65,10 +63,7 @@ func TestMCPDetailOnlyInvalidation(t *testing.T) {
 	}
 	registry := &notificationReadRegistry{mcpRegistry: base}
 	s.mcpHandlers.protocol.Registry = registry
-	handler, err := s.buildHandler()
-	if err != nil {
-		t.Fatal(err)
-	}
+	handler := s.mustBuildHandler(t)
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	uri := "caic://tasks/" + tk.ID.String()
@@ -656,10 +651,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.mcpDisabled = true
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler: %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		for _, method := range []string{http.MethodPost, http.MethodGet} {
 			req := httptest.NewRequestWithContext(t.Context(), method, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -675,10 +667,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("enabledServesWithoutAuth", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler: %v", err)
-		}
+		h := s.mustBuildHandler(t)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/list")
@@ -1201,11 +1190,7 @@ func TestMCPHandlers(t *testing.T) {
 	// in the delivered payload or in any later re-read burst.
 	t.Run("subscriptionsListenDeliversOwnerFilteredInitialState", func(t *testing.T) {
 		t.Parallel()
-		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-		if err != nil {
-			t.Fatalf("open auth store: %v", err)
-		}
+		store := openTestAuthStore(t)
 		user, err := store.UpsertUser(&auth.User{
 			Provider:    auth.ProviderGitHub,
 			ProviderID:  "1",
@@ -1670,26 +1655,6 @@ func sseInitialStateNotification(data string) (bool, mcp.JSONRPCNotification) {
 		return true, msg
 	}
 	return false, mcp.JSONRPCNotification{}
-}
-
-func newAuthEnabledRouter(t *testing.T) (*Router, auth.User) {
-	usersPath := filepath.Join(t.TempDir(), "users.json")
-	store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-	if err != nil {
-		t.Fatalf("open auth store: %v", err)
-	}
-	user, err := store.UpsertUser(&auth.User{
-		Provider:    auth.ProviderGitHub,
-		ProviderID:  "1",
-		Username:    "alice",
-		AccessToken: "forge-token",
-		AvatarURL:   "https://github.com/avatar/alice",
-	})
-	if err != nil {
-		t.Fatalf("upsert user: %v", err)
-	}
-	s := newTestOAuthRouter(t, store)
-	return s.Router, user
 }
 
 func registerTestClient(t *testing.T, h http.Handler, clientName string, redirectURIs []string) oauth.RegisterResponse {

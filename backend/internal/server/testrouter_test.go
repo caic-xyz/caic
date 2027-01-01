@@ -1,6 +1,6 @@
 // Builds the Routers that server tests exercise, with their fake dependencies and the helpers that drive them.
 
-package server //nolint:idiomcheck // holds only the fixtures that every test file of the package shares, no test
+package server //nolint:idiomcheck // holds testRouter and its fixtures, no test
 
 import (
 	"bufio"
@@ -29,8 +29,6 @@ import (
 
 	"github.com/maruel/ksid"
 
-	"github.com/gomodedev/gomode/httpserver/geoip"
-
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -41,7 +39,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -73,83 +70,35 @@ type testRouter struct {
 // call buildHandler; buildHandler re-syncs hostPolicy into the MCP concern, and
 // the authHandlers copies must be synced by the test if exercised.
 func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testRouter {
-	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
-	if err != nil {
-		t.Fatalf("geoip.NewChecker: %v", err)
-	}
-	backend := &runtimetest.FakeBackend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
 	logStore := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
-	authStore := auth.NewLocalStore()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Backends: backends, Checkouts: checkoutRegistry, LogStore: logStore, OwnerPolicy: authStore})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:       checkoutRegistry,
-		RepoStatus:      repoStatus,
-		Runtimes:        runtimeRouter,
-		TaskMgr:         taskMgr,
-		HistorySpoolDir: t.TempDir(),
-		Preferences:     prefs,
-		IPGeoChecker:    checker,
-		ForgeMgr:        forgeManager,
-		Warnings:        NewWarningStore(taskMgr),
-		Caches:          NewCacheStore(logtest.New(t)),
-		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:     newTestUsageRollup(t),
-		Tailscale:       newTestTailscale(t),
-		AuthStore:       authStore,
-	})
+	s := newTestRouterFrom(t, newTestDependencies(t, auth.NewLocalStore(), taskmgr.Config{Backends: backends, LogStore: logStore}))
+	s.logStore = logStore
+	return s
+}
+
+// newTestRouterFrom creates a Router from d and keeps the dependencies that
+// tests poke directly.
+func newTestRouterFrom(t testing.TB, d Dependencies) *testRouter { //nolint:gocritic // d mirrors New's value bag in tests.
+	s, err := New(t.Context(), logtest.New(t), d)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	// Tests resolve connectivity probes through a stub so they stay off the
 	// real network; a nil error keeps the online path.
 	s.usageHandlers.resolver = stubHostResolver{}
-	return &testRouter{Router: s, taskMgr: taskMgr, logStore: logStore, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: forgeManager}
+	return &testRouter{Router: s, taskMgr: d.TaskMgr, checkouts: d.Checkouts, repoStatus: d.RepoStatus, prefs: d.Preferences, forgeMgr: d.ForgeMgr, oauthRefreshTokenPath: d.OAuthRefreshTokenStorePath}
 }
 
 // newTestRouterWithAuthHost creates a Router with an auth store, suitable for
 // OAuth tests that need s.oauthServer to be non-nil at construction time.
 // If refreshTokenPath is non-empty, it is used as the OAuth refresh token store.
 func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshTokenPath string, hostPolicy *httpserver.HostPolicy) *testRouter {
-	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
-	if err != nil {
-		t.Fatalf("geoip.NewChecker: %v", err)
-	}
-	backend := &runtimetest.FakeBackend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:                  checkoutRegistry,
-		RepoStatus:                 repoStatus,
-		Runtimes:                   runtimeRouter,
-		TaskMgr:                    taskMgr,
-		HistorySpoolDir:            t.TempDir(),
-		Preferences:                prefs,
-		IPGeoChecker:               checker,
-		ForgeMgr:                   forgeManager,
-		Warnings:                   NewWarningStore(taskMgr),
-		Caches:                     NewCacheStore(logtest.New(t)),
-		Metrics:                    metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:                newTestUsageRollup(t),
-		Tailscale:                  newTestTailscale(t),
-		AuthStore:                  authStore,
-		OAuthPrivateKeyPEM:         testMCPOAuthSigningKeyPEM(t),
-		OAuthIssuer:                "https://caic.example.com",
-		OAuthRefreshTokenStorePath: refreshTokenPath,
-		HostPolicy:                 hostPolicy,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: forgeManager, oauthRefreshTokenPath: refreshTokenPath}
+	d := newTestDependencies(t, authStore, taskmgr.Config{})
+	d.OAuthPrivateKeyPEM = testMCPOAuthSigningKeyPEM(t)
+	d.OAuthIssuer = "https://caic.example.com"
+	d.OAuthRefreshTokenStorePath = refreshTokenPath
+	d.HostPolicy = hostPolicy
+	return newTestRouterFrom(t, d)
 }
 
 // newTestOAuthRouter creates a Router configured with OAuth host state and a
@@ -189,81 +138,25 @@ func newMCPDiffstatRouter(t *testing.T) (*testRouter, *runtimetest.RepositorySpy
 }
 
 func newMCPOAuthLifecycleRouter(t *testing.T, auditLogPath ...string) (*testRouter, http.Handler, auth.User, oauth.RegisterResponse) {
-	store, err := auth.Open(t.Context(), logtest.New(t), t.TempDir()+"/users.json", "")
-	if err != nil {
-		t.Fatalf("open auth store: %v", err)
-	}
+	store := openTestAuthStore(t)
 	user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice", AccessToken: "forge-token"})
 	if err != nil {
 		t.Fatalf("upsert user: %v", err)
 	}
 
-	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
-	if err != nil {
-		t.Fatalf("geoip.NewChecker: %v", err)
-	}
-	backend := &mdruntime.Backend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: store})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-
-	auditPath := ""
+	d := newTestDependencies(t, store, taskmgr.Config{})
+	d.SessionSecret = []byte("0123456789abcdef0123456789abcdef")
+	d.HostPolicy = newTestHostPolicy(t, "https://caic.example.com")
+	d.OAuthPrivateKeyPEM = testMCPOAuthSigningKeyPEM(t)
+	d.OAuthIssuer = "https://caic.example.com"
+	d.OAuthRefreshTokenStorePath = filepath.Join(t.TempDir(), "mcp_oauth_refresh_tokens.json")
 	if len(auditLogPath) > 0 {
-		auditPath = auditLogPath[0]
+		d.AuditLogPath = auditLogPath[0]
 	}
+	tr := newTestRouterFrom(t, d)
+	h := tr.mustBuildHandler(t)
 
-	refreshTokenPath := t.TempDir() + "/mcp_oauth_refresh_tokens.json"
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:                  checkoutRegistry,
-		RepoStatus:                 repoStatus,
-		Runtimes:                   runtimeRouter,
-		TaskMgr:                    taskMgr,
-		HistorySpoolDir:            t.TempDir(),
-		Preferences:                prefs,
-		IPGeoChecker:               checker,
-		ForgeMgr:                   forgeManager,
-		Warnings:                   NewWarningStore(taskMgr),
-		Caches:                     NewCacheStore(logtest.New(t)),
-		Metrics:                    metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:                newTestUsageRollup(t),
-		Tailscale:                  newTestTailscale(t),
-		AuthStore:                  store,
-		SessionSecret:              []byte("0123456789abcdef0123456789abcdef"),
-		HostPolicy:                 newTestHostPolicy(t, "https://caic.example.com"),
-		OAuthPrivateKeyPEM:         testMCPOAuthSigningKeyPEM(t),
-		OAuthIssuer:                "https://caic.example.com",
-		OAuthRefreshTokenStorePath: refreshTokenPath,
-		AuditLogPath:               auditPath,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	tr := &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: forgeManager, oauthRefreshTokenPath: refreshTokenPath}
-
-	// Re-export authStore for restart tests that need to share refresh tokens.
-	tr.authStore = store
-
-	h, err := tr.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler() error = %v", err)
-	}
-
-	registerBody := `{"client_name":"Claude","redirect_uris":["https://claude.ai/api/mcp/auth_callback"],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"]}`
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/oauth/register", strings.NewReader(registerBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.Host = "caic.example.com"
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("register status = %d, want %d: %s", w.Code, http.StatusCreated, w.Body.String())
-	}
-	var registered oauth.RegisterResponse
-	if err := json.UnmarshalRead(w.Body, &registered); err != nil {
-		t.Fatal(err)
-	}
+	registered := registerTestClient(t, h, "Claude", []string{"https://claude.ai/api/mcp/auth_callback"})
 	if !strings.HasPrefix(registered.ClientID, "caic_") {
 		t.Fatalf("registered.ClientID = %q, want caic_ prefix", registered.ClientID)
 	}
@@ -271,44 +164,9 @@ func newMCPOAuthLifecycleRouter(t *testing.T, auditLogPath ...string) (*testRout
 }
 
 func newCheckoutConstructionTestServer(t *testing.T, root string) *testRouter {
-	harnessEnv := map[string][]string{string(harness.Codex): {"CODEX_HOME=/tmp/codex"}}
-	backend := &mdruntime.Backend{HarnessEnv: harnessEnv}
-	runtimeRouter := newTestRuntime(t, backend)
-	backends := map[harness.Name]agent.Backend{harness.Codex: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}}
-	logDir := filepath.Join(t.TempDir(), "tasks")
-	checkoutRegistry := repo.NewRegistry()
-	authStore := auth.NewLocalStore()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{
-		OwnerPolicy: authStore,
-		ServerCtx:   t.Context(),
-		LogStore:    taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
-		Runtimes:    runtimeRouter,
-		Backends:    backends,
-		HarnessEnv:  harnessEnv,
-		Checkouts:   checkoutRegistry,
-	})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:       checkoutRegistry,
-		CheckoutRoot:    root,
-		RepoStatus:      repoStatus,
-		Runtimes:        runtimeRouter,
-		TaskMgr:         taskMgr,
-		HistorySpoolDir: t.TempDir(),
-		Preferences:     prefs,
-		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
-		Warnings:        NewWarningStore(taskMgr),
-		Caches:          NewCacheStore(logtest.New(t)),
-		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:     newTestUsageRollup(t),
-		Tailscale:       newTestTailscale(t),
-		AuthStore:       authStore,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs}
+	d := newTestDependencies(t, auth.NewLocalStore(), taskmgr.Config{})
+	d.CheckoutRoot = root
+	return newTestRouterFrom(t, d)
 }
 
 func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid.ID) {
@@ -348,41 +206,14 @@ func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid
 
 // newWebhookTestRouter returns a Router with just enough state for webhook handler tests.
 func newWebhookTestRouter(t *testing.T) *testRouter {
-	cache, err := forgecache.Open(t.TempDir() + "/forgecache.json")
+	cache, err := forgecache.Open(filepath.Join(t.TempDir(), "forgecache.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := t.Context()
-	backend := &mdruntime.Backend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
-	authStore := auth.NewLocalStore()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: ctx, Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
-	repoStatus := ci.NewRepoStatusStore()
-	fm := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	prefs := newTestPrefs(t)
-	ciService := ci.NewService(logtest.New(t), cache, nil, &testCIBackend{checkouts: checkoutRegistry, repoStatus: repoStatus, taskMgr: taskMgr, forgeMgr: fm, prefs: prefs})
-	s, err := New(ctx, logtest.New(t), Dependencies{
-		Checkouts:       checkoutRegistry,
-		RepoStatus:      repoStatus,
-		Runtimes:        runtimeRouter,
-		TaskMgr:         taskMgr,
-		HistorySpoolDir: t.TempDir(),
-		Preferences:     prefs,
-		CICache:         cache,
-		ForgeMgr:        fm,
-		CIService:       ciService,
-		Warnings:        NewWarningStore(taskMgr),
-		Caches:          NewCacheStore(logtest.New(t)),
-		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:     newTestUsageRollup(t),
-		Tailscale:       newTestTailscale(t),
-		AuthStore:       authStore,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: fm}
+	d := newTestDependencies(t, auth.NewLocalStore(), taskmgr.Config{})
+	d.CICache = cache
+	d.CIService = ci.NewService(logtest.New(t), cache, nil, &testCIBackend{checkouts: d.Checkouts, repoStatus: d.RepoStatus, taskMgr: d.TaskMgr, forgeMgr: d.ForgeMgr, prefs: d.Preferences})
+	return newTestRouterFrom(t, d)
 }
 
 func newHistoryTestRouter(t testing.TB) (*testRouter, *taskrun.Task, string) {
@@ -402,6 +233,22 @@ func newHistoryTestRouter(t testing.TB) (*testRouter, *taskrun.Task, string) {
 	return s, tk, p
 }
 
+func newAuthEnabledRouter(t *testing.T) (*testRouter, auth.User) {
+	store := openTestAuthStore(t)
+	user, err := store.UpsertUser(&auth.User{
+		Provider:    auth.ProviderGitHub,
+		ProviderID:  "1",
+		Username:    "alice",
+		AccessToken: "forge-token",
+		AvatarURL:   "https://github.com/avatar/alice",
+	})
+	if err != nil {
+		t.Fatalf("upsert user: %v", err)
+	}
+	s := newTestOAuthRouter(t, store)
+	return s, user
+}
+
 // insertTask registers tk in the test server's manager under its own ID.
 func (s *testRouter) insertTask(tk *taskrun.Task) {
 	s.taskMgr.Insert(tk.ID, s.taskMgr.NewEntry(tk, nil))
@@ -419,17 +266,19 @@ func (s *testRouter) entries() []*taskmgr.Entry {
 
 // loadPurgedTasks reads logs from disk and registers purged tasks via
 // the manager.
-func (s *testRouter) loadPurgedTasks(tb testing.TB, logDir string) error {
-	store := taskhistory.NewStore(logtest.New(tb), taskslog.NewStore(logDir), agentbackends.Default("", nil))
+func (s *testRouter) loadPurgedTasks(t testing.TB, logDir string) {
+	store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil))
 	plain, err := store.LoadUnsettled()
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
 	settled, err := store.LoadSettled()
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
-	return s.taskMgr.LoadPurgedTasks(append(plain, settled...))
+	if err := s.taskMgr.LoadPurgedTasks(append(plain, settled...)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // recordTaskLog gives retained-task fixtures the durable history required by lifecycle operations.
@@ -476,10 +325,10 @@ func (s *testRouter) useTestAccount(t *testing.T, providerID string) *auth.User 
 	return &u
 }
 
-func (s *testRouter) mustBuildMCPOAuthLifecycleHandler(t *testing.T) http.Handler {
+func (s *testRouter) mustBuildHandler(t testing.TB) http.Handler {
 	h, err := s.buildHandler()
 	if err != nil {
-		t.Fatalf("buildHandler() error = %v", err)
+		t.Fatalf("buildHandler: %v", err)
 	}
 	return h
 }
@@ -498,10 +347,7 @@ func (s *testRouter) connectTaskListStream(t *testing.T, conversationID string) 
 // dialSSE opens a raw TCP SSE connection to path and returns the connection,
 // so a test can drop it, and a reader positioned after the HTTP response head.
 func (s *testRouter) dialSSE(t *testing.T, path string) (net.Conn, *bufio.Reader) {
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler: %v", err)
-	}
+	h := s.mustBuildHandler(t)
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 
@@ -600,6 +446,30 @@ func (s *testRouter) historyStream(t testing.TB, tk *taskrun.Task, cursor, heade
 	return bufio.NewReader(resp.Body), cancel
 }
 
+// newTestDependencies returns valid dependencies for a Router whose accounts
+// are in authStore. cfg holds the other task manager settings.
+func newTestDependencies(t testing.TB, authStore *auth.Store, cfg taskmgr.Config) Dependencies { //nolint:gocritic // cfg mirrors taskmgr.New's value bag in tests.
+	cfg.OwnerPolicy = authStore
+	cfg.Runtimes = newTestRuntime(t, &runtimetest.FakeBackend{})
+	cfg.Checkouts = repo.NewRegistry()
+	taskMgr := newTestTaskManager(t, cfg)
+	return Dependencies{
+		AuthStore:       authStore,
+		Checkouts:       cfg.Checkouts,
+		RepoStatus:      ci.NewRepoStatusStore(),
+		Runtimes:        cfg.Runtimes,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: t.TempDir(),
+		Preferences:     newTestPrefs(t),
+		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		Warnings:        NewWarningStore(taskMgr),
+		Caches:          NewCacheStore(logtest.New(t)),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     newTestUsageRollup(t),
+		Tailscale:       newTestTailscale(t),
+	}
+}
+
 func decodeError(t *testing.T, w *httptest.ResponseRecorder) api.ErrorDetails {
 	var resp api.ErrorResponse
 	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
@@ -673,24 +543,18 @@ func localOperatorContext(ctx context.Context) context.Context {
 	return auth.NewContext(ctx, &operator)
 }
 
+// newTestTaskManager opens a manager that closes with the test. cfg decides
+// the accounts, runtimes and checkouts.
 func newTestTaskManager(t testing.TB, cfg taskmgr.Config) *taskmgr.Manager { //nolint:gocritic // Config mirrors New's value bag in tests.
-	if cfg.OwnerPolicy == nil {
-		cfg.OwnerPolicy = auth.NewLocalStore()
-	}
-	if cfg.Log == nil {
-		cfg.Log = logtest.New(t)
-	}
-	if cfg.Rollup == nil {
-		cfg.Rollup = task.DiscardRollup{}
-	}
+	cfg.Log = logtest.New(t)
+	cfg.ServerCtx = t.Context()
+	cfg.Rollup = task.DiscardRollup{}
+	cfg.RuntimeStartTimeout = time.Hour
 	if cfg.Backends == nil {
 		cfg.Backends = agentbackends.Default("", nil)
 	}
 	if cfg.LogStore == nil {
 		cfg.LogStore = taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
-	}
-	if cfg.RuntimeStartTimeout == 0 {
-		cfg.RuntimeStartTimeout = time.Hour
 	}
 	m, err := taskmgr.New(cfg)
 	if err != nil {

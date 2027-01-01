@@ -151,10 +151,7 @@ func TestAccountService(t *testing.T) {
 			}
 		})
 		t.Run("authenticated browser session uses human authority without OAuth delegation", func(t *testing.T) { //nolint:paralleltest // Shared role assignments must finish before the later demotion.
-			handler, err := s.buildHandler()
-			if err != nil {
-				t.Fatal(err)
-			}
+			handler := s.mustBuildHandler(t)
 			for _, call := range []struct {
 				user       *auth.User
 				name, args string
@@ -318,10 +315,7 @@ func TestAccountService(t *testing.T) {
 	t.Parallel()
 	t.Run("suspension failure and retry", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := openTestAuthStore(t)
 		admin, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "admin"})
 		if err != nil {
 			t.Fatal(err)

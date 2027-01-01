@@ -309,10 +309,7 @@ func TestHandleGitHubWebhookLogging(t *testing.T) {
 	s := newTestRouter(t, nil)
 	s.webhooks.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	s.webhooks.githubSecret = secret
-	handler, err := s.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler: %v", err)
-	}
+	handler := s.mustBuildHandler(t)
 
 	body := []byte(`{}`)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/github", bytes.NewReader(body))
@@ -415,10 +412,7 @@ func TestBuildHandlerWebhookRoutes(t *testing.T) {
 		s := newTestRouter(t, nil)
 		s.webhooks.gitlabSecret = []byte("secret")
 
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		ev := gitlab.PipelineEvent{}
 		ev.ObjectAttributes.SHA = "abc123"
@@ -447,10 +441,7 @@ func TestBuildHandlerWebhookRoutes(t *testing.T) {
 		s := newTestRouter(t, nil)
 		// webhooks.gitlabSecret is nil (not configured).
 
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatalf("buildHandler() error = %v", err)
-		}
+		h := s.mustBuildHandler(t)
 
 		body := []byte(`{}`)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", bytes.NewReader(body))

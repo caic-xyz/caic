@@ -293,8 +293,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		// Live SSE handoff must also omit appended diffStat records while advancing the cursor.
 		appendHistory(t, path, string(diffLine))
 		appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"after diff"}]}}}`)
-		r, cancel := s.historyStream(t, tk, b.Cursor, "")
-		t.Cleanup(cancel)
+		r, _ := s.historyStream(t, tk, b.Cursor, "")
 		_ = assertStatsSnapshot(t, r)
 		evFrame := readHistoryFrame(t, r)
 		if evFrame.event != "" {
@@ -339,8 +338,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		appendHistory(t, path, deltaLine("2.150", "big "))
 		appendHistory(t, path, deltaLine("2.200", "world"))
 		appendHistory(t, path, `{"t":"agent","ts":2.300,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"Hello big world"}]}}}`)
-		r, cancel := s.historyStream(t, tk, b.Cursor, "")
-		t.Cleanup(cancel)
+		r, _ := s.historyStream(t, tk, b.Cursor, "")
 		_ = assertStatsSnapshot(t, r)
 		// Suffix keeps its first root delta anchor at .4.0, elides .5 and .6,
 		// and emits the consolidated text at .7.0.
@@ -437,8 +435,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 				}
 
 				// 2. Stale SSE resume with live cursor .4.end must receive a reset frame.
-				r, cancel := s.historyStream(t, tk, live.Cursor, "")
-				t.Cleanup(cancel)
+				r, _ := s.historyStream(t, tk, live.Cursor, "")
 				frame := readHistoryFrame(t, r)
 				if frame.event != "reset" {
 					t.Fatalf("stale cursor frame = %+v, want reset", frame)
@@ -534,10 +531,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 	t.Run("manifest advertises the v2 resource base", func(t *testing.T) {
 		t.Parallel()
 		s, tk, _ := newHistoryTestRouter(t)
-		handler, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		handler := s.mustBuildHandler(t)
 		srv := httptest.NewServer(handler)
 		t.Cleanup(srv.Close)
 
@@ -731,8 +725,7 @@ func TestHistoryResources(t *testing.T) {
 		}
 		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 123)
 		b := s.historyBootstrap(t, tk)
-		r, cancel := s.historyStream(t, tk, b.Cursor, "")
-		t.Cleanup(cancel)
+		r, _ := s.historyStream(t, tk, b.Cursor, "")
 		f := readHistoryFrame(t, r)
 		if f.event != "statsSnapshot" || f.id != "" {
 			t.Fatalf("resource snapshot must precede history without a cursor: %+v", f)
@@ -1001,8 +994,7 @@ func TestHistoryStream(t *testing.T) {
 			`{"t":"sync_activity","sync_id":"s1","phase":"output","ts":6.000,"output":"checking\n"}`,
 			`{"t":"sync_activity","sync_id":"s1","phase":"end","ts":7.000,"status":"pushed","duration_ms":2000}`,
 		}, "\n"))
-		r, cancel := s.historyStream(t, tk, b.Cursor, "")
-		t.Cleanup(cancel)
+		r, _ := s.historyStream(t, tk, b.Cursor, "")
 		assertStatsSnapshot(t, r)
 		var phases []v2.EventSyncActivityPhase
 		for len(phases) < 3 {
@@ -1638,8 +1630,7 @@ func TestHistoryStreamAcquisitionReplacement(t *testing.T) {
 		entry.LogPath.Set(replacement)
 		return claudecode.New().NewWire()
 	}}
-	reader, cancel := s.historyStream(t, tk, bootstrap.Cursor, "")
-	t.Cleanup(cancel)
+	reader, _ := s.historyStream(t, tk, bootstrap.Cursor, "")
 	frame := readHistoryFrame(t, reader)
 	if frame.event != "reset" {
 		t.Fatalf("source replaced during acquisition was accepted: %+v", frame)

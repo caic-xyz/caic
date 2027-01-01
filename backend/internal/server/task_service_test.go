@@ -379,10 +379,7 @@ func TestTaskService(t *testing.T) {
 
 	t.Run("stale authenticated create and fork", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := openTestAuthStore(t)
 		user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "owner"})
 		if err != nil {
 			t.Fatal(err)
@@ -418,10 +415,7 @@ func TestTaskService(t *testing.T) {
 		for _, when := range []string{"during send", "stale generation"} {
 			t.Run(when, func(t *testing.T) {
 				t.Parallel()
-				store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
-				if err != nil {
-					t.Fatal(err)
-				}
+				store := openTestAuthStore(t)
 				user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "owner"})
 				if err != nil {
 					t.Fatal(err)

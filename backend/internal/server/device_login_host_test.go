@@ -60,10 +60,7 @@ func TestDeviceLogin(t *testing.T) {
 		s.voiceGateway.Issuer = "https://caic.example.com"
 		s.voiceGateway.InstanceID = "caic-test"
 		s.voiceGateway.SigningKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		credential, _, err := store.IssueToken(&user, s.sessionSecret, time.Hour, auth.SessionInfo{Source: "test"})
 		if err != nil {
 			t.Fatal(err)
@@ -138,10 +135,7 @@ func TestDeviceLogin(t *testing.T) {
 				host := &deviceCompletionHost{Host: &deviceLoginHost{auth: s.authHandlers, audit: &auditStore{log: logtest.New(t), path: path}}, failure: failure, cancel: cancel, ip: netip.MustParseAddr("192.0.2.4")}
 				core := devicelogin.New(logtest.New(t), host)
 				s.deviceLogin = core
-				mux, err := s.buildHandler()
-				if err != nil {
-					t.Fatal(err)
-				}
+				mux := s.mustBuildHandler(t)
 				code := start(t, mux)
 				detail := lookup(t, mux, credential, code.UserCode)
 				if w := post(t, mux, "/api/devicelogin/v1/approve", `{"user_code":"`+code.UserCode+`","approve":true}`, credential, detail.CSRFToken); w.Code != 200 {
@@ -483,10 +477,7 @@ func TestDeviceLogin(t *testing.T) {
 	})
 	t.Run("off without authentication", func(t *testing.T) {
 		s := newTestRouter(t, nil)
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		if w := post(t, h, "/api/devicelogin/v1/start", "{}", "", ""); w.Code != 404 {
 			t.Fatalf("no-auth pairing %d", w.Code)
 		}
@@ -498,10 +489,7 @@ func TestDeviceLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.ipgeoChecker = checker
-		h, err := s.buildHandler()
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := s.mustBuildHandler(t)
 		if w := post(t, h, "/api/devicelogin/v1/start", "{}", "", ""); w.Code != 403 {
 			t.Fatalf("IP protection %d", w.Code)
 		}

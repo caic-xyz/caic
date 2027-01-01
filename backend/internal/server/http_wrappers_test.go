@@ -893,10 +893,7 @@ func TestHandleWithTask(t *testing.T) {
 func TestMediaTypeNegotiation(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := s.mustBuildHandler(t)
 	base := "/api/caic/v2"
 	for _, tc := range []struct {
 		name, endpoint, accept string

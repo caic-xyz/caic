@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -36,10 +35,7 @@ func (f *imageWarmerFake) Warmup(ctx context.Context, _, _ io.Writer, opts *md.W
 
 func TestImageRefresh(t *testing.T) {
 	t.Parallel()
-	prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	prefs := newTestPrefs(t)
 	if err := prefs.Update("alice", func(p *preferences.Preferences) {
 		p.Settings.BaseImage = "example.com/agent:v1"
 		p.Settings.RuntimeName = "podman"
@@ -142,10 +138,7 @@ func TestImageRefresh(t *testing.T) {
 		// Minimized from a host whose runtime could not reach the registry: the
 		// warmup's base image pull never returned.
 		synctest.Test(t, func(t *testing.T) {
-			prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			prefs := newTestPrefs(t)
 			warmer := &imageWarmerFake{opts: make(chan md.WarmupOpts, 1), release: make(chan error)}
 			scheduler := &ImageRefresh{
 				Log: logtest.New(t), Prefs: prefs, Caches: NewCacheStore(logtest.New(t)),
@@ -176,10 +169,7 @@ func TestImageRefresh(t *testing.T) {
 
 func TestImageRefreshShutdown(t *testing.T) {
 	t.Parallel()
-	prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	prefs := newTestPrefs(t)
 	warmer := &imageWarmerFake{opts: make(chan md.WarmupOpts, 1), release: make(chan error)}
 	r := &ImageRefresh{Log: logtest.New(t), Prefs: prefs, Caches: NewCacheStore(logtest.New(t)), Clients: map[string]ImageWarmer{"docker": warmer}}
 	ctx, cancel := context.WithCancel(t.Context())

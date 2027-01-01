@@ -10,22 +10,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
-	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
-	agentbackends "github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
-	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/metrics"
 )
 
@@ -213,21 +208,7 @@ func TestRefreshHarnessModels(t *testing.T) {
 }
 
 func newModelRefreshTestManager(t testing.TB, router *runtime.Router, backends map[harness.Name]agent.Backend) *taskmgr.Manager {
-	m, err := taskmgr.New(taskmgr.Config{
-		OwnerPolicy:         auth.NewLocalStore(),
-		ServerCtx:           t.Context(),
-		Log:                 logtest.New(t),
-		LogStore:            taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil)),
-		Runtimes:            router,
-		Backends:            backends,
-		Checkouts:           repo.NewRegistry(),
-		Rollup:              task.DiscardRollup{},
-		RuntimeStartTimeout: time.Hour,
-	})
-	if err != nil {
-		t.Fatalf("taskmgr.New: %v", err)
-	}
-	return m
+	return newTestTaskManager(t, taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), Runtimes: router, Backends: backends, Checkouts: repo.NewRegistry()})
 }
 
 func newModelRefreshRouter(t *testing.T, runtimeBackend testRuntimeBackend, inventory runtime.Inventory) *runtime.Router {

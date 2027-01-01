@@ -259,9 +259,7 @@ func TestTaskShowOnGlasses(t *testing.T) {
 		s := newTestRouter(t, map[harness.Name]agent.Backend{
 			harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
 		})
-		if err := s.loadPurgedTasks(t, logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.loadPurgedTasks(t, logDir)
 		res := call(t, s, g2DisplayJSON, id.String())
 		if res.IsError || len(res.Content) != 1 || res.Content[0].Type != mcp.ContentTypeText {
 			t.Fatalf("result = %+v, want text", res)

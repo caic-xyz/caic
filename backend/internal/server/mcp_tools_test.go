@@ -2564,9 +2564,7 @@ func TestMCPTools(t *testing.T) {
 			s := newTestRouter(t, map[harness.Name]agent.Backend{
 				harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
 			})
-			if err := s.loadPurgedTasks(t, logDir); err != nil {
-				t.Fatal(err)
-			}
+			s.loadPurgedTasks(t, logDir)
 			entry, ok := s.taskMgr.GetEntry(restoredID)
 			if !ok {
 				t.Fatal("loaded task entry not found")
@@ -2612,9 +2610,7 @@ func TestMCPTools(t *testing.T) {
 			s := newTestRouter(t, map[harness.Name]agent.Backend{
 				harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
 			})
-			if err := s.loadPurgedTasks(t, logDir); err != nil {
-				t.Fatal(err)
-			}
+			s.loadPurgedTasks(t, logDir)
 			// A completed task's recorded result answers the query, so removing the
 			// log must not change the answer.
 			if err := os.Remove(filepath.Join(logDir, name)); err != nil {
