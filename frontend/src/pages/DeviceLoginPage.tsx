@@ -1,23 +1,27 @@
-// Public pairing pages host the shared display and approval with normal caic cookie sessions, re-reading a refused approver in place and keeping an entered code through sign-in.
+// Public pairing pages host the shared display and approval with normal caic cookie sessions, re-reading a refused approver in place and keeping an entered code or the next page through sign-in.
 
 import { Show } from "solid-js";
 import { useLocation, useSearchParams } from "@solidjs/router";
 import { DeviceLoginApproval, DeviceLoginDisplay } from "@gomodedev/gomode/web/DeviceLogin";
+import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import { useAuth } from "../AuthContext";
+import { nextPage } from "../nextPage";
 import LoginPage from "./LoginPage";
 import styles from "./DeviceLoginPage.module.css";
 
 export function DeviceLoginPage() {
   const auth = useAuth();
+  const [search] = useSearchParams<{ next: string }>();
+  const destination = () => nextPage(search.next)?.href ?? "/";
   return (
     <main class={styles.page}>
       <h1>Sign in to caic</h1>
       <Show when={auth.ready()} fallback={<p role="status">Checking session…</p>}>
         <DeviceLoginDisplay
           options={{
-            onCheckSession: () => window.location.assign("/"),
+            onCheckSession: () => window.location.assign(destination()),
             onSession: () => {
-              auth.reloadIdentity("/");
+              auth.reloadIdentity(destination());
             },
           }}
         />
@@ -45,7 +49,14 @@ export function DeviceApprovalPage() {
   };
   return (
     <Show when={auth.ready()} fallback={<p role="status">Checking session…</p>}>
-      <Show when={approver()} fallback={<LoginPage next={location.pathname + location.search} />}>
+      <Show
+        when={approver()}
+        fallback={
+          <HostModeProvider>
+            <LoginPage next={location.pathname + location.search} />
+          </HostModeProvider>
+        }
+      >
         {(a) => (
           <main class={styles.page}>
             <h1>Approve device sign-in</h1>

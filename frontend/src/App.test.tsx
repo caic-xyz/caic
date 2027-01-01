@@ -528,6 +528,41 @@ it("shows no text that a crafted login address carries", async () => {
   view.unmount();
 });
 
+it("offers pairing after the providers and keeps the next page", async () => {
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github", "google"] };
+  const view = renderApp("/login?error=LOGIN_DECLINED&next=%2Fsettings");
+  await screen.findByRole("link", { name: "Sign in with GitHub" });
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => link.textContent?.trim())).toEqual([
+    "Sign in with GitHub",
+    "Sign in with Google",
+    "Sign in with another device",
+  ]);
+  expect(links[2]).toHaveAttribute("href", "/device-login?next=%2Fsettings");
+  view.unmount();
+});
+
+it("offers no pairing on the way to the approval page", async () => {
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github"] };
+  for (const next of ["/device?user_code=ABCD", "/Device/"]) {
+    const view = renderApp(`/login?error=LOGIN_DECLINED&next=${encodeURIComponent(next)}`);
+    await screen.findByRole("link", { name: "Sign in with GitHub" });
+    expect(screen.queryByRole("link", { name: "Sign in with another device" })).toBeNull();
+    view.unmount();
+  }
+});
+
+it("offers pairing first in Go Mode", async () => {
+  window.goModeHost = { isVoiceConnected: () => false };
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github", "google"] };
+  const view = renderApp("/login");
+  await screen.findByRole("link", { name: "Sign in with GitHub" });
+  const [pairing, ...providers] = screen.getAllByRole("link");
+  expect(pairing).toHaveTextContent("Sign in with another device");
+  expect(providers).toHaveLength(2);
+  view.unmount();
+});
+
 it("leaves the login address once signed in", async () => {
   window.__CAIC_BOOTSTRAP__ = {
     build: "test",

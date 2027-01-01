@@ -91,6 +91,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `newBuild.test.ts`: Tests which responses report a new frontend build.
 - `newBuild.ts`: Sends the frontend's requests and tracks whether the server serves another frontend build than the one this page runs.
+- `nextPage.test.ts`: Tests for the page opened after sign-in.
+- `nextPage.ts`: Reads the page to open after sign-in from an address that anyone can write.
 - `openAgent.ts`: Resolves the subagent and turn that the task's /agents/:agentId route shows, and links to them.
 - `ordering.test.ts`: Tests the display order of a task's repositories.
 - `ordering.ts`: Natural text comparison and the display order of a task's repositories.

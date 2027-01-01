@@ -71,7 +71,7 @@ test("device sign-in requires explicit browser approval and updates native ident
   approval.on("pageerror", (e) => errors.push(e.message));
   await installDeviceLoginAuthBridge(display, "auth-events");
   try {
-    await screen.goto("/");
+    await screen.goto("/login?next=%2Fsettings");
     await screen.getByRole("link", { name: "Sign in with another device" }).click();
     const code = await screen.getByLabel("Device code", { exact: true }).innerText();
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
@@ -110,7 +110,7 @@ test("device sign-in requires explicit browser approval and updates native ident
     const before = await display.request.get(`${API_PREFIX}/auth/me`);
     expect(before.status()).toBe(404);
     await approval.getByRole("button", { name: "Approve sign-in" }).click();
-    await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
+    await expect(screen).toHaveURL(`${origin}/settings`, { timeout: 15_000 });
     expect(
       await screen.evaluate(() => (JSON.parse(sessionStorage.getItem("auth-events") ?? "[]") as unknown[]).slice(-2)),
     ).toEqual([{ authChanging: true }, { authChanged: true, nativeAccess: true }]);

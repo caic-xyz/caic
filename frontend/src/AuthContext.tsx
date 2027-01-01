@@ -26,7 +26,7 @@ interface AuthState {
   /** Settle as signed out after /api/caic/v2/auth/me confirms the session is missing. */
   confirmLoggedOut: () => void;
   /** Invalidate native identity before reloading the current cookie session. */
-  reloadIdentity: (destination?: "/") => void;
+  reloadIdentity: (destination?: string) => void;
   /** Record that this document now holds state scoped to the current account, which only a reload clears. */
   bindAccountState: () => void;
   /**
@@ -162,7 +162,7 @@ export const AuthProvider: ParentComponent = (props) => {
     settleIdentity(null, false);
   };
 
-  const reloadIdentity = (destination?: "/") => {
+  const reloadIdentity = (destination?: string) => {
     if (disposed) return;
     if (ready()) publishAuth({ authChanging: true });
     setReady(false);
