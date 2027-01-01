@@ -18,20 +18,16 @@ import (
 
 	"github.com/maruel/ksid"
 
-	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/forge/github"
 	"github.com/caic-xyz/caic/backend/internal/forge/gitlab"
-	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
-	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	"github.com/caic-xyz/caic/metrics"
 )
 
 // testCIBackend is a minimal ci.Backend wired to a repo/task store, sufficient
@@ -173,7 +169,7 @@ func TestHandleCheckSuiteEvent(t *testing.T) {
 
 	t.Run("updates CI status when SHA matches HEAD", func(t *testing.T) {
 		t.Parallel()
-		s := minimalRouter(t)
+		s := newWebhookTestRouter(t)
 		registerRouterCheckout(t, s.checkouts, "org/repo", &repo.Checkout{Dir: t.TempDir(), BaseBranch: "main", Repository: &repo.Repository{ForgeOwner: "org", ForgeRepo: "repo"}})
 		s.forgeMgr.SetGitHubApp(&stubAppClient{forgeClient: &stubForge{headSHA: "abc123", checkRuns: successRuns}})
 
@@ -196,7 +192,7 @@ func TestHandleCheckSuiteEvent(t *testing.T) {
 
 	t.Run("ignores out-of-order delivery when SHA is not HEAD", func(t *testing.T) {
 		t.Parallel()
-		s := minimalRouter(t)
+		s := newWebhookTestRouter(t)
 		registerRouterCheckout(t, s.checkouts, "org/repo", &repo.Checkout{Dir: t.TempDir(), BaseBranch: "main", Repository: &repo.Repository{ForgeOwner: "org", ForgeRepo: "repo"}})
 		// HEAD is now "newsha"; the webhook carries "oldsha".
 		s.forgeMgr.SetGitHubApp(&stubAppClient{forgeClient: &stubForge{headSHA: "newsha", checkRuns: failureRuns}})
@@ -469,43 +465,4 @@ func TestBuildHandlerWebhookRoutes(t *testing.T) {
 			t.Errorf("status = %d; gitlab webhook endpoint should not be active when secret is unset", w.Code)
 		}
 	})
-}
-
-// minimalRouter returns a Router with just enough state for webhook handler tests.
-func minimalRouter(t *testing.T) *testRouter {
-	cache, err := forgecache.Open(t.TempDir() + "/forgecache.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := t.Context()
-	backend := &mdruntime.Backend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
-	authStore := auth.NewLocalStore()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: ctx, Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
-	repoStatus := ci.NewRepoStatusStore()
-	fm := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	prefs := newTestPrefs(t)
-	ciService := ci.NewService(logtest.New(t), cache, nil, &testCIBackend{checkouts: checkoutRegistry, repoStatus: repoStatus, taskMgr: taskMgr, forgeMgr: fm, prefs: prefs})
-	s, err := New(ctx, logtest.New(t), Dependencies{
-		Checkouts:       checkoutRegistry,
-		RepoStatus:      repoStatus,
-		Runtimes:        runtimeRouter,
-		TaskMgr:         taskMgr,
-		HistorySpoolDir: t.TempDir(),
-		Preferences:     prefs,
-		CICache:         cache,
-		ForgeMgr:        fm,
-		CIService:       ciService,
-		Warnings:        NewWarningStore(taskMgr),
-		Caches:          NewCacheStore(logtest.New(t)),
-		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:     newTestUsageRollup(t),
-		Tailscale:       newTestTailscale(t),
-		AuthStore:       authStore,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: fm}
 }

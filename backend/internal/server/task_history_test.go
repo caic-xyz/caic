@@ -34,7 +34,7 @@ func TestTaskHistory(t *testing.T) {
 	id := ksid.NewID()
 	tk := mustNewTask(t, id, agent.Prompt{Text: "history"}, harness.Claude)
 	taskruntest.SetState(tk, task.StateRunning)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	entry, ok := s.taskMgr.GetEntry(id)
 	if !ok {
 		t.Fatal("missing test task")
@@ -102,7 +102,7 @@ func TestTaskHistory(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "watch"}, harness.Pi)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		entry, ok := s.taskMgr.GetEntry(id)
 		if !ok {
 			t.Fatal("missing test task")
@@ -205,7 +205,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	price := &historyPricerSpy{}
 	price.rate.Store(10)
 	tk.Pricer = price
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	entry, ok := s.taskMgr.GetEntry(id)
 	if !ok {
 		t.Fatal("missing test task")

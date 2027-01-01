@@ -562,7 +562,7 @@ func TestMCPTaskResourceTimezone(t *testing.T) {
 	child := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "child"}, harness.Claude)
 	child.ParentTaskID = id
 	child.StartedAt = time.Date(2099, 1, 19, 13, 30, 0, 0, time.UTC)
-	insertTestTask(s, child)
+	s.insertTask(child)
 	reg := s.TaskMCPScoper.ForTask(id)
 	for _, tc := range []struct{ zone, expected string }{
 		{"America/Toronto", "2099-01-19T08:30:00-05:00"},

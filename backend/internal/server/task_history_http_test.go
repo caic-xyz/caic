@@ -49,23 +49,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 )
 
-func historyHTTPFixture(t testing.TB) (*testRouter, *taskrun.Task, string) {
-	s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: claudecode.New()})
-	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "history"}, harness.Claude)
-	taskruntest.SetState(tk, task.StateRunning)
-	insertTestTask(s, tk)
-	e, _ := s.taskMgr.GetEntry(tk.ID)
-	p := filepath.Join(t.TempDir(), "history.jsonl")
-	data := `{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}` + "\n" +
-		`{"t":"agent","ts":1.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"answer"}]}}}` + "\n"
-	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	e.LogPath.Set(p)
-	t.Cleanup(func() { s.taskHandlers.taskSvc.history.prune(true) })
-	return s, tk, p
-}
-
 func TestTaskHistoryHTTP(t *testing.T) {
 	t.Parallel()
 	t.Run("idle heartbeats prove liveness without moving the cursor", func(t *testing.T) {
@@ -73,8 +56,8 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			// IDs use a 2026 epoch; synctest starts its clock in 2000.
 			time.Sleep(time.Until(time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)))
-			s, tk, _ := historyHTTPFixture(t)
-			bootstrap := historyBootstrap(t, s, tk)
+			s, tk, _ := newHistoryTestRouter(t)
+			bootstrap := s.historyBootstrap(t, tk)
 			ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 			writer := &deadlineResponseWriter{ResponseRecorder: httptest.NewRecorder()}
 			request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/"+tk.ID.String()+"/history/events?cursor="+bootstrap.Cursor, http.NoBody)
@@ -123,8 +106,8 @@ func TestTaskHistoryHTTP(t *testing.T) {
 
 	t.Run("aligned chunks", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, _ := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		entry, _ := s.taskMgr.GetEntry(tk.ID)
 		owner := s.taskHandlers.taskSvc.history
 		source, _, release, err := owner.acquire(t.Context(), entry)
@@ -132,7 +115,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 		release()
-		if got := historyRequest(t, s, b.ResourceBase+"/slice/2/99/2/99", ""); got.Code != http.StatusBadRequest {
+		if got := s.historyRequest(t, b.ResourceBase+"/slice/2/99/2/99", ""); got.Code != http.StatusBadRequest {
 			t.Fatalf("unaligned chunk: %d %s", got.Code, got.Body)
 		}
 		owner.invalidate(entry, source)
@@ -142,9 +125,9 @@ func TestTaskHistoryHTTP(t *testing.T) {
 	})
 	t.Run("section manifest and exact slices", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
+		s, tk, path := newHistoryTestRouter(t)
 		appendHistory(t, path, `{"t":"agent","ts":2.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"one"},{"type":"text","text":"two"}]}}}`)
-		w := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
+		w := s.historyRequest(t, "/tasks/"+tk.ID.String()+"/history/manifest", "")
 		if w.Code != http.StatusOK {
 			t.Fatalf("manifest %d: %s", w.Code, w.Body)
 		}
@@ -156,7 +139,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("manifest = %#v", manifest)
 		}
 		target := manifest.Bootstrap.ResourceBase + "/slice/3/1/3/1"
-		body := historyRequest(t, s, target, "")
+		body := s.historyRequest(t, target, "")
 		if body.Code != http.StatusOK || body.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" {
 			t.Fatalf("slice %d: %s", body.Code, body.Body)
 		}
@@ -168,7 +151,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("slice = %#v", events)
 		}
 		appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"unknown_history_record"}}`)
-		paged := historyRequest(t, s, manifest.Bootstrap.ResourceBase+"/slice/3/1/4/end", "")
+		paged := s.historyRequest(t, manifest.Bootstrap.ResourceBase+"/slice/3/1/4/end", "")
 		if paged.Code != http.StatusOK {
 			t.Fatalf("record-end page %d: %s", paged.Code, paged.Body)
 		}
@@ -178,7 +161,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if len(events) != 1 || events[0].Message.Text == nil || events[0].Message.Text.Text != "two" {
 			t.Fatalf("record-end page = %#v", events)
 		}
-		emptyPage := historyRequest(t, s, manifest.Bootstrap.ResourceBase+"/slice/4/0/4/end", "")
+		emptyPage := s.historyRequest(t, manifest.Bootstrap.ResourceBase+"/slice/4/0/4/end", "")
 		if emptyPage.Code != http.StatusOK {
 			t.Fatalf("outputless first record page %d: %s", emptyPage.Code, emptyPage.Body)
 		}
@@ -190,31 +173,31 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("outputless page = %#v", emptyEvents)
 		}
 		appendHistory(t, path, `{"t":"agent","ts":4.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"later context"}]}}}`)
-		historyBootstrap(t, s, tk)
-		again := historyRequest(t, s, manifest.Bootstrap.ResourceBase+"/slice/3/1/4/end", "")
+		s.historyBootstrap(t, tk)
+		again := s.historyRequest(t, manifest.Bootstrap.ResourceBase+"/slice/3/1/4/end", "")
 		if again.Code != http.StatusOK || !bytes.Equal(paged.Body.Bytes(), again.Body.Bytes()) {
 			t.Fatal("finite record-end page changed after append")
 		}
 		for _, suffix := range []string{"/slice/3/2/3/2", "/slice/3/1/3/0", "/slice/03/0/3/1", "/slice/3/01/3/1", "/slice/3/0/3/4294967296", "/slice/3/0/3/4294967295", "/slice/3/end/3/end", "/slice/3/0/3/END", "/slice/3/0/3/endx"} {
-			bad := historyRequest(t, s, manifest.Bootstrap.ResourceBase+suffix, "")
+			bad := s.historyRequest(t, manifest.Bootstrap.ResourceBase+suffix, "")
 			if bad.Code != http.StatusBadRequest || bad.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("invalid slice %s = %d %s", suffix, bad.Code, bad.Body)
 			}
 		}
-		other := historyRequest(t, s, target, "other-account")
+		other := s.historyRequest(t, target, "other-account")
 		if other.Code != http.StatusForbidden {
 			t.Fatalf("cross-account slice = %d", other.Code)
 		}
 	})
 	t.Run("finite native activity body", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
+		s, tk, path := newHistoryTestRouter(t)
 		appendHistory(t, path, `{"t":"agent","ts":1.500,"msg":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Native child","prompt":"Private child prompt","subagent_type":"general-purpose"}}]}}}`)
 		appendHistory(t, path, `{"t":"agent","ts":2.000,"msg":{"type":"system","subtype":"task_started","task_id":"child","tool_use_id":"spawn","task_type":"local_agent","description":"Native child"}}`)
 		appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","parent_tool_use_id":"spawn","message":{"content":[{"type":"text","text":"child body"},{"type":"text","text":"child tail"}]}}}`)
-		b := historyBootstrap(t, s, tk)
+		b := s.historyBootstrap(t, tk)
 		target := b.ResourceBase + "/activity/claude:task:child/5"
-		body := historyRequest(t, s, target, "")
+		body := s.historyRequest(t, target, "")
 		if body.Code != http.StatusOK {
 			t.Fatalf("activity %d: %s", body.Code, body.Body)
 		}
@@ -226,7 +209,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("activity events = %#v", events)
 		}
 		suffixTarget := target + "?afterRecordID=5&afterIndex=0"
-		suffix := historyRequest(t, s, suffixTarget, "")
+		suffix := s.historyRequest(t, suffixTarget, "")
 		var tail []v2.HistoryEvent
 		if err := json.Unmarshal(suffix.Body.Bytes(), &tail); err != nil {
 			t.Fatal(err)
@@ -244,18 +227,18 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if conditional.Code != http.StatusOK {
 			t.Fatalf("full ETag incorrectly validated suffix: %d", conditional.Code)
 		}
-		noop := historyRequest(t, s, target+"?afterRecordID=5&afterIndex=4294967295", "")
+		noop := s.historyRequest(t, target+"?afterRecordID=5&afterIndex=4294967295", "")
 		if noop.Code != http.StatusOK || json.Unmarshal(noop.Body.Bytes(), &tail) != nil || len(tail) != 0 {
 			t.Fatalf("record-end suffix = %d %s", noop.Code, noop.Body)
 		}
 		for _, query := range []string{"?afterRecordID=4", "?afterIndex=0", "?afterRecordID=6&afterIndex=0", "?afterRecordID=5&afterIndex=00", "?afterRecordID=5&afterIndex=%2B0", "?afterRecordID=5&afterIndex=4294967296"} {
-			bad := historyRequest(t, s, target+query, "")
+			bad := s.historyRequest(t, target+query, "")
 			if bad.Code != http.StatusBadRequest {
 				t.Fatalf("invalid suffix %s = %d", query, bad.Code)
 			}
 		}
 		assertBodyThrough := func(want uint64) {
-			response := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
+			response := s.historyRequest(t, "/tasks/"+tk.ID.String()+"/history/manifest", "")
 			var manifest v2.HistoryManifest
 			if err := json.Unmarshal(response.Body.Bytes(), &manifest); err != nil {
 				t.Fatal(err)
@@ -275,14 +258,14 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		assertBodyThrough(5)
 		appendHistory(t, path, `{"t":"agent","ts":4.000,"msg":{"type":"system","subtype":"task_started","task_id":"other-child","tool_use_id":"spawn","task_type":"local_agent"}}`)
 		assertBodyThrough(7)
-		again := historyRequest(t, s, target, "")
+		again := s.historyRequest(t, target, "")
 		if again.Code != http.StatusOK || !bytes.Equal(body.Body.Bytes(), again.Body.Bytes()) {
 			t.Fatalf("future correlation mutated finite resource: %d %s", again.Code, again.Body)
 		}
 	})
 	t.Run("diffStat is omitted from history slices and live SSE", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
+		s, tk, path := newHistoryTestRouter(t)
 		diffLine, err := agent.MarshalLogMessage(&agent.DiffStatMessage{
 			DiffStat: logv4.DiffStat{{Path: "main.go", LinesAdded: 9, LinesDeleted: 2}},
 			Repos:    []logv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 1}},
@@ -292,11 +275,11 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 		appendHistory(t, path, string(diffLine))
-		b := historyBootstrap(t, s, tk)
+		b := s.historyBootstrap(t, tk)
 		if b.ProjectionVersion != historyProjectionVersion {
 			t.Fatalf("projectionVersion = %q, want %q", b.ProjectionVersion, historyProjectionVersion)
 		}
-		sliceResp := historyRequest(t, s, b.ResourceBase+"/slice/1/0/"+strconv.FormatUint(b.Through, 10)+"/end", "")
+		sliceResp := s.historyRequest(t, b.ResourceBase+"/slice/1/0/"+strconv.FormatUint(b.Through, 10)+"/end", "")
 		if sliceResp.Code != http.StatusOK {
 			t.Fatalf("slice %d: %s", sliceResp.Code, sliceResp.Body)
 		}
@@ -310,7 +293,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		// Live SSE handoff must also omit appended diffStat records while advancing the cursor.
 		appendHistory(t, path, string(diffLine))
 		appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"after diff"}]}}}`)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		_ = assertStatsSnapshot(t, r)
 		evFrame := readHistoryFrame(t, r)
@@ -331,16 +314,16 @@ func TestTaskHistoryHTTP(t *testing.T) {
 	})
 	t.Run("mid-stream delta handoff compacts completed suffix without mutating cached slices", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
+		s, tk, path := newHistoryTestRouter(t)
 		deltaLine := func(ts, text string) string {
 			return `{"t":"agent","ts":` + ts + `,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":` + strconv.Quote(text) + `}}}}`
 		}
 		appendHistory(t, path, deltaLine("2.000", "Hel"))
-		b := historyBootstrap(t, s, tk)
+		b := s.historyBootstrap(t, tk)
 		if b.Through != 3 {
 			t.Fatalf("mid-stream through = %d, want 3", b.Through)
 		}
-		cachedSlice := historyRequest(t, s, b.ResourceBase+"/slice/1/0/3/end", "")
+		cachedSlice := s.historyRequest(t, b.ResourceBase+"/slice/1/0/3/end", "")
 		if cachedSlice.Code != http.StatusOK {
 			t.Fatalf("slice = %d %s", cachedSlice.Code, cachedSlice.Body)
 		}
@@ -356,7 +339,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		appendHistory(t, path, deltaLine("2.150", "big "))
 		appendHistory(t, path, deltaLine("2.200", "world"))
 		appendHistory(t, path, `{"t":"agent","ts":2.300,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"Hello big world"}]}}}`)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		_ = assertStatsSnapshot(t, r)
 		// Suffix keeps its first root delta anchor at .4.0, elides .5 and .6,
@@ -388,7 +371,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("checkpoint = %+v, want .7.end", checkpoint)
 		}
 		// Previously published slice 1..3 must remain unchanged.
-		reRead := historyRequest(t, s, b.ResourceBase+"/slice/1/0/3/end", "")
+		reRead := s.historyRequest(t, b.ResourceBase+"/slice/1/0/3/end", "")
 		if reRead.Code != http.StatusOK || reRead.Body.String() != cachedSlice.Body.String() {
 			t.Fatalf("cached slice changed after suffix compaction: %d", reRead.Code)
 		}
@@ -422,19 +405,19 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				s, tk, path := historyHTTPFixture(t)
+				s, tk, path := newHistoryTestRouter(t)
 				deltaLine := func(ts, text string) string {
 					return `{"t":"agent","ts":` + ts + `,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":` + strconv.Quote(text) + `}}}}`
 				}
-				// historyHTTPFixture starts with 2 records (header + text). Append
+				// newHistoryTestRouter starts with 2 records (header + text). Append
 				// mid-chunk live deltas A and B at records 3 and 4 (through=4).
 				appendHistory(t, path, deltaLine("2.000", "A"))
 				appendHistory(t, path, deltaLine("2.100", "B"))
-				live := historyBootstrap(t, s, tk)
+				live := s.historyBootstrap(t, tk)
 				if live.Through != 4 {
 					t.Fatalf("live through = %d, want 4", live.Through)
 				}
-				cached := historyRequest(t, s, live.ResourceBase+"/slice/1/0/4/end", "")
+				cached := s.historyRequest(t, live.ResourceBase+"/slice/1/0/4/end", "")
 				if cached.Code != http.StatusOK {
 					t.Fatalf("live slice = %d %s", cached.Code, cached.Body)
 				}
@@ -448,13 +431,13 @@ func TestTaskHistoryHTTP(t *testing.T) {
 
 				// 1. Stale mid-chunk slices under the retired ResourceBase must return 409 Conflict.
 				for _, stalePath := range []string{live.ResourceBase + "/slice/1/0/4/end", live.ResourceBase + "/slice/5/0/7/end"} {
-					if w := historyRequest(t, s, stalePath, ""); w.Code != http.StatusConflict {
+					if w := s.historyRequest(t, stalePath, ""); w.Code != http.StatusConflict {
 						t.Fatalf("stale slice %s = %d, want 409", stalePath, w.Code)
 					}
 				}
 
 				// 2. Stale SSE resume with live cursor .4.end must receive a reset frame.
-				r, cancel := historyStream(t, s, tk, live.Cursor, "")
+				r, cancel := s.historyStream(t, tk, live.Cursor, "")
 				t.Cleanup(cancel)
 				frame := readHistoryFrame(t, r)
 				if frame.event != "reset" {
@@ -462,14 +445,14 @@ func TestTaskHistoryHTTP(t *testing.T) {
 				}
 
 				// 3. Rediscovered manifest mints a new generation and serves exact duplicate-free "ABCD".
-				rebuilt := historyBootstrap(t, s, tk)
+				rebuilt := s.historyBootstrap(t, tk)
 				if live.Generation != tk.TimelineID() || rebuilt.Generation != tk.TimelineID()+"-1" || rebuilt.ResourceBase == live.ResourceBase {
 					t.Fatalf("retirement did not mint epoch 1 generation: live=%q rebuilt=%q", live.Generation, rebuilt.Generation)
 				}
 				if rebuilt.Through != 7 {
 					t.Fatalf("rebuilt through = %d, want 7", rebuilt.Through)
 				}
-				w := historyRequest(t, s, rebuilt.ResourceBase+"/slice/1/0/7/end", "")
+				w := s.historyRequest(t, rebuilt.ResourceBase+"/slice/1/0/7/end", "")
 				if w.Code != http.StatusOK {
 					t.Fatalf("rebuilt slice = %d %s", w.Code, w.Body)
 				}
@@ -491,7 +474,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 	})
 	t.Run("bounded sparse section slices preserve closed prefix cache", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
+		s, tk, path := newHistoryTestRouter(t)
 		for range 1_000 {
 			appendHistory(t, path, `{"t":"agent","ts":1.500,"msg":{"type":"unknown_history_record"}}`)
 		}
@@ -501,7 +484,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 		appendHistory(t, path, textLine(2.0, chunk))
 		getManifest := func() v2.HistoryManifest {
-			w := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
+			w := s.historyRequest(t, "/tasks/"+tk.ID.String()+"/history/manifest", "")
 			if w.Code != http.StatusOK {
 				t.Fatalf("manifest %d: %s", w.Code, w.Body)
 			}
@@ -523,7 +506,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 		prefixSlice := m2.Sections[0].Slices[0]
 		prefixURL := fmt.Sprintf("%s/slice/%d/%d/%d/end", m2.Bootstrap.ResourceBase, prefixSlice.First.RecordID, prefixSlice.First.Index, prefixSlice.Last.RecordID)
-		firstResp := historyRequest(t, s, prefixURL, "")
+		firstResp := s.historyRequest(t, prefixURL, "")
 		if firstResp.Code != http.StatusOK || !strings.Contains(firstResp.Header().Get("Cache-Control"), "immutable") {
 			t.Fatalf("prefix slice = %d %s", firstResp.Code, firstResp.Body)
 		}
@@ -542,7 +525,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if revalidated.Code != http.StatusNotModified {
 			t.Fatalf("prefix cache revalidation = %d, want 304", revalidated.Code)
 		}
-		again := historyRequest(t, s, prefixURL, "")
+		again := s.historyRequest(t, prefixURL, "")
 		if again.Code != http.StatusOK || again.Body.String() != firstResp.Body.String() {
 			t.Fatalf("prefix bytes changed after eviction: %d", again.Code)
 		}
@@ -550,7 +533,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 
 	t.Run("manifest advertises the v2 resource base", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
+		s, tk, _ := newHistoryTestRouter(t)
 		handler, err := s.buildHandler()
 		if err != nil {
 			t.Fatal(err)
@@ -587,30 +570,6 @@ func TestTaskHistoryHTTP(t *testing.T) {
 	})
 }
 
-func historyRequest(t testing.TB, s *testRouter, target, user string) *httptest.ResponseRecorder {
-	r := httptest.NewRequestWithContext(context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, logtest.New(t)), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v2"), nil)
-	if user != "" {
-		r = r.WithContext(auth.NewContext(r.Context(), &auth.User{ID: user}))
-	}
-	w := httptest.NewRecorder()
-	s.taskHandlers.routes().ServeHTTP(w, r)
-	return w
-}
-func historyManifest(t testing.TB, s *testRouter, tk *taskrun.Task, user string) v2.HistoryManifest {
-	w := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", user)
-	if w.Code != 200 {
-		t.Fatalf("bootstrap %d: %s", w.Code, w.Body)
-	}
-	var manifest v2.HistoryManifest
-	if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
-		t.Fatal(err)
-	}
-	return manifest
-}
-
-func historyBootstrap(t testing.TB, s *testRouter, tk *taskrun.Task) v2.HistoryBootstrap {
-	return historyManifest(t, s, tk, "").Bootstrap
-}
 func appendHistory(t testing.TB, path, line string) {
 	f, err := os.OpenFile(filepath.Clean(path), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -629,28 +588,28 @@ func TestHistoryResources(t *testing.T) {
 	t.Parallel()
 	t.Run("immutable partial ranges and direct lookup", func(t *testing.T) {
 		t.Parallel()
-		s, tk, p := historyHTTPFixture(t)
-		m := historyManifest(t, s, tk, "")
+		s, tk, p := newHistoryTestRouter(t)
+		m := s.historyManifest(t, tk, "")
 		if m.Bootstrap.Through == 0 {
 			t.Fatal("missing recent range")
 		}
 		recent := recentHistoryURL(t, &m)
-		first := historyRequest(t, s, recent, "")
+		first := s.historyRequest(t, recent, "")
 		if first.Code != 200 || !strings.Contains(first.Header().Get("Cache-Control"), "immutable") {
 			t.Fatalf("chunk: %d", first.Code)
 		}
 		appendHistory(t, p, historyTextRecord)
-		next := historyManifest(t, s, tk, "")
+		next := s.historyManifest(t, tk, "")
 		if next.Bootstrap.Through != 3 || recentHistoryURL(t, &next) == recent {
 			t.Fatal("partial URL failed to change")
 		}
-		old := historyRequest(t, s, recent, "")
+		old := s.historyRequest(t, recent, "")
 		if old.Body.String() != first.Body.String() {
 			t.Fatal("published body changed after append")
 		}
 		// An unread invalid suffix proves old resources do not Refresh unrelated tails.
 		appendHistory(t, p, `{"invalid":`)
-		old = historyRequest(t, s, recent, "")
+		old = s.historyRequest(t, recent, "")
 		if old.Code != 200 || old.Body.String() != first.Body.String() {
 			t.Fatalf("old range parsed unrelated suffix: %d %s", old.Code, old.Body)
 		}
@@ -661,18 +620,18 @@ func TestHistoryResources(t *testing.T) {
 		if w.Code != 304 || w.Body.Len() != 0 {
 			t.Fatalf("revalidation %d: %s", w.Code, w.Body)
 		}
-		failed := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
+		failed := s.historyRequest(t, "/tasks/"+tk.ID.String()+"/history/manifest", "")
 		if failed.Code != 500 || failed.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("projection failure cached: %d %v", failed.Code, failed.Header())
 		}
 	})
 	t.Run("turn timeline", func(t *testing.T) {
 		t.Parallel()
-		s, tk, p := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, p := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		base := "/tasks/" + tk.ID.String() + "/history/turns/"
 		timeline := func() v2.HistoryTurnTimeline {
-			w := historyRequest(t, s, base+"1?generation="+b.Generation, "")
+			w := s.historyRequest(t, base+"1?generation="+b.Generation, "")
 			if w.Code != 200 || w.Header().Get("ETag") == "" {
 				t.Fatalf("timeline %d: %s", w.Code, w.Body)
 			}
@@ -695,45 +654,45 @@ func TestHistoryResources(t *testing.T) {
 			t.Fatalf("completed timeline = %+v", got)
 		}
 		for target, code := range map[string]int{base + "2": 404, base + "01": 400, base + "0": 400, base + "1?generation=expired": 409} {
-			if w := historyRequest(t, s, target, ""); w.Code != code || w.Header().Get("Cache-Control") != "no-store" {
+			if w := s.historyRequest(t, target, ""); w.Code != code || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("%s: %d %s, want %d", target, w.Code, w.Body, code)
 			}
 		}
 	})
 	t.Run("agent usage", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, _ := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		base := "/tasks/" + tk.ID.String() + "/history/agents"
-		if w := historyRequest(t, s, base+"?generation="+b.Generation, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+		if w := s.historyRequest(t, base+"?generation="+b.Generation, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
 			t.Fatalf("usage without subagents: %d %s", w.Code, w.Body)
 		}
-		if w := historyRequest(t, s, base+"?generation=expired", ""); w.Code != 409 {
+		if w := s.historyRequest(t, base+"?generation=expired", ""); w.Code != 409 {
 			t.Fatalf("expired generation: %d %s", w.Code, w.Body)
 		}
 	})
 	t.Run("account isolation including legacy shared task", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		am := historyManifest(t, s, tk, "alice")
-		bm := historyManifest(t, s, tk, "bob")
+		s, tk, _ := newHistoryTestRouter(t)
+		am := s.historyManifest(t, tk, "alice")
+		bm := s.historyManifest(t, tk, "bob")
 		a, b := am.Bootstrap, bm.Bootstrap
 		if a.Scope == b.Scope || a.ResourceBase == b.ResourceBase {
 			t.Fatal("shared task cache scope is not account isolated")
 		}
 		// Warm Alice's immutable resource before changing the request identity.
 		// Authorization still runs for the same URL under Bob's credentials.
-		warmed := historyRequest(t, s, recentHistoryURL(t, &am), "alice")
+		warmed := s.historyRequest(t, recentHistoryURL(t, &am), "alice")
 		if warmed.Code != 200 || !strings.Contains(warmed.Header().Get("Cache-Control"), "private") || strings.Join(warmed.Header().Values("Vary"), ",") != "Cookie,Authorization,Accept" {
 			t.Fatalf("authenticated chunk cache contract: %d %v", warmed.Code, warmed.Header())
 		}
-		w := historyRequest(t, s, recentHistoryURL(t, &am), "bob")
+		w := s.historyRequest(t, recentHistoryURL(t, &am), "bob")
 		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("cross-account resource %d %s", w.Code, w.Body)
 		}
 		tk.OwnerID = "alice"
 		for _, target := range []string{"/tasks/" + tk.ID.String() + "/history/manifest", recentHistoryURL(t, &bm), "/tasks/" + tk.ID.String() + "/history/events?cursor=" + b.Cursor, "/tasks/" + tk.ID.String() + "/history/costs", "/tasks/" + tk.ID.String() + "/history/agents", "/tasks/" + tk.ID.String() + "/history/turns/1"} {
-			w := historyRequest(t, s, target, "bob")
+			w := s.historyRequest(t, target, "bob")
 			if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("unauthorized %s: %d", target, w.Code)
 			}
@@ -741,38 +700,38 @@ func TestHistoryResources(t *testing.T) {
 	})
 	t.Run("range boundaries and stale references", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		m := historyManifest(t, s, tk, "")
+		s, tk, _ := newHistoryTestRouter(t)
+		m := s.historyManifest(t, tk, "")
 		b := m.Bootstrap
 		recent := recentHistoryURL(t, &m)
 		for _, suffix := range []string{"/slice/0/0/1/end", "/slice/2/99/2/99", "/slice/01/0/2/end"} {
-			w := historyRequest(t, s, b.ResourceBase+suffix, "")
+			w := s.historyRequest(t, b.ResourceBase+suffix, "")
 			if w.Code != 400 || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("bad range %s: %d", suffix, w.Code)
 			}
 		}
 		for _, target := range []string{strings.Replace(recent, "/"+b.Generation+"/", "/expired/", 1), strings.Replace(recent, "/"+historyProjectionVersion+"/"+b.Generation+"/", "/99/"+b.Generation+"/", 1), b.ResourceBase + "/slice/1/0/3/end", "/tasks/" + tk.ID.String() + "/history/costs?generation=expired&through=2"} {
-			w := historyRequest(t, s, target, "")
+			w := s.historyRequest(t, target, "")
 			if w.Code != 409 || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("stale %s: %d %s", target, w.Code, w.Body)
 			}
 		}
 		replacement := mustNewTask(t, tk.ID, agent.Prompt{Text: "replacement"}, harness.Claude)
 		taskruntest.SetState(replacement, task.StateRunning)
-		insertTestTask(s, replacement)
-		if w := historyRequest(t, s, recent, ""); w.Code != 409 {
+		s.insertTask(replacement)
+		if w := s.historyRequest(t, recent, ""); w.Code != 409 {
 			t.Fatalf("replacement accepted old reference: %d", w.Code)
 		}
 	})
 	t.Run("bounded resource ring and current disk revision", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
+		s, tk, _ := newHistoryTestRouter(t)
 		for i := range 75 {
 			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(int64(i+1), 0), DiskUsed: -1})
 		}
 		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 123)
-		b := historyBootstrap(t, s, tk)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		b := s.historyBootstrap(t, tk)
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		f := readHistoryFrame(t, r)
 		if f.event != "statsSnapshot" || f.id != "" {
@@ -788,10 +747,10 @@ func TestHistoryResources(t *testing.T) {
 	})
 	t.Run("source reconstruction and cancellation", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		m := historyManifest(t, s, tk, "")
+		s, tk, _ := newHistoryTestRouter(t)
+		m := s.historyManifest(t, tk, "")
 		recent := recentHistoryURL(t, &m)
-		first := historyRequest(t, s, recent, "")
+		first := s.historyRequest(t, recent, "")
 		e, _ := s.taskMgr.GetEntry(tk.ID)
 		source, _, release, err := s.taskHandlers.taskSvc.history.acquire(t.Context(), e)
 		if err != nil {
@@ -808,7 +767,7 @@ func TestHistoryResources(t *testing.T) {
 		if w.Code == 200 || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("canceled source request succeeded")
 		}
-		recovered := historyRequest(t, s, recent, "")
+		recovered := s.historyRequest(t, recent, "")
 		if recovered.Code != 200 || recovered.Body.String() != first.Body.String() {
 			t.Fatalf("same-generation recovery changed bytes: %d", recovered.Code)
 		}
@@ -835,34 +794,6 @@ func readHistoryFrameIncludingMetadata(t testing.TB, r *bufio.Reader) sseFrame {
 	}
 }
 
-func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header string) (*bufio.Reader, context.CancelFunc) {
-	server := httptest.NewServer(auth.Middleware(s.authStore, nil, nil)(s.taskHandlers.routes()))
-	t.Cleanup(server.Close)
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/tasks/"+tk.ID.String()+"/history/events?cursor="+cursor, http.NoBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if header != "" {
-		r.Header.Set("Last-Event-ID", header)
-	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := resp.Body.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("SSE status %d", resp.StatusCode)
-	}
-	return bufio.NewReader(resp.Body), cancel
-}
-
 func assertStatsSnapshot(t testing.TB, r *bufio.Reader) v2.HistoryStats {
 	f := readHistoryFrame(t, r)
 	if f.event != "statsSnapshot" || f.id != "" {
@@ -885,12 +816,12 @@ func TestTaskResourceSnapshot(t *testing.T) {
 	t.Parallel()
 	t.Run("throttle changes between resource samples", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
+		s, tk, _ := newHistoryTestRouter(t)
 		id := runtime.NewID("docker", "container")
 		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
 		tk.PushStats(id, &runtime.Stats{Ts: time.Unix(1, 0), CPUPerc: 23})
-		b := historyBootstrap(t, s, tk)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		b := s.historyBootstrap(t, tk)
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		baseline := assertStatsSnapshot(t, r)
 		for readHistoryFrame(t, r).event != "checkpoint" {
 		}
@@ -909,7 +840,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 			t.Fatalf("throttle changes must leave resource history intact: %+v, %+v, %+v", baseline, active, closed)
 		}
 		cancel()
-		r, cancel = historyStream(t, s, tk, b.Cursor, "")
+		r, cancel = s.historyStream(t, tk, b.Cursor, "")
 		reconnect := assertStatsSnapshot(t, r)
 		cancel()
 		if !slices.Equal(closed.CPUThrottlePeriods, reconnect.CPUThrottlePeriods) {
@@ -920,7 +851,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 		for _, retained := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/retained=%v", state, retained), func(t *testing.T) {
 				t.Parallel()
-				s, tk, _ := historyHTTPFixture(t)
+				s, tk, _ := newHistoryTestRouter(t)
 				taskruntest.SetState(tk, state)
 				if retained {
 					tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(1, 0), CPUQuota: new(0.0), DiskUsed: -1})
@@ -977,9 +908,9 @@ func TestHistoryStream(t *testing.T) {
 	t.Parallel()
 	t.Run("advertises reconnect delay before the first frame", func(t *testing.T) {
 		t.Parallel()
-		s, tk, _ := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		s, tk, _ := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		line, err := r.ReadString('\n')
 		if err != nil {
 			t.Fatal(err)
@@ -992,10 +923,10 @@ func TestHistoryStream(t *testing.T) {
 	})
 	t.Run("coherent compact metadata after checkpoint", func(t *testing.T) {
 		t.Parallel()
-		s, tk, path := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, path := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		appendHistory(t, path, `{"t":"agent","ts":2.000,"msg":{"type":"result","subtype":"success","duration_ms":1000,"usage":{"input_tokens":10}}}`)
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		assertStatsSnapshot(t, r)
 		output := readHistoryFrameIncludingMetadata(t, r)
 		checkpoint := readHistoryFrameIncludingMetadata(t, r)
@@ -1014,10 +945,10 @@ func TestHistoryStream(t *testing.T) {
 	})
 	t.Run("appends after bootstrap, output resume, zero records and stats", func(t *testing.T) {
 		t.Parallel()
-		s, tk, p := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, p := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		appendHistory(t, p, historyTextRecord)
-		r, body := historyStream(t, s, tk, b.Cursor, "")
+		r, body := s.historyStream(t, tk, b.Cursor, "")
 		assertStatsSnapshot(t, r)
 		first := readHistoryFrame(t, r)
 		second := readHistoryFrame(t, r)
@@ -1027,7 +958,7 @@ func TestHistoryStream(t *testing.T) {
 		}
 		// A header cursor must override a stale initial URL cursor and resume inside
 		// a physical record that emitted several normalized outputs.
-		rr, other := historyStream(t, s, tk, b.Cursor, first.id)
+		rr, other := s.historyStream(t, tk, b.Cursor, first.id)
 		assertStatsSnapshot(t, rr)
 		resumed := readHistoryFrame(t, rr)
 		if resumed.id != second.id || resumed.data != second.data {
@@ -1063,14 +994,14 @@ func TestHistoryStream(t *testing.T) {
 	})
 	t.Run("sync activity records stream as events", func(t *testing.T) {
 		t.Parallel()
-		s, tk, p := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
+		s, tk, p := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
 		appendHistory(t, p, strings.Join([]string{
 			`{"t":"sync_activity","sync_id":"s1","phase":"start","ts":5.000,"target":"origin","branch":"caic-1"}`,
 			`{"t":"sync_activity","sync_id":"s1","phase":"output","ts":6.000,"output":"checking\n"}`,
 			`{"t":"sync_activity","sync_id":"s1","phase":"end","ts":7.000,"status":"pushed","duration_ms":2000}`,
 		}, "\n"))
-		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		r, cancel := s.historyStream(t, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		assertStatsSnapshot(t, r)
 		var phases []v2.EventSyncActivityPhase
@@ -1095,8 +1026,8 @@ func TestHistoryStream(t *testing.T) {
 	t.Run("stale and malformed cursors reset", func(t *testing.T) {
 		t.Parallel()
 		for _, cursor := range []string{"invalid", "1.expired.1.end", "1.expired.99999999999999999999.end"} {
-			s, tk, _ := historyHTTPFixture(t)
-			r, _ := historyStream(t, s, tk, cursor, "")
+			s, tk, _ := newHistoryTestRouter(t)
+			r, _ := s.historyStream(t, tk, cursor, "")
 			f := readHistoryFrame(t, r)
 			if f.event != "reset" || f.id != "" || !strings.Contains(f.data, "history/manifest") {
 				t.Fatalf("stale cursor: %+v", f)
@@ -1105,9 +1036,9 @@ func TestHistoryStream(t *testing.T) {
 	})
 	t.Run("live projection failure is explicit and recoverable", func(t *testing.T) {
 		t.Parallel()
-		s, tk, p := historyHTTPFixture(t)
-		b := historyBootstrap(t, s, tk)
-		r, _ := historyStream(t, s, tk, b.Cursor, "")
+		s, tk, p := newHistoryTestRouter(t)
+		b := s.historyBootstrap(t, tk)
+		r, _ := s.historyStream(t, tk, b.Cursor, "")
 		assertStatsSnapshot(t, r)
 		readHistoryFrame(t, r)
 		file, err := os.OpenFile(filepath.Clean(p), os.O_RDWR, 0)
@@ -1137,7 +1068,7 @@ func TestHistoryStream(t *testing.T) {
 		if err := file.Truncate(int64(len(original))); err != nil {
 			t.Fatal(err)
 		}
-		recovered := historyBootstrap(t, s, tk)
+		recovered := s.historyBootstrap(t, tk)
 		if recovered.Generation != b.Generation || recovered.Through != 2 {
 			t.Fatal("recovery changed logical identity")
 		}
@@ -1146,7 +1077,7 @@ func TestHistoryStream(t *testing.T) {
 
 func TestHistorySharedRecovery(t *testing.T) {
 	t.Parallel()
-	s, tk, p := historyHTTPFixture(t)
+	s, tk, p := newHistoryTestRouter(t)
 	var calls atomic.Int64
 	backend := &agenttest.FakeBackend{HarnessName: harness.Claude, WireFactory: func() agent.WireFormat {
 		return &agenttest.Wire{Output: func([]byte) ([]agent.Message, error) {
@@ -1169,7 +1100,7 @@ func TestHistorySharedRecovery(t *testing.T) {
 	var wg sync.WaitGroup
 	responses := make(chan *httptest.ResponseRecorder, 8)
 	for range 8 {
-		wg.Go(func() { responses <- historyRequest(t, s, base+"/slice/769/0/1024/end", "") })
+		wg.Go(func() { responses <- s.historyRequest(t, base+"/slice/769/0/1024/end", "") })
 	}
 	wg.Wait()
 	close(responses)
@@ -1189,13 +1120,13 @@ func TestHistorySharedRecovery(t *testing.T) {
 		t.Fatalf("concurrent requests repeated prefix parsing: %d calls", calls.Load())
 	}
 	appendHistory(t, p, historyTextRecord)
-	if w := historyRequest(t, s, base+"/slice/1/0/256/end", ""); w.Code != 200 {
+	if w := s.historyRequest(t, base+"/slice/1/0/256/end", ""); w.Code != 200 {
 		t.Fatalf("old direct lookup: %d", w.Code)
 	}
 	if calls.Load() != 1024 {
 		t.Fatal("old range refreshed unrelated tail")
 	}
-	b := historyBootstrap(t, s, tk)
+	b := s.historyBootstrap(t, tk)
 	if b.Through != 1026 || calls.Load() != 1025 {
 		t.Fatalf("incremental recovery: through=%d calls=%d", b.Through, calls.Load())
 	}
@@ -1204,7 +1135,7 @@ func TestHistorySharedRecovery(t *testing.T) {
 func BenchmarkHistoryHTTP(b *testing.B) {
 	for _, records := range []int{1024, 20000} {
 		b.Run(strconv.Itoa(records), func(b *testing.B) {
-			s, tk, p := historyHTTPFixture(b)
+			s, tk, p := newHistoryTestRouter(b)
 			var fixture strings.Builder
 			fixture.WriteString(`{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}` + "\n")
 			for range records {
@@ -1213,7 +1144,7 @@ func BenchmarkHistoryHTTP(b *testing.B) {
 			if err := os.WriteFile(p, []byte(fixture.String()), 0o600); err != nil {
 				b.Fatal(err)
 			}
-			bootstrap := historyBootstrap(b, s, tk)
+			bootstrap := s.historyBootstrap(b, tk)
 			target := bootstrap.ResourceBase + "/slice/1/0/256/end"
 			handler := s.taskHandlers.routes()
 			b.Run("warm-old-chunk", func(b *testing.B) {
@@ -1234,7 +1165,7 @@ func BenchmarkHistoryHTTP(b *testing.B) {
 func BenchmarkHistorySwitchViews(b *testing.B) {
 	for _, records := range []int{1024, 20000} {
 		b.Run(strconv.Itoa(records), func(b *testing.B) {
-			s, tk, p := historyHTTPFixture(b)
+			s, tk, p := newHistoryTestRouter(b)
 			price := &historyPricerSpy{}
 			price.rate.Store(1)
 			tk.Pricer = price
@@ -1247,7 +1178,7 @@ func BenchmarkHistorySwitchViews(b *testing.B) {
 			if err := os.WriteFile(p, []byte(fixture.String()), 0o600); err != nil {
 				b.Fatal(err)
 			}
-			_ = historyBootstrap(b, s, tk)
+			_ = s.historyBootstrap(b, tk)
 			for _, target := range []struct{ name, url string }{
 				{"bootstrap", "/tasks/" + tk.ID.String() + "/history/manifest"},
 			} {
@@ -1255,7 +1186,7 @@ func BenchmarkHistorySwitchViews(b *testing.B) {
 					before := price.calls.Load()
 					b.ReportAllocs()
 					for b.Loop() {
-						response := historyRequest(b, s, target.url, "")
+						response := s.historyRequest(b, target.url, "")
 						if response.Code != http.StatusOK {
 							b.Fatal(response.Code)
 						}
@@ -1278,7 +1209,7 @@ func TestHistoryNativeZeroCost(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s, tk, p := historyHTTPFixture(t)
+			s, tk, p := newHistoryTestRouter(t)
 			price := &historyPricerSpy{}
 			price.rate.Store(10)
 			tk.Pricer = price
@@ -1286,15 +1217,15 @@ func TestHistoryNativeZeroCost(t *testing.T) {
 			if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			b := historyBootstrap(t, s, tk)
+			b := s.historyBootstrap(t, tk)
 			url := "/tasks/" + tk.ID.String() + "/history/costs?generation=" + b.Generation + "&through=2"
 			for attempt := range 2 {
 				if attempt == 1 {
 					s.taskHandlers.taskSvc.history.prune(true)
-					b = historyBootstrap(t, s, tk)
+					b = s.historyBootstrap(t, tk)
 					url = "/tasks/" + tk.ID.String() + "/history/costs?generation=" + b.Generation + "&through=2"
 				}
-				response := historyRequest(t, s, url, "")
+				response := s.historyRequest(t, url, "")
 				var estimates []v2.HistoryTurnEstimate
 				if err := json.Unmarshal(response.Body.Bytes(), &estimates); err != nil {
 					t.Fatal(err)
@@ -1309,7 +1240,7 @@ func TestHistoryNativeZeroCost(t *testing.T) {
 
 func TestHistoryMutablePrices(t *testing.T) {
 	t.Parallel()
-	s, tk, p := historyHTTPFixture(t)
+	s, tk, p := newHistoryTestRouter(t)
 	price := &historyPricerSpy{}
 	price.rate.Store(10)
 	tk.Pricer = price
@@ -1319,13 +1250,13 @@ func TestHistoryMutablePrices(t *testing.T) {
 	if err := os.WriteFile(filepath.Clean(p), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m := historyManifest(t, s, tk, "")
+	m := s.historyManifest(t, tk, "")
 	b := m.Bootstrap
 	recent := recentHistoryURL(t, &m)
-	canonical := historyRequest(t, s, recent, "")
+	canonical := s.historyRequest(t, recent, "")
 	prefix := "/tasks/" + tk.ID.String() + "/history/"
 	costURL := prefix + "costs?generation=" + b.Generation + "&through=3"
-	costs := historyRequest(t, s, costURL, "")
+	costs := s.historyRequest(t, costURL, "")
 	var estimates []v2.HistoryTurnEstimate
 	if err := json.Unmarshal(costs.Body.Bytes(), &estimates); err != nil {
 		t.Fatal(err)
@@ -1334,7 +1265,7 @@ func TestHistoryMutablePrices(t *testing.T) {
 		t.Fatalf("prefix pricing: %s", costs.Body)
 	}
 	price.rate.Store(20)
-	repriced := historyRequest(t, s, costURL, "")
+	repriced := s.historyRequest(t, costURL, "")
 	var current []v2.HistoryTurnEstimate
 	if err := json.Unmarshal(repriced.Body.Bytes(), &current); err != nil {
 		t.Fatal(err)
@@ -1342,7 +1273,7 @@ func TestHistoryMutablePrices(t *testing.T) {
 	if len(current) != 1 || current[0].Cost.USD != 20 || repriced.Body.String() == costs.Body.String() || repriced.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatal("full-prefix pricing did not revalidate")
 	}
-	if historyRequest(t, s, recent, "").Body.String() != canonical.Body.String() {
+	if s.historyRequest(t, recent, "").Body.String() != canonical.Body.String() {
 		t.Fatal("repricing mutated canonical chunk")
 	}
 	unauthorized := httptest.NewRecorder()
@@ -1369,7 +1300,7 @@ func (w *historyAppendWriter) Write(data []byte) (int, error) {
 
 func TestHistoryBootstrapAppend(t *testing.T) {
 	t.Parallel()
-	s, tk, p := historyHTTPFixture(t)
+	s, tk, p := newHistoryTestRouter(t)
 	w := &historyAppendWriter{ResponseRecorder: httptest.NewRecorder(), append: func() { appendHistory(t, p, historyTextRecord) }}
 	s.taskHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/tasks/"+tk.ID.String()+"/history/manifest", nil))
 	var manifest v2.HistoryManifest
@@ -1380,7 +1311,7 @@ func TestHistoryBootstrapAppend(t *testing.T) {
 	if b.Through != 2 {
 		t.Fatal("bootstrap snapshot changed while writing response")
 	}
-	r, _ := historyStream(t, s, tk, b.Cursor, "")
+	r, _ := s.historyStream(t, tk, b.Cursor, "")
 	assertStatsSnapshot(t, r)
 	f := readHistoryFrame(t, r)
 	var event v2.HistoryEvent
@@ -1394,7 +1325,7 @@ func TestHistoryBootstrapAppend(t *testing.T) {
 
 func TestHistoryAttachAppend(t *testing.T) {
 	t.Parallel()
-	s, tk, p := historyHTTPFixture(t)
+	s, tk, p := newHistoryTestRouter(t)
 	var calls atomic.Int64
 	s.taskMgr.Backends[harness.Claude] = &agenttest.FakeBackend{HarnessName: harness.Claude, WireFactory: func() agent.WireFormat {
 		return &agenttest.Wire{Output: func([]byte) ([]agent.Message, error) {
@@ -1404,9 +1335,9 @@ func TestHistoryAttachAppend(t *testing.T) {
 			return []agent.Message{&agent.TextMessage{Text: "during attach"}}, nil
 		}}
 	}}
-	b := historyBootstrap(t, s, tk)
+	b := s.historyBootstrap(t, tk)
 	appendHistory(t, p, historyTextRecord)
-	r, _ := historyStream(t, s, tk, b.Cursor, "")
+	r, _ := s.historyStream(t, tk, b.Cursor, "")
 	assertStatsSnapshot(t, r)
 	var records []uint64
 	for {
@@ -1429,7 +1360,7 @@ func TestHistoryAttachAppend(t *testing.T) {
 
 func TestHistoryRecoveryCancellation(t *testing.T) {
 	t.Parallel()
-	s, tk, p := historyHTTPFixture(t)
+	s, tk, p := newHistoryTestRouter(t)
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls atomic.Int64
@@ -1450,7 +1381,7 @@ func TestHistoryRecoveryCancellation(t *testing.T) {
 	t.Cleanup(wg.Wait)
 	unblock := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(unblock)
-	wg.Go(func() { result <- historyRequest(t, s, bURL, "") })
+	wg.Go(func() { result <- s.historyRequest(t, bURL, "") })
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
@@ -1475,7 +1406,7 @@ func TestHistoryRecoveryCancellation(t *testing.T) {
 	}
 	// A subsequent bootstrap refresh sees only the appended suffix.
 	appendHistory(t, p, historyTextRecord)
-	b := historyBootstrap(t, s, tk)
+	b := s.historyBootstrap(t, tk)
 	if b.Through != 3 || calls.Load() != 2 {
 		t.Fatalf("follower cancellation poisoned shared recovery: %d/%d", b.Through, calls.Load())
 	}
@@ -1495,11 +1426,11 @@ func recentHistoryURL(t testing.TB, m *v2.HistoryManifest) string {
 
 func TestHistoryCompressionAndRevival(t *testing.T) {
 	t.Parallel()
-	s, tk, path := historyHTTPFixture(t)
-	initialManifest := historyManifest(t, s, tk, "")
+	s, tk, path := newHistoryTestRouter(t)
+	initialManifest := s.historyManifest(t, tk, "")
 	initial := initialManifest.Bootstrap
 	recent := recentHistoryURL(t, &initialManifest)
-	original := historyRequest(t, s, recent, "")
+	original := s.historyRequest(t, recent, "")
 	entry, _ := s.taskMgr.GetEntry(tk.ID)
 	owner := s.taskHandlers.taskSvc.history
 	leased, _, release, err := owner.acquire(t.Context(), entry)
@@ -1531,11 +1462,11 @@ func TestHistoryCompressionAndRevival(t *testing.T) {
 	if _, err := leased.Snapshot(t.Context()); err != nil {
 		t.Fatalf("compression retired an active request: %v", err)
 	}
-	closed := historyBootstrap(t, s, tk)
+	closed := s.historyBootstrap(t, tk)
 	if closed.ResourceBase != initial.ResourceBase || closed.Through != initial.Through {
 		t.Fatal("compression changed immutable history identity")
 	}
-	projected := historyRequest(t, s, recent, "")
+	projected := s.historyRequest(t, recent, "")
 	if projected.Code != 200 || projected.Body.String() != original.Body.String() {
 		t.Fatalf("compressed history changed: %d %s", projected.Code, projected.Body)
 	}
@@ -1544,11 +1475,11 @@ func TestHistoryCompressionAndRevival(t *testing.T) {
 	}
 	entry.LogPath.Set(path)
 	taskruntest.SetState(tk, task.StateWaiting)
-	revived := historyBootstrap(t, s, tk)
+	revived := s.historyBootstrap(t, tk)
 	if revived.Through != initial.Through+1 {
 		t.Fatalf("revived prefix: %+v", revived)
 	}
-	retained := historyRequest(t, s, recent, "")
+	retained := s.historyRequest(t, recent, "")
 	if retained.Code != 200 || retained.Body.String() != original.Body.String() {
 		t.Fatal("revival changed an earlier immutable chunk")
 	}
@@ -1560,7 +1491,7 @@ func TestHistoryCompressionAndRevival(t *testing.T) {
 // on every event except the repeated stream deltas.
 func TestHistorySettlementKeepsPositions(t *testing.T) {
 	t.Parallel()
-	s, tk, path := historyHTTPFixture(t)
+	s, tk, path := newHistoryTestRouter(t)
 	stream := func(event string) string {
 		return `{"t":"agent","ts":3.000,"msg":{"type":"stream_event","event":` + event + `,"session_id":"s","parent_tool_use_id":null,"api_message_id":"m"}}`
 	}
@@ -1569,7 +1500,7 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 	appendHistory(t, path, stream(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"o"}}`))
 	appendHistory(t, path, stream(`{"type":"content_block_stop","index":0}`))
 	appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"text","text":"Hello"}]},"session_id":"s","parent_tool_use_id":null}}`)
-	initialManifest := historyManifest(t, s, tk, "")
+	initialManifest := s.historyManifest(t, tk, "")
 	initial := initialManifest.Bootstrap
 	recent := recentHistoryURL(t, &initialManifest)
 	events := func(w *httptest.ResponseRecorder) []v2.HistoryEvent {
@@ -1582,7 +1513,7 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 		}
 		return out
 	}
-	cached := events(historyRequest(t, s, recent, ""))
+	cached := events(s.historyRequest(t, recent, ""))
 
 	store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Dir(path)), agent.Backends{harness.Claude: claudecode.New()})
 	compressed, err := store.Compress(path, nil, task.StatePurged)
@@ -1594,11 +1525,11 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 	entry.LogPath.Set(compressed)
 	s.taskHandlers.taskSvc.history.prune(false)
 
-	settled := historyBootstrap(t, s, tk)
+	settled := s.historyBootstrap(t, tk)
 	if settled.ResourceBase != initial.ResourceBase || settled.Through != initial.Through {
 		t.Fatalf("settled bootstrap = %+v, want the cached identity and prefix", settled)
 	}
-	served := events(historyRequest(t, s, recent, ""))
+	served := events(s.historyRequest(t, recent, ""))
 	var repeated []v2.HistoryEvent
 	for _, e := range cached {
 		if e.Message.Kind != v2.EventKindTextDelta {
@@ -1685,8 +1616,8 @@ func TestHistoryFrame(t *testing.T) {
 
 func TestHistoryStreamAcquisitionReplacement(t *testing.T) {
 	t.Parallel()
-	s, tk, path := historyHTTPFixture(t)
-	bootstrap := historyBootstrap(t, s, tk)
+	s, tk, path := newHistoryTestRouter(t)
+	bootstrap := s.historyBootstrap(t, tk)
 	entry, _ := s.taskMgr.GetEntry(tk.ID)
 	owner := s.taskHandlers.taskSvc.history
 	source, _, release, err := owner.acquire(t.Context(), entry)
@@ -1707,7 +1638,7 @@ func TestHistoryStreamAcquisitionReplacement(t *testing.T) {
 		entry.LogPath.Set(replacement)
 		return claudecode.New().NewWire()
 	}}
-	reader, cancel := historyStream(t, s, tk, bootstrap.Cursor, "")
+	reader, cancel := s.historyStream(t, tk, bootstrap.Cursor, "")
 	t.Cleanup(cancel)
 	frame := readHistoryFrame(t, reader)
 	if frame.event != "reset" {
@@ -1727,7 +1658,7 @@ func BenchmarkHistoryTaskOpen(b *testing.B) {
 			format = "compressed"
 		}
 		b.Run(format, func(b *testing.B) {
-			s, tk, path := historyHTTPFixture(b)
+			s, tk, path := newHistoryTestRouter(b)
 			taskruntest.SetState(tk, task.StatePurged)
 			var raw strings.Builder
 			raw.WriteString(`{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}` + "\n")
@@ -1757,7 +1688,7 @@ func BenchmarkHistoryTaskOpen(b *testing.B) {
 			entry.LogPath.Set(path)
 			handler := s.taskHandlers.routes()
 			open := func(cold bool) (totalBytes, sliceCount int) {
-				response := historyRequest(b, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
+				response := s.historyRequest(b, "/tasks/"+tk.ID.String()+"/history/manifest", "")
 				if response.Code != http.StatusOK {
 					b.Fatal(response.Code, response.Body.String())
 				}
@@ -1845,7 +1776,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Claude: claudecode.New()})
 		tk := mustNewTask(t, ksid.ID(1), agent.Prompt{Text: "restart history"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		e, _ := s.taskMgr.GetEntry(tk.ID)
 		e.LogPath.Set(path)
 		var config net.ListenConfig

@@ -149,11 +149,11 @@ func TestTaskAccessTransportMatrix(t *testing.T) {
 	mineID := ksid.NewID()
 	mine := mustNewTask(t, mineID, agent.Prompt{Text: "owned task"}, harness.Claude)
 	mine.OwnerID = owner.ID
-	insertTestTask(s, mine)
+	s.insertTask(mine)
 	foreignID := ksid.NewID()
 	foreign := mustNewTask(t, foreignID, agent.Prompt{Text: "foreign task"}, harness.Claude)
 	foreign.OwnerID = "other"
-	insertTestTask(s, foreign)
+	s.insertTask(foreign)
 
 	registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 	if !ok {

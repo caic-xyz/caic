@@ -21,7 +21,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
@@ -31,15 +30,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	"github.com/caic-xyz/caic/backend/internal/ci"
-	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
-	"github.com/caic-xyz/caic/backend/internal/repo"
-	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
-	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	"github.com/caic-xyz/caic/metrics"
 )
 
 const mcpAuthDefaultScope = mcpScopeRead + " " + mcpScopeTasksRead + " " + mcpScopeTasksCreate + " " + mcpScopeTasksWrite + " " + mcpScopeTasksAdmin + " " + mcpScopeReposWrite
@@ -127,12 +120,12 @@ func TestOAuthServer(t *testing.T) {
 		t.Run("refresh token and grant list survive server restart", func(t *testing.T) {
 			t.Parallel()
 			s, _, user, registered := newMCPOAuthLifecycleRouter(t)
-			tokenResp := authorizeMCPClient(t, s.authStore, mustBuildMCPOAuthLifecycleHandler(t, s), &user, &registered)
+			tokenResp := authorizeMCPClient(t, s.authStore, s.mustBuildMCPOAuthLifecycleHandler(t), &user, &registered)
 			s.oauthServer.Close()
 
 			restarted := newTestRouterWithAuthHost(t, s.authStore, s.oauthRefreshTokenPath, newTestHostPolicy(t, "https://caic.example.com"))
 			restarted.sessionSecret = []byte("0123456789abcdef0123456789abcdef")
-			h := mustBuildMCPOAuthLifecycleHandler(t, restarted)
+			h := restarted.mustBuildMCPOAuthLifecycleHandler(t)
 
 			grants := listOAuthGrants(t, s.authStore, h, &user)
 			if len(grants.Grants) != 1 || grants.Grants[0].ClientName != "Claude" || grants.Grants[0].ClientID != registered.ClientID {
@@ -475,96 +468,6 @@ func TestOAuthServer(t *testing.T) {
 	})
 }
 
-func newMCPOAuthLifecycleRouter(t *testing.T, auditLogPath ...string) (*testRouter, http.Handler, auth.User, oauth.RegisterResponse) {
-	store, err := auth.Open(t.Context(), logtest.New(t), t.TempDir()+"/users.json", "")
-	if err != nil {
-		t.Fatalf("open auth store: %v", err)
-	}
-	user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1", Username: "alice", AccessToken: "forge-token"})
-	if err != nil {
-		t.Fatalf("upsert user: %v", err)
-	}
-
-	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
-	if err != nil {
-		t.Fatalf("geoip.NewChecker: %v", err)
-	}
-	backend := &mdruntime.Backend{}
-	runtimeRouter := newTestRuntime(t, backend)
-	checkoutRegistry := repo.NewRegistry()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: store})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-
-	auditPath := ""
-	if len(auditLogPath) > 0 {
-		auditPath = auditLogPath[0]
-	}
-
-	refreshTokenPath := t.TempDir() + "/mcp_oauth_refresh_tokens.json"
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:                  checkoutRegistry,
-		RepoStatus:                 repoStatus,
-		Runtimes:                   runtimeRouter,
-		TaskMgr:                    taskMgr,
-		HistorySpoolDir:            t.TempDir(),
-		Preferences:                prefs,
-		IPGeoChecker:               checker,
-		ForgeMgr:                   forgeManager,
-		Warnings:                   NewWarningStore(taskMgr),
-		Caches:                     NewCacheStore(logtest.New(t)),
-		Metrics:                    metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:                newTestUsageRollup(t),
-		Tailscale:                  newTestTailscale(t),
-		AuthStore:                  store,
-		SessionSecret:              []byte("0123456789abcdef0123456789abcdef"),
-		HostPolicy:                 newTestHostPolicy(t, "https://caic.example.com"),
-		OAuthPrivateKeyPEM:         testMCPOAuthSigningKeyPEM(t),
-		OAuthIssuer:                "https://caic.example.com",
-		OAuthRefreshTokenStorePath: refreshTokenPath,
-		AuditLogPath:               auditPath,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	tr := &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: forgeManager, oauthRefreshTokenPath: refreshTokenPath}
-
-	// Re-export authStore for restart tests that need to share refresh tokens.
-	tr.authStore = store
-
-	h, err := tr.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler() error = %v", err)
-	}
-
-	registerBody := `{"client_name":"Claude","redirect_uris":["https://claude.ai/api/mcp/auth_callback"],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"]}`
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/oauth/register", strings.NewReader(registerBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.Host = "caic.example.com"
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("register status = %d, want %d: %s", w.Code, http.StatusCreated, w.Body.String())
-	}
-	var registered oauth.RegisterResponse
-	if err := json.UnmarshalRead(w.Body, &registered); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(registered.ClientID, "caic_") {
-		t.Fatalf("registered.ClientID = %q, want caic_ prefix", registered.ClientID)
-	}
-	return tr, h, user, registered
-}
-
-func mustBuildMCPOAuthLifecycleHandler(t *testing.T, s *testRouter) http.Handler {
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler() error = %v", err)
-	}
-	return h
-}
-
 func authorizeMCPClient(t *testing.T, store *auth.Store, h http.Handler, user *auth.User, registered *oauth.RegisterResponse) oauth.TokenResponse {
 	return authorizeMCPClientWithScopes(t, store, h, user, registered, "https://claude.ai/api/mcp/auth_callback", []string{mcpScopeRead, mcpScopeTasksRead})
 }
@@ -737,7 +640,7 @@ func TestMCPToolFocusAuthenticated(t *testing.T) {
 			id := ksid.NewID()
 			target := mustNewTask(t, id, agent.Prompt{Text: "focus target"}, harness.Claude)
 			target.OwnerID = user.ID
-			insertTestTask(s, target)
+			s.insertTask(target)
 			svc := s.taskHandlers.taskSvc
 			ch, cancel := svc.subscribeTaskFocus(auth.NewContext(t.Context(), &user))
 			t.Cleanup(cancel)

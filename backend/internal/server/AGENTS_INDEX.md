@@ -81,6 +81,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `task_history_test.go`: Tests bounded history leases, invalidation, and immutable projection inputs.
 - `task_service.go`: Task commands, durable prompt queues, accepted input delivery, images, bounded conversation focus, artifacts, DTOs, and Git summaries.
 - `task_service_test.go`: Tests and benchmarks task creation, input, restart and purge, ordering, bounded conversation focus, recoverable compaction errors, input lifetime, and metadata diagnostics.
+- `testrouter_test.go`: Builds the Routers that server tests exercise, with their fake dependencies and the helpers that drive them.
 - `usage_handlers.go`: Serves usage snapshots and live updates, reconciling task quota blocks with
 - `usage_handlers_test.go`: Tests usage snapshots, quota-driven task recovery, and reconnect behavior.
 - `voice_handlers.go`: External voice gateway token minting and Go Mode voice gateway metadata.

@@ -187,7 +187,7 @@ func TestMCPResources(t *testing.T) {
 					created := mustNewTask(t, createdID, agent.Prompt{Text: "newly created"}, harness.Claude)
 					created.OwnerID = "owner"
 					created.ParentTaskID = parentID
-					insertTestTask(s, created)
+					s.insertTask(created)
 					synctest.Wait()
 					select {
 					case update := <-updates:
@@ -331,7 +331,7 @@ func TestMCPResources(t *testing.T) {
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: string(state)}, harness.Claude)
 			tk.OwnerID = ownerID
 			taskruntest.SetState(tk, state)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			return tk
 		}
 		// icon decodes item's icon. A dot is opaque at its centre, a ring
@@ -496,7 +496,7 @@ func TestMCPResources(t *testing.T) {
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "task"}, harness.Claude)
 		tk.SetManualTitle(strings.Repeat("€", maxMCPTaskTitle))
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		registry := &mcpResources{taskSvc: s.taskHandlers.taskSvc}
 		keys := []mcpResourceKey{{URI: "caic://tasks/" + id.String(), Kind: mcpResourceTask, TaskID: id}}
 		var yielded bool
@@ -712,7 +712,7 @@ func BenchmarkMCPResources(b *testing.B) {
 	for range 20 {
 		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 	}
 	reg := s.mcpHandlers.protocol.Registry
 	request := &mcp.ResourcesReadParams{URI: "gomode://notifications"}

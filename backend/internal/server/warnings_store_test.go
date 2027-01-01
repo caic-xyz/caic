@@ -149,7 +149,7 @@ func TestWarningStore(t *testing.T) {
 		}
 		var id string
 		for range 2 {
-			r := connectTaskListStream(t, s, "")
+			r := s.connectTaskListStream(t, "")
 			for _, kind := range []v2.TaskListEventKind{v2.TaskListEventKindStatus, v2.TaskListEventKindSnapshot, v2.TaskListEventKindRepos} {
 				if got := readNextTaskListEvent(t, r); got.Kind != kind {
 					t.Fatalf("event = %+v, want %s", got, kind)

@@ -27,7 +27,7 @@ func TestRuntimeProcessHandlers(t *testing.T) {
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			tk.Repos = []repo.Mount{{Name: "r"}}
 			tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{SSHHost: "ctr"}, "", 0)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			backend := &runtimetest.FakeBackend{}
 			processes := &runtimeProcessHandlers{
 				log:      logtest.New(t),
@@ -56,7 +56,7 @@ func TestRuntimeProcessHandlers(t *testing.T) {
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			tk.Repos = []repo.Mount{{Name: "r"}}
 			tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{SSHHost: "ctr"}, "", 0)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			backend := &runtimetest.FakeBackend{}
 			processes := &runtimeProcessHandlers{
 				log:      logtest.New(t),

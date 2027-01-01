@@ -95,8 +95,8 @@ func TestMCPRegistry(t *testing.T) {
 		s := newTestRouter(t, nil)
 		first := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "first conversation"}, harness.Claude)
 		second := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "second conversation"}, harness.Claude)
-		insertTestTask(s, first)
-		insertTestTask(s, second)
+		s.insertTask(first)
+		s.insertTask(second)
 		registry := s.mcpHandlers.protocol.Registry
 		meta := func(session string) mcp.RequestMeta {
 			return mcp.RequestMeta{Session: session}
@@ -182,7 +182,7 @@ func TestMCPRegistry(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
-		insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: "active instruction task"}, harness.Claude))
+		s.insertTask(mustNewTask(t, id, agent.Prompt{Text: "active instruction task"}, harness.Claude))
 		svc := s.taskHandlers.taskSvc
 		svc.focusTask(localOperatorContext(t.Context()), id)
 		registry := &mcpRegistry{
@@ -215,7 +215,7 @@ func TestMCPRegistry(t *testing.T) {
 			s := newTestRouter(t, nil)
 			target := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "target"}, harness.Claude)
 			taskruntest.SetState(target, task.StateAsking)
-			insertTestTask(s, target)
+			s.insertTask(target)
 			session, gate := newGatedInputSession(t, target, claudecode.New().NewWire, auth.NewLocalStore())
 			executor := agent.NewMCPExecutor(localOperatorContext(t.Context()))
 			ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
@@ -403,12 +403,12 @@ func TestMCPRegistry(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			delegating := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "delegating"}, harness.Claude)
-			insertTestTask(s, delegating)
+			s.insertTask(delegating)
 			result, err := s.TaskMCPScoper.ForTask(delegating.ID).CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: jsontext.Value(`{"prompt":"child","repos":["repo"]}`)})
 			if err != nil {
 				t.Fatalf("CallTool() error: %v", err)
 			}
-			if !result.IsError || len(testEntries(s)) != 1 {
+			if !result.IsError || len(s.entries()) != 1 {
 				t.Fatalf("task-scoped create with repos = %+v, want rejection without a child", result)
 			}
 		})

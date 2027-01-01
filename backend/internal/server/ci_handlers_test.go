@@ -104,7 +104,7 @@ func TestCIHandlers(t *testing.T) {
 			task.SetCIStatus(forge.CIStatusIncomplete, []forge.Check{
 				{Status: forge.CheckRunStatusCompleted, Conclusion: forge.CheckRunConclusionRunnerUnavailable},
 			})
-			insertTestTask(s, task)
+			s.insertTask(task)
 
 			_, err := s.ciHandlers.fixPR(t.Context(), &v2.BotFixPRReq{TaskID: task.ID.String()})
 			apiErr, ok := errors.AsType[*api.Error](err)
@@ -118,7 +118,7 @@ func TestCIHandlers(t *testing.T) {
 
 			s := newTestRouter(t, nil)
 			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
-			insertTestTask(s, task)
+			s.insertTask(task)
 			_, err := s.ciHandlers.fixPR(t.Context(), &v2.BotFixPRReq{TaskID: task.ID.String()})
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok {
@@ -139,7 +139,7 @@ func TestCIHandlers(t *testing.T) {
 			s := newTestRouter(t, nil)
 			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			task.Repos = []repo.Mount{{Name: "local"}}
-			insertTestTask(s, task)
+			s.insertTask(task)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/ci/log/t1", nil)
 			r.SetPathValue("id", task.ID.String())
@@ -166,7 +166,7 @@ func TestCIHandlers(t *testing.T) {
 			registerRouterCheckout(t, s.checkouts, "project", checkout)
 			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			task.Repos = []repo.Mount{{Name: "project"}}
-			insertTestTask(s, task)
+			s.insertTask(task)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/ci/log/t1", nil)
 			r.SetPathValue("id", task.ID.String())
@@ -196,7 +196,7 @@ func TestCIHandlers(t *testing.T) {
 			registerRouterCheckout(t, s.checkouts, "project", checkout)
 			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			task.Repos = []repo.Mount{{Name: "project"}}
-			insertTestTask(s, task)
+			s.insertTask(task)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/ci/log/t1?jobID=1", nil)
 			r.SetPathValue("id", task.ID.String())

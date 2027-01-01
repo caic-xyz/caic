@@ -139,7 +139,7 @@ func TestTaskService(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "replay"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateRunning)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		svc := s.taskHandlers.taskSvc
 		tasks, replays, _ := svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), nil)
 		if len(tasks) != 1 || replays != nil {
@@ -237,7 +237,7 @@ func TestTaskService(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, tc.harness)
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				session, _ := newGatedInputSession(t, tk, tc.wireFactory, auth.NewLocalStore())
 				_, err := s.taskHandlers.taskSvc.compactContext(t.Context(), entry, &v2.CompactReq{Instructions: "preserve the failing test"})
@@ -358,14 +358,12 @@ func TestTaskService(t *testing.T) {
 		t.Parallel()
 
 		s := newTestRouter(t, nil)
-		inactiveID := ksid.NewID()
-		inactive := mustNewTask(t, inactiveID, agent.Prompt{Text: "inactive"}, harness.Claude)
+		inactive := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "inactive"}, harness.Claude)
 		taskruntest.SetState(inactive, task.StateStopped)
-		insertTestTask(s, inactive)
+		s.insertTask(inactive)
 
-		activeID := ksid.NewID()
-		active := mustNewTask(t, activeID, agent.Prompt{Text: "active"}, harness.Claude)
-		insertTestTask(s, active)
+		active := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "active"}, harness.Claude)
+		s.insertTask(active)
 
 		tasks := s.taskHandlers.taskSvc.taskListSnapshot(localOperatorContext(t.Context()))
 		if len(tasks) != 2 {
@@ -393,7 +391,7 @@ func TestTaskService(t *testing.T) {
 		source := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "source"}, harness.Claude)
 		source.OwnerID = user.ID
 		taskruntest.SetState(source, task.StateWaiting)
-		insertTestTask(s, source)
+		s.insertTask(source)
 		entry, _ := s.taskMgr.GetEntry(source.ID)
 		stale := auth.NewContext(t.Context(), &user)
 		if err := store.SetDisabled(user.ID, true); err != nil {
@@ -432,7 +430,7 @@ func TestTaskService(t *testing.T) {
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				tk.OwnerID = user.ID
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				_, conn := newGatedInputSession(t, tk, claudecode.New().NewWire, store)
 				ctx := auth.NewContext(t.Context(), &user)
@@ -482,7 +480,7 @@ func TestTaskService(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				e, _ := s.taskMgr.GetEntry(tk.ID)
 				wake, unsubscribe := tk.SubscribeTimelineWakeups(t.Context())
 				t.Cleanup(unsubscribe)
@@ -722,7 +720,7 @@ func TestTaskService(t *testing.T) {
 			if e := decodeError(t, w); e.Message != tailscale.ErrNoAPIKey.Error() {
 				t.Errorf("message = %q, want the missing API key reason", e.Message)
 			}
-			if n := len(testEntries(s)); n != 0 {
+			if n := len(s.entries()); n != 0 {
 				t.Errorf("tasks = %d, want 0", n)
 			}
 		})
@@ -1185,7 +1183,7 @@ func TestTaskService(t *testing.T) {
 				t.Parallel()
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 
 				body := strings.NewReader(tt.bodyJSON)
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/input", body)
@@ -1208,7 +1206,7 @@ func TestTaskService(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			taskruntest.SetState(tk, state)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 
 			body := strings.NewReader(bodyJSON)
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/restart", body)
@@ -1239,7 +1237,7 @@ func TestTaskService(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 			req.SetPathValue("id", tk.ID.String())
@@ -1261,8 +1259,8 @@ func TestTaskService(t *testing.T) {
 			taskruntest.SetState(tk, task.StateWaiting)
 			s := newTestRouter(t, nil)
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-			insertTestTask(s, tk)
-			recordRouterTaskLog(t, s, tk)
+			s.insertTask(tk)
+			s.recordTaskLog(t, tk)
 
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 			req.SetPathValue("id", tk.ID.String())
@@ -1289,8 +1287,8 @@ func TestTaskService(t *testing.T) {
 			taskruntest.SetState(tk, task.StateRunning)
 			s := newTestRouter(t, nil)
 			registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-			insertTestTask(s, tk)
-			recordRouterTaskLog(t, s, tk)
+			s.insertTask(tk)
+			s.recordTaskLog(t, tk)
 
 			// Use an already-cancelled context to simulate shutdown scenario
 			// where BaseContext is cancelled before the handler completes.
@@ -1383,12 +1381,11 @@ func (b *gatedInputBackend) Start(ctx context.Context, opts *agent.Options) (*ag
 func BenchmarkTaskListSnapshot(b *testing.B) {
 	s := newTestRouter(b, nil)
 	for i := range 10 {
-		id := ksid.NewID()
-		tk := mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude)
+		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark task"}, harness.Claude)
 		if i%2 == 0 {
 			taskruntest.SetState(tk, task.StateStopped)
 		}
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 	}
 
 	taskSvc := s.taskHandlers.taskSvc
@@ -1404,12 +1401,11 @@ func BenchmarkTaskListSnapshot(b *testing.B) {
 func BenchmarkTaskListSnapshotWithReplay(b *testing.B) {
 	s := newTestRouter(b, nil)
 	for i := range 10 {
-		id := ksid.NewID()
-		tk := mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude)
+		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark task"}, harness.Claude)
 		if i%2 == 0 {
 			taskruntest.SetState(tk, task.StateStopped)
 		}
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 	}
 
 	taskSvc := s.taskHandlers.taskSvc

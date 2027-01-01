@@ -21,17 +21,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
-	"github.com/maruel/ksid"
 	"golang.org/x/image/draw"
 )
-
-func newAttachmentTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid.ID) {
-	s, runtime, id := newTaskDiffTestRouter(t)
-	s.taskMgr.Backends = backends.Default("", nil)
-	return s, runtime, id
-}
 
 // attachmentImageLog writes a task log whose input record carries one image and
 // returns its path and attachment location.
@@ -67,14 +59,6 @@ func testJPEG(t *testing.T, width, height int) []byte {
 	return buf.Bytes()
 }
 
-func attachmentRequest(t *testing.T, s *testRouter, id, location, query string) *httptest.ResponseRecorder {
-	w := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
-		"/tasks/"+id+"/attachments/"+location+query, nil)
-	s.taskHandlers.routes().ServeHTTP(w, req)
-	return w
-}
-
 func TestTaskAttachment(t *testing.T) {
 	t.Parallel()
 
@@ -91,7 +75,7 @@ func TestTaskAttachment(t *testing.T) {
 
 		t.Run("original bytes", func(t *testing.T) {
 			t.Parallel()
-			w := attachmentRequest(t, s, id.String(), location, "")
+			w := s.attachmentRequest(t, id.String(), location, "")
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 			}
@@ -115,7 +99,7 @@ func TestTaskAttachment(t *testing.T) {
 		for _, width := range []int{96, 480, 1280} {
 			t.Run(strconv.Itoa(width), func(t *testing.T) {
 				t.Parallel()
-				w := attachmentRequest(t, s, id.String(), location, "?max="+strconv.Itoa(width))
+				w := s.attachmentRequest(t, id.String(), location, "?max="+strconv.Itoa(width))
 				if w.Code != http.StatusOK {
 					t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 				}
@@ -134,7 +118,7 @@ func TestTaskAttachment(t *testing.T) {
 
 		t.Run("conditional request", func(t *testing.T) {
 			t.Parallel()
-			first := attachmentRequest(t, s, id.String(), location, "?max=480")
+			first := s.attachmentRequest(t, id.String(), location, "?max=480")
 			w := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
 				"/tasks/"+id.String()+"/attachments/"+location+"?max=480", nil)
@@ -177,7 +161,7 @@ func TestTaskAttachment(t *testing.T) {
 		gifData := buf.Bytes()
 		logPath, location := attachmentImageLog(t, "image/gif", gifData)
 		entry.LogPath.Set(logPath)
-		w := attachmentRequest(t, s, id.String(), location, "?max=480")
+		w := s.attachmentRequest(t, id.String(), location, "?max=480")
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 		}
@@ -193,7 +177,7 @@ func TestTaskAttachment(t *testing.T) {
 		webpData := []byte("RIFF\x1a\x00\x00\x00WEBPVP8L")
 		logPath, location := attachmentImageLog(t, "image/webp", webpData)
 		entry.LogPath.Set(logPath)
-		w := attachmentRequest(t, s, id.String(), location, "?max=480")
+		w := s.attachmentRequest(t, id.String(), location, "?max=480")
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 		}
@@ -209,7 +193,7 @@ func TestTaskAttachment(t *testing.T) {
 		huge := pngHeader(7000, 7000)
 		logPath, location := attachmentImageLog(t, "image/png", huge)
 		entry.LogPath.Set(logPath)
-		w := attachmentRequest(t, s, id.String(), location, "?max=480")
+		w := s.attachmentRequest(t, id.String(), location, "?max=480")
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 		}
@@ -225,7 +209,7 @@ func TestTaskAttachment(t *testing.T) {
 		jpegData := orientedJPEG(testJPEG(t, 1600, 900), 6)
 		logPath, location := attachmentImageLog(t, "image/jpeg", jpegData)
 		entry.LogPath.Set(logPath)
-		w := attachmentRequest(t, s, id.String(), location, "?max=480")
+		w := s.attachmentRequest(t, id.String(), location, "?max=480")
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 		}
@@ -259,7 +243,7 @@ func TestTaskAttachment(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				w := attachmentRequest(t, s, id.String(), tc.location, tc.query)
+				w := s.attachmentRequest(t, id.String(), tc.location, tc.query)
 				if w.Code != tc.status {
 					t.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body.String())
 				}
@@ -274,7 +258,7 @@ func TestTaskAttachment(t *testing.T) {
 		t.Run("no log", func(t *testing.T) {
 			t.Parallel()
 			absent, _, absentID := newAttachmentTestRouter(t)
-			w := attachmentRequest(t, absent, absentID.String(), location, "")
+			w := absent.attachmentRequest(t, absentID.String(), location, "")
 			if w.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", w.Code)
 			}

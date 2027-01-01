@@ -51,11 +51,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
-	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/metrics"
@@ -102,29 +100,6 @@ func assertMCPToolErrorCode[T any](t *testing.T, result mcp.ToolResult[T], want 
 	}
 }
 
-func newMCPTaskCreateTestRouter(t *testing.T) *testRouter {
-	s := newTestRouter(t, map[harness.Name]agent.Backend{
-		harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "claude-default", EffortOptions: []string{"max"}}}}},
-		harness.Pi:     &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "pi-default", EffortOptions: []string{"high", "low"}}}}},
-	})
-	if err := s.taskMgr.Start(s.TaskMCPScoper); err != nil {
-		t.Fatalf("Start task manager: %v", err)
-	}
-	if _, err := s.taskMgr.ImportInstances(localOperatorContext(t.Context()), nil); err != nil {
-		t.Fatal(err)
-	}
-	registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
-	return s
-}
-
-func singleCreatedTask(t *testing.T, s *testRouter) *taskrun.Task {
-	entries := testEntries(s)
-	if len(entries) != 1 {
-		t.Fatalf("created tasks = %d, want 1", len(entries))
-	}
-	return entries[0].Task()
-}
-
 // newRemoteAccountMCPTools returns tools whose account store holds u, and u as
 // the store recorded it, for remote OAuth requests on an authenticated server.
 func newRemoteAccountMCPTools(t *testing.T, u *auth.User) (*mcpTools, *auth.User) {
@@ -134,18 +109,6 @@ func newRemoteAccountMCPTools(t *testing.T, u *auth.User) (*mcpTools, *auth.User
 		t.Fatal(err)
 	}
 	return &mcpTools{taskSvc: &taskService{authStore: store}}, &stored
-}
-
-// useTestAccount gives s's task service a persisted account store and returns
-// a new enabled account in it.
-func useTestAccount(t *testing.T, s *testRouter, providerID string) *auth.User {
-	store := openTestAuthStore(t)
-	u, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: providerID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.taskHandlers.taskSvc.authStore = store
-	return &u
 }
 
 func assertMCPToolVisibility(t *testing.T, tools []mcp.ToolDescriptor, name string, want bool) {
@@ -166,13 +129,6 @@ func assertMCPToolVisibility(t *testing.T, tools []mcp.ToolDescriptor, name stri
 type mcpToolInputSchema struct {
 	Properties map[string]jsontext.Value `json:"properties"`
 	Required   []string                  `json:"required"`
-}
-
-func newMCPDiffstatRouter(t *testing.T) (*testRouter, *runtimetest.RepositorySpy, ksid.ID) {
-	s, rt, id := newTaskDiffTestRouter(t)
-	spy := &runtimetest.RepositorySpy{FakeBackend: rt.FakeBackend}
-	s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, spy)
-	return s, spy, id
 }
 
 func toolTextOutput(t *testing.T, v any) string {
@@ -215,7 +171,8 @@ type mcpTaskDetailWireResult struct {
 	StructuredContent mcpschema.TaskDetail `json:"structuredContent"`
 }
 
-func taskDetailWire(t *testing.T, s *testRouter, a mcpschema.TaskGetDetailArgs) mcpTaskDetailWireResponse {
+// taskDetailWire calls task_get_detail over HTTP on the MCP handler h.
+func taskDetailWire(t *testing.T, h http.Handler, a mcpschema.TaskGetDetailArgs) mcpTaskDetailWireResponse {
 	buf, err := json.Marshal(a)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +183,7 @@ func taskDetailWire(t *testing.T, s *testRouter, a mcpschema.TaskGetDetailArgs) 
 	r.Header.Set("Mcp-Method", "tools/call")
 	r.Header.Set("Mcp-Name", "task_get_detail")
 	w := httptest.NewRecorder()
-	s.mcpHandlers.handleMCP(w, r)
+	h.ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("HTTP status=%d, want 200", w.Code)
 	}
@@ -284,7 +241,7 @@ func TestMCPTools(t *testing.T) {
 			{ProducerTime: start.Add(time.Hour), Message: &agent.UserInputMessage{Text: "second"}},
 			{ProducerTime: start.Add(time.Hour + 3*time.Second), Message: &agent.ResultMessage{}},
 		}, nil)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		c := &mcpTools{taskSvc: s.taskHandlers.taskSvc, metrics: metrics.Nop{}}
 		entry, _ := s.taskMgr.GetEntry(tk.ID)
 		apiTask, err := taskDTO(localOperatorContext(t.Context()), entry, c.taskSvc.taskMgr, c.taskSvc.checkouts, c.taskSvc.authStore)
@@ -319,7 +276,7 @@ func TestMCPTools(t *testing.T) {
 			{ProducerTime: start.Add(4 * time.Second), Message: &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: "n", Label: "serve", Status: agent.BackgroundCommandStatusRunning}}},
 			{ProducerTime: start.Add(5 * time.Second), Message: &agent.ResultMessage{}},
 		}, nil)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		entry, _ := s.taskMgr.GetEntry(tk.ID)
 		entry.LogPath.Set("/cache/tasks/example.jsonl")
 		c := &mcpTools{taskSvc: s.taskHandlers.taskSvc, metrics: metrics.Nop{}}
@@ -357,7 +314,7 @@ func TestMCPTools(t *testing.T) {
 			{HostPath: filepath.Join(home, ".cache"), ContainerPath: "/cache", ReadOnly: true},
 			{HostPath: "~/.cache/caic/tasks", ContainerPath: "~/.cache/caic/tasks", ReadOnly: true},
 		}
-		insertTestTask(s, parent)
+		s.insertTask(parent)
 		c := &mcpTools{taskSvc: s.taskHandlers.taskSvc, metrics: metrics.Nop{}}
 		ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: parent.ID, Remote: true})
 		for _, tc := range []struct {
@@ -370,7 +327,7 @@ func TestMCPTools(t *testing.T) {
 		} {
 			child := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "child"}, harness.Claude)
 			child.ParentTaskID = parent.ID
-			insertTestTask(s, child)
+			s.insertTask(child)
 			entry, _ := s.taskMgr.GetEntry(child.ID)
 			entry.LogPath.Set(tc.logPath)
 			detail := c.handleTaskGetDetail(ctx, &mcp.ToolRequest[mcpschema.TaskGetDetailArgs]{Arguments: mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(child.ID.String())}})
@@ -453,7 +410,7 @@ func TestMCPTools(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "first"}, harness.Claude)
 		taskruntest.SetState(tk, task.StateWaiting)
 		tk.SeedTimelineParts(nil, timeline, nil)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		entry, _ := s.taskMgr.GetEntry(tk.ID)
 		entry.LogPath.Set(path)
 		c := &mcpTools{taskSvc: s.taskHandlers.taskSvc, metrics: metrics.Nop{}}
@@ -510,7 +467,7 @@ func TestMCPTools(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 			taskruntest.SetState(tk, task.StateRunning)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			entry, _ := s.taskMgr.GetEntry(tk.ID)
 			c := &mcpTools{taskSvc: s.taskHandlers.taskSvc, metrics: metrics.Nop{}}
 			for _, message := range []string{"first", "second"} {
@@ -574,7 +531,7 @@ func TestMCPTools(t *testing.T) {
 					s := newTestRouter(t, nil)
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 					taskruntest.SetState(tk, state)
-					insertTestTask(s, tk)
+					s.insertTask(tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					withPending := mode == "steer" && state == task.StateRunning
 					if withPending {
@@ -620,7 +577,7 @@ func TestMCPTools(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			c := &mcpTools{taskSvc: s.taskHandlers.taskSvc}
 			res := c.handleTaskSendMessage(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskSendMessageArgs]{Arguments: mcpschema.TaskSendMessageArgs{TaskNumber: "1", Message: "hello", DeliveryMode: "invalid"}})
 			assertMCPToolErrorCode(t, res, api.CodeBadRequest)
@@ -631,7 +588,7 @@ func TestMCPTools(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				taskruntest.SetState(tk, task.StateRunning)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				if existing {
 					if _, err := entry.Lifecycle.QueueInput(localOperatorContext(t.Context()), agent.Prompt{Text: "old", Images: []logdata.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}); err != nil {
@@ -666,7 +623,7 @@ func TestMCPTools(t *testing.T) {
 				s := newTestRouter(t, nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 				taskruntest.SetState(tk, task.StateRunning)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				if _, err := entry.Lifecycle.QueueInput(localOperatorContext(t.Context()), agent.Prompt{Text: "old"}); err != nil {
 					t.Fatal(err)
@@ -757,10 +714,10 @@ func TestMCPTools(t *testing.T) {
 		t.Run("scope_denied", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			user := useTestAccount(t, s, "1")
+			user := s.useTestAccount(t, "1")
 			c := &mcpTools{taskSvc: s.taskHandlers.taskSvc}
 			delegating := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "delegating"}, harness.Claude)
-			insertTestTask(s, delegating)
+			s.insertTask(delegating)
 			for _, p := range []mcpPrincipal{
 				{Remote: true, Scopes: []string{mcpScopeRead}},
 				{Remote: true, Scopes: []string{mcpScopeTasksRead}},
@@ -827,7 +784,7 @@ func TestMCPTools(t *testing.T) {
 		s := newTestRouter(t, nil)
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "unpriced"}, harness.Dsh)
 		tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.ResultMessage{}}}, nil)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		c := &mcpTools{usage: s.usageHandlers}
 		result := c.handleGetUsage(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{})
 		got := strings.Split(toolTextOutput(t, result.Structured), "\n")
@@ -837,7 +794,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		priced := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "reported"}, harness.Claude)
 		priced.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.ResultMessage{TotalCostUSD: 0.25}}}, nil)
-		insertTestTask(s, priced)
+		s.insertTask(priced)
 		result = c.handleGetUsage(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{})
 		got = strings.Split(toolTextOutput(t, result.Structured), "\n")
 		want = []string{"1h cost: ≥ $0.25 (0 tokens)", "6h cost: ≥ $0.25 (0 tokens)", "24h cost: ≥ $0.25 (0 tokens)"}
@@ -1102,14 +1059,13 @@ func TestMCPTools(t *testing.T) {
 		t.Parallel()
 
 		s := newTestRouter(t, nil)
-		stoppedID := ksid.NewID()
-		stopped := mustNewTask(t, stoppedID, agent.Prompt{Text: "stopped"}, harness.Claude)
+		stopped := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "stopped"}, harness.Claude)
 		taskruntest.SetState(stopped, task.StateStopped)
-		insertTestTask(s, stopped)
+		s.insertTask(stopped)
 		runningID := ksid.NewID()
 		running := mustNewTask(t, runningID, agent.Prompt{Text: "running"}, harness.Codex)
 		taskruntest.SetState(running, task.StateRunning)
-		insertTestTask(s, running)
+		s.insertTask(running)
 		registry := &mcpTools{taskSvc: s.taskHandlers.taskSvc}
 		s.taskHandlers.taskSvc.focusTask(localOperatorContext(t.Context()), runningID)
 
@@ -1157,18 +1113,17 @@ func TestMCPTools(t *testing.T) {
 			firstChildID := ksid.NewID()
 			firstChild := mustNewTask(t, firstChildID, agent.Prompt{Text: "first child"}, harness.Claude)
 			firstChild.ParentTaskID = parentID
-			insertTestTask(s, firstChild)
+			s.insertTask(firstChild)
 			secondChildID := ksid.NewID()
 			secondChild := mustNewTask(t, secondChildID, agent.Prompt{Text: "second child"}, harness.Codex)
 			secondChild.ParentTaskID = parentID
-			insertTestTask(s, secondChild)
+			s.insertTask(secondChild)
 			unrelatedID := ksid.NewID()
 			unrelated := mustNewTask(t, unrelatedID, agent.Prompt{Text: "unrelated"}, harness.Claude)
-			insertTestTask(s, unrelated)
-			grandchildID := ksid.NewID()
-			grandchild := mustNewTask(t, grandchildID, agent.Prompt{Text: "grandchild"}, harness.Codex)
+			s.insertTask(unrelated)
+			grandchild := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "grandchild"}, harness.Codex)
 			grandchild.ParentTaskID = firstChildID
-			insertTestTask(s, grandchild)
+			s.insertTask(grandchild)
 
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: parentID, Remote: true})
 			result := registry.handleTasksList(ctx, &mcp.ToolRequest[mcpschema.TaskListArgs]{Arguments: mcpschema.TaskListArgs{}})
@@ -1221,7 +1176,7 @@ func TestMCPTools(t *testing.T) {
 			parentID := ksid.NewID()
 			parent := mustNewTask(t, parentID, agent.Prompt{Text: "parent"}, harness.Claude)
 			taskruntest.SetState(parent, task.StateWaiting)
-			insertTestTask(s, parent)
+			s.insertTask(parent)
 			childID, err := ksid.Parse("540502916000")
 			if err != nil {
 				t.Fatal(err)
@@ -1229,11 +1184,10 @@ func TestMCPTools(t *testing.T) {
 			child := mustNewTask(t, childID, agent.Prompt{Text: "child"}, harness.Codex)
 			child.ParentTaskID = parentID
 			taskruntest.SetState(child, task.StateWaiting)
-			insertTestTask(s, child)
-			unrelatedID := ksid.NewID()
-			unrelated := mustNewTask(t, unrelatedID, agent.Prompt{Text: "unrelated"}, harness.Claude)
+			s.insertTask(child)
+			unrelated := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "unrelated"}, harness.Claude)
 			taskruntest.SetState(unrelated, task.StateWaiting)
-			insertTestTask(s, unrelated)
+			s.insertTask(unrelated)
 
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: parentID, Remote: true})
 			_, self, err := registry.entryByTaskRef(ctx, mcpschema.TaskReference("0"), true)
@@ -1270,11 +1224,11 @@ func TestMCPTools(t *testing.T) {
 			}
 			callerID := ksid.NewID()
 			caller := mustNewTask(t, callerID, agent.Prompt{Text: "caller"}, harness.Codex)
-			insertTestTask(s, caller)
+			s.insertTask(caller)
 			targetID := ksid.NewID()
 			target := mustNewTask(t, targetID, agent.Prompt{Text: "unrelated"}, harness.Claude)
 			target.ParentTaskID = ksid.NewID()
-			insertTestTask(s, target)
+			s.insertTask(target)
 
 			result, err := (&mcpRegistry{mcpTools: registry}).ForTask(callerID).CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_get_detail", Arguments: jsontext.Value(fmt.Sprintf(`{"task":%q}`, targetID.String()))})
 			if err != nil {
@@ -1330,7 +1284,7 @@ func TestMCPTools(t *testing.T) {
 					if result.IsError {
 						t.Fatalf("task_create returned tool error: %+v", result.Structured)
 					}
-					created := singleCreatedTask(t, s)
+					created := s.singleCreatedTask(t)
 					got := make([]string, 0, len(created.Repos))
 					for _, repo := range created.Repos {
 						got = append(got, repo.Name)
@@ -1351,7 +1305,7 @@ func TestMCPTools(t *testing.T) {
 			if result.IsError {
 				t.Fatalf("handleTaskCreate() returned tool error: %+v", result.Structured)
 			}
-			if !singleCreatedTask(t, s).CaicMCP {
+			if !s.singleCreatedTask(t).CaicMCP {
 				t.Fatal("MCP-created task CaicMCP = false, want true")
 			}
 		})
@@ -1370,7 +1324,7 @@ func TestMCPTools(t *testing.T) {
 				if output.Result != "Created task #1: Chosen title" {
 					t.Fatalf("result = %q", output.Result)
 				}
-				if title, manual := singleCreatedTask(t, s).TitleState(); title != "Chosen title" || !manual {
+				if title, manual := s.singleCreatedTask(t).TitleState(); title != "Chosen title" || !manual {
 					t.Fatalf("TitleState = %q, %t; want Chosen title, true", title, manual)
 				}
 			})
@@ -1379,7 +1333,7 @@ func TestMCPTools(t *testing.T) {
 				s := newMCPTaskCreateTestRouter(t)
 				registry := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 				result := registry.handleTaskCreate(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskCreateArgs]{Arguments: mcpschema.TaskCreateArgs{Prompt: "do the task", Title: "two\nlines", Repos: []string{"myrepo"}}})
-				if !result.IsError || len(testEntries(s)) != 0 {
+				if !result.IsError || len(s.entries()) != 0 {
 					t.Fatalf("handleTaskCreate() = %#v, want rejection without a task", result)
 				}
 			})
@@ -1435,7 +1389,7 @@ func TestMCPTools(t *testing.T) {
 				t.Fatalf("handleTaskCreate() returned tool error: %+v", result.Structured)
 			}
 
-			created := singleCreatedTask(t, s)
+			created := s.singleCreatedTask(t)
 			if created.Harness != harness.Pi {
 				t.Fatalf("created harness = %q, want %q", created.Harness, harness.Pi)
 			}
@@ -1473,7 +1427,7 @@ func TestMCPTools(t *testing.T) {
 				t.Fatalf("handleTaskCreate() returned tool error: %+v", result.Structured)
 			}
 
-			created := singleCreatedTask(t, s)
+			created := s.singleCreatedTask(t)
 			if created.Harness != harness.Pi {
 				t.Fatalf("created harness = %q, want %q", created.Harness, harness.Pi)
 			}
@@ -1514,7 +1468,7 @@ func TestMCPTools(t *testing.T) {
 				t.Fatal("task_create tool not found")
 			}
 
-			created := singleCreatedTask(t, s)
+			created := s.singleCreatedTask(t)
 			if created.Harness != harness.Pi {
 				t.Fatalf("created harness = %q, want %q", created.Harness, harness.Pi)
 			}
@@ -1550,7 +1504,7 @@ func TestMCPTools(t *testing.T) {
 					if result.IsError {
 						t.Fatalf("handleTaskCreate() returned tool error: %+v", result.Structured)
 					}
-					created := singleCreatedTask(t, s)
+					created := s.singleCreatedTask(t)
 					wantModel := tc.model
 					if tc.name == "model" {
 						wantModel = ""
@@ -1584,7 +1538,7 @@ func TestMCPTools(t *testing.T) {
 				t.Fatalf("handleTaskCreate() returned tool error: %+v", result.Structured)
 			}
 
-			created := singleCreatedTask(t, s)
+			created := s.singleCreatedTask(t)
 			if created.Harness != harness.Pi {
 				t.Fatalf("created harness = %q, want %q", created.Harness, harness.Pi)
 			}
@@ -1912,7 +1866,7 @@ func TestMCPTools(t *testing.T) {
 				tk.Repos = []repo.Mount{{Name: "myrepo", Branch: "main"}}
 				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "source"), runtime.ConnectionTarget{}, "", 0)
 				taskruntest.SetState(tk, task.StateWaiting)
-				insertTestTask(s, tk)
+				s.insertTask(tk)
 				c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 
 				result := c.handleTaskFork(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskForkArgs]{Arguments: tt.args})
@@ -1940,7 +1894,7 @@ func TestMCPTools(t *testing.T) {
 		tk.Repos = []repo.Mount{{Name: "myrepo", Branch: "main"}}
 		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "source"), runtime.ConnectionTarget{}, "", 0)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 		result := c.handleTaskFork(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskForkArgs]{Arguments: mcpschema.TaskForkArgs{TaskNumber: mcpschema.TaskReference("1"), Prompt: "fork", Harness: "mistyped", Model: "pi-default"}})
 		if !result.IsError {
@@ -1966,7 +1920,7 @@ func TestMCPTools(t *testing.T) {
 		tk.Repos = []repo.Mount{{Name: "myrepo", Branch: "main"}}
 		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "source"), runtime.ConnectionTarget{}, "", 0)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 		result := c.handleTaskFork(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskForkArgs]{Arguments: mcpschema.TaskForkArgs{TaskNumber: mcpschema.TaskReference("1"), Prompt: "fork", Harness: "mistyped"}})
 		if !result.IsError {
@@ -1992,7 +1946,7 @@ func TestMCPTools(t *testing.T) {
 		tk.Repos = []repo.Mount{{Name: "myrepo", Branch: "main"}}
 		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "source"), runtime.ConnectionTarget{}, "", 0)
 		taskruntest.SetState(tk, task.StateWaiting)
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: s.taskHandlers.taskSvc}
 		result := c.handleTaskFork(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskForkArgs]{Arguments: mcpschema.TaskForkArgs{TaskNumber: mcpschema.TaskReference("1"), Prompt: "fork", Harness: "pi", Model: "mistyped"}})
 		if !result.IsError {
@@ -2274,7 +2228,7 @@ func TestMCPTools(t *testing.T) {
 					rt.RepositoryStatusValue.Uncommitted = append(rt.RepositoryStatusValue.Uncommitted, runtime.GitFileStatus{Path: fmt.Sprintf("%03d-", i) + strings.Repeat("\u754c", 700), LinesAdded: 1})
 				}
 				for _, includeDiffstat := range []bool{false, true} {
-					got := taskDetailWire(t, s, mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: includeDiffstat})
+					got := taskDetailWire(t, http.HandlerFunc(s.mcpHandlers.handleMCP), mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: includeDiffstat})
 					out := got.Result.StructuredContent
 					if got.Result.IsError || out.TaskID != id.String() || out.PendingInput == nil {
 						t.Fatalf("task detail = %+v", got)
@@ -2404,7 +2358,7 @@ func TestMCPTools(t *testing.T) {
 					rt.RepositoryStatusValue.Uncommitted = append(rt.RepositoryStatusValue.Uncommitted, runtime.GitFileStatus{Path: p, LinesAdded: 1})
 					rt.RepositoryStatusValue.DiffStat = append(rt.RepositoryStatusValue.DiffStat, runtime.GitFileStat{Path: p, LinesAdded: 1})
 				}
-				got := taskDetailWire(t, s, mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: true})
+				got := taskDetailWire(t, http.HandlerFunc(s.mcpHandlers.handleMCP), mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: true})
 				out := got.Result.StructuredContent
 				if got.Result.IsError || out.Diffstat == nil || !out.Diffstat.Truncated || got.Result.Meta[mcpTruncatedMetaKey] != true || out.Diffstat.Totals != (mcpschema.DiffTotals{FileChanges: 503, Additions: 507, Deletions: 1}) {
 					t.Fatalf("bounded diffstat = %+v", out.Diffstat)
@@ -2413,7 +2367,7 @@ func TestMCPTools(t *testing.T) {
 				if err != nil || len(encoded) > 32768 {
 					t.Fatalf("bounded diffstat bytes=%d, err=%v", len(encoded), err)
 				}
-				got = taskDetailWire(t, s, mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String())})
+				got = taskDetailWire(t, http.HandlerFunc(s.mcpHandlers.handleMCP), mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String())})
 				out = got.Result.StructuredContent
 				encoded, err = json.Marshal(out.ChangedPaths)
 				if got.Result.IsError || err != nil || len(encoded) > 32768 || !out.ChangedPathsTruncated {
@@ -2428,7 +2382,7 @@ func TestMCPTools(t *testing.T) {
 					ctx := t.Context()
 					reg := s.TaskMCPScoper.ForTask(id)
 					if name == "owner" {
-						owner := useTestAccount(t, s, "owner")
+						owner := s.useTestAccount(t, "owner")
 						ent.Task().OwnerID = owner.ID
 						ctx = auth.NewContext(ctx, owner)
 						reg = s.mcpHandlers.protocol.Registry
@@ -2446,7 +2400,7 @@ func TestMCPTools(t *testing.T) {
 				t.Parallel()
 				s, rt, id := newMCPDiffstatRouter(t)
 				rt.StatusErr = errors.New(strings.Repeat("bad\xffrecord", 20000))
-				got := taskDetailWire(t, s, mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: true})
+				got := taskDetailWire(t, http.HandlerFunc(s.mcpHandlers.handleMCP), mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(id.String()), IncludeDiffstat: true})
 				if !got.Result.IsError || got.Result.Meta[mcp.ToolErrorCodeMetaKey] != string(api.CodeInternalError) || got.Result.Meta[mcpTruncatedMetaKey] != true {
 					t.Fatalf("missing bounded error metadata: %+v", got.Result.Meta)
 				}
@@ -2472,7 +2426,7 @@ func TestMCPTools(t *testing.T) {
 				s, rt, id := newMCPDiffstatRouter(t)
 				ent, _ := s.taskMgr.GetEntry(id)
 				ent.Task().OwnerID = "usr_owner"
-				ctx := auth.NewContext(t.Context(), useTestAccount(t, s, "other"))
+				ctx := auth.NewContext(t.Context(), s.useTestAccount(t, "other"))
 				res, err := s.mcpHandlers.protocol.Registry.CallTool(ctx, &mcp.ToolsCallParams{Name: "task_get_detail", Arguments: jsontext.Value(fmt.Sprintf(`{"task":%q,"include_diffstat":true}`, id.String()))})
 				if err != nil {
 					t.Fatal(err)
@@ -2496,7 +2450,7 @@ func TestMCPTools(t *testing.T) {
 						id := ksid.NewID()
 						target := mustNewTask(t, id, agent.Prompt{Text: "focus target"}, harness.Claude)
 						taskruntest.SetState(target, task.StateStopped)
-						insertTestTask(s, target)
+						s.insertTask(target)
 						ch, cancel := svc.subscribeTaskFocus(localOperatorContext(t.Context()))
 						t.Cleanup(cancel)
 						registry := &mcpTools{taskSvc: svc, ci: s.ciHandlers}
@@ -2610,7 +2564,7 @@ func TestMCPTools(t *testing.T) {
 			s := newTestRouter(t, map[harness.Name]agent.Backend{
 				harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
 			})
-			if err := loadPurgedTasksForTest(t, s, logDir); err != nil {
+			if err := s.loadPurgedTasks(t, logDir); err != nil {
 				t.Fatal(err)
 			}
 			entry, ok := s.taskMgr.GetEntry(restoredID)
@@ -2658,7 +2612,7 @@ func TestMCPTools(t *testing.T) {
 			s := newTestRouter(t, map[harness.Name]agent.Backend{
 				harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
 			})
-			if err := loadPurgedTasksForTest(t, s, logDir); err != nil {
+			if err := s.loadPurgedTasks(t, logDir); err != nil {
 				t.Fatal(err)
 			}
 			// A completed task's recorded result answers the query, so removing the
@@ -2925,9 +2879,8 @@ func TestDecodeTaskReference(t *testing.T) {
 func BenchmarkMCPTaskListPage(b *testing.B) {
 	s := newTestRouter(b, nil)
 	for range 100 {
-		id := ksid.NewID()
-		tk := mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude)
-		insertTestTask(s, tk)
+		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark task"}, harness.Claude)
+		s.insertTask(tk)
 	}
 	registry := &mcpTools{taskSvc: s.taskHandlers.taskSvc}
 	b.ReportAllocs()
@@ -3015,7 +2968,7 @@ func TestMCPToolOutputSchemas(t *testing.T) {
 		{ProducerTime: start, Message: &agent.UserInputMessage{Text: "first"}},
 		{ProducerTime: start.Add(2 * time.Second), Message: &agent.ResultMessage{}},
 	}, nil)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
 	if !ok {
 		t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)

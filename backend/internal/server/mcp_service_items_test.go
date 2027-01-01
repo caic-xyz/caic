@@ -176,8 +176,7 @@ func TestServiceItemsResourceFitsModelContext(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	for range mcpServiceItemMaxCount {
-		id := ksid.NewID()
-		insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: strings.Repeat("long task title ", 20)}, harness.Claude))
+		s.insertTask(mustNewTask(t, ksid.NewID(), agent.Prompt{Text: strings.Repeat("long task title ", 20)}, harness.Claude))
 	}
 
 	result, err := s.mcpHandlers.protocol.Registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "caic://catalog"})
@@ -202,7 +201,7 @@ func TestServiceItemsResourceFocus(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	id := ksid.NewID()
-	insertTestTask(s, mustNewTask(t, id, agent.Prompt{Text: "focused task"}, harness.Claude))
+	s.insertTask(mustNewTask(t, id, agent.Prompt{Text: "focused task"}, harness.Claude))
 	svc := s.taskHandlers.taskSvc
 	svc.focusTask(localOperatorContext(t.Context()), id)
 
@@ -226,9 +225,9 @@ func TestServiceItemsResourceSessionFocus(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	first := ksid.NewID()
-	insertTestTask(s, mustNewTask(t, first, agent.Prompt{Text: "first session task"}, harness.Claude))
+	s.insertTask(mustNewTask(t, first, agent.Prompt{Text: "first session task"}, harness.Claude))
 	second := ksid.NewID()
-	insertTestTask(s, mustNewTask(t, second, agent.Prompt{Text: "second session task"}, harness.Claude))
+	s.insertTask(mustNewTask(t, second, agent.Prompt{Text: "second session task"}, harness.Claude))
 	svc := s.taskHandlers.taskSvc
 	svc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-a"), first)
 	svc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-b"), second)

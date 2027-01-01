@@ -21,22 +21,16 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
-	agentbackends "github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
-	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
-	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
-	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/metrics"
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/maruel/apisdkgen/apidto"
@@ -890,47 +884,6 @@ func TestGetMetrics(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 		}
 	})
-}
-
-func newCheckoutConstructionTestServer(t *testing.T, root string) *testRouter {
-	harnessEnv := map[string][]string{string(harness.Codex): {"CODEX_HOME=/tmp/codex"}}
-	backend := &mdruntime.Backend{HarnessEnv: harnessEnv}
-	runtimeRouter := newTestRuntime(t, backend)
-	backends := map[harness.Name]agent.Backend{harness.Codex: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}}
-	logDir := filepath.Join(t.TempDir(), "tasks")
-	checkoutRegistry := repo.NewRegistry()
-	authStore := auth.NewLocalStore()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{
-		OwnerPolicy: authStore,
-		ServerCtx:   t.Context(),
-		LogStore:    taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
-		Runtimes:    runtimeRouter,
-		Backends:    backends,
-		HarnessEnv:  harnessEnv,
-		Checkouts:   checkoutRegistry,
-	})
-	repoStatus := ci.NewRepoStatusStore()
-	prefs := newTestPrefs(t)
-	s, err := New(t.Context(), logtest.New(t), Dependencies{
-		Checkouts:       checkoutRegistry,
-		CheckoutRoot:    root,
-		RepoStatus:      repoStatus,
-		Runtimes:        runtimeRouter,
-		TaskMgr:         taskMgr,
-		HistorySpoolDir: t.TempDir(),
-		Preferences:     prefs,
-		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
-		Warnings:        NewWarningStore(taskMgr),
-		Caches:          NewCacheStore(logtest.New(t)),
-		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:     newTestUsageRollup(t),
-		Tailscale:       newTestTailscale(t),
-		AuthStore:       authStore,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs}
 }
 
 func initCloneSourceRepo(t *testing.T) string {

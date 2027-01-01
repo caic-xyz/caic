@@ -83,41 +83,6 @@ func (b *diffRuntimeBackend) UnmappedFileDiff(_ context.Context, _ runtime.ID, c
 
 const diffTestCommit = "0123456789abcdef0123456789abcdef01234567"
 
-func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid.ID) {
-	backend := &diffRuntimeBackend{FakeBackend: &runtimetest.FakeBackend{
-		RepositoryStatusValue: runtime.RepositoryStatus{
-			Branch:   "caic-1",
-			DiffBase: diffTestCommit, DiffBaseKind: runtime.DiffBaseMergeBase,
-			DiffStat: []runtime.GitFileStat{{Path: "renamed.go", OriginalPath: "old.go", LinesAdded: 2}},
-			Upstream: "origin/main",
-			Ahead:    1,
-			Behind:   1,
-			Commits: []runtime.GitCommit{{
-				SHA:          diffTestCommit,
-				Subject:      "Add API",
-				AuthoredDate: "2026-09-15",
-				Stat:         []runtime.GitFileStat{{Path: "committed.go", LinesAdded: 4, LinesDeleted: 1}},
-			}, {
-				SHA:          "abcdef1234567890abcdef1234567890abcdef12",
-				Subject:      "Missing upstream change",
-				AuthoredDate: "2026-09-16",
-				Behind:       true,
-				Stat:         []runtime.GitFileStat{{Path: "upstream.go", LinesAdded: 1}},
-			}},
-			Uncommitted: []runtime.GitFileStatus{{Path: "renamed.go", OriginalPath: "old.go", WorktreeStatus: "R", LinesAdded: 2}},
-		},
-	}}
-	s := newTestRouter(t, nil)
-	s.taskHandlers.taskSvc.runtimes = newTestRuntime(t, backend)
-	registerRouterCheckout(t, s.checkouts, "repo", newRouterTestCheckout(t.TempDir()))
-	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
-	tk.Repos = []repo.Mount{{Name: "repo", Branch: "caic-1", ContainerPath: "/workspace/repo"}}
-	tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{SSHHost: "ctr"}, "", 0)
-	insertTestTask(s, tk)
-	recordRouterTaskLog(t, s, tk)
-	return s, backend, tk.ID
-}
-
 func TestTaskDiffHandlers(t *testing.T) {
 	t.Parallel()
 
@@ -413,7 +378,7 @@ func TestTaskHandlersVNCWithoutDisplay(t *testing.T) {
 
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/t1/vnc/ws", nil)
 	r.SetPathValue("id", tk.ID.String())
@@ -437,7 +402,7 @@ func TestTaskHandlersHandoff(t *testing.T) {
 		&agent.UserInputMessage{Text: "finish the feature"},
 		&agent.TextMessage{Text: "The API remains to be connected."},
 	}), nil)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+tk.ID.String()+"/handoff", nil)
 	s.taskHandlers.routes().ServeHTTP(w, r)
@@ -518,7 +483,7 @@ func TestTaskHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}, harness.Claude)
 		tk.OwnerID = "owner"
-		insertTestTask(s, tk)
+		s.insertTask(tk)
 		get := func(t *testing.T, userID, path string) *httptest.ResponseRecorder {
 			ctx := auth.NewContext(testHTTPContext(t), &auth.User{ID: userID})
 			w := httptest.NewRecorder()
@@ -577,7 +542,7 @@ func TestTaskHandlers(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Claude)
 			taskruntest.SetState(tk, task.StateAsking)
-			insertTestTask(s, tk)
+			s.insertTask(tk)
 			entry, _ := s.taskMgr.GetEntry(tk.ID)
 			data := testJPEG(t, 960, 480)
 			if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: "next", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
@@ -628,7 +593,7 @@ func TestTaskHandlers(t *testing.T) {
 					s := newTestRouter(t, nil)
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, "")
 					taskruntest.SetState(tk, task.StateAsking)
-					insertTestTask(s, tk)
+					s.insertTask(tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					data := bytes.Repeat([]byte("queued attachment bytes"), 1000)
 					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv4.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
@@ -684,7 +649,7 @@ func TestTaskHandlers(t *testing.T) {
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, "")
 					tk.OwnerID = "owner"
 					taskruntest.SetState(tk, task.StateAsking)
-					insertTestTask(s, tk)
+					s.insertTask(tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					// Exercise both the initial read and the streamed continuation.
 					data := bytes.Repeat([]byte("queued attachment bytes"), 1000)
@@ -709,7 +674,7 @@ func TestTaskHandlers(t *testing.T) {
 					if tc.otherTask {
 						other := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "other"}, "")
 						other.OwnerID = "owner"
-						insertTestTask(s, other)
+						s.insertTask(other)
 						taskID = other.ID
 					}
 					userID := "owner"
@@ -1064,68 +1029,6 @@ func readTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 	return ev
 }
 
-// connectTaskListStream opens a raw TCP SSE connection to the task-list
-// endpoint and returns a reader positioned after the HTTP response head.
-func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *bufio.Reader {
-	path := "/api/caic/v2/tasks/events"
-	if conversationID != "" {
-		path += "/voice?" + url.Values{"conversationID": {conversationID}}.Encode()
-	}
-	_, r := dialSSE(t, s, path)
-	return r
-}
-
-// dialSSE opens a raw TCP SSE connection to path and returns the connection,
-// so a test can drop it, and a reader positioned after the HTTP response head.
-func dialSSE(t *testing.T, s *testRouter, path string) (net.Conn, *bufio.Reader) {
-	h, err := s.buildHandler()
-	if err != nil {
-		t.Fatalf("buildHandler: %v", err)
-	}
-	ts := httptest.NewServer(h)
-	t.Cleanup(ts.Close)
-
-	host, port, err := net.SplitHostPort(strings.TrimPrefix(ts.URL, "http://"))
-	if err != nil {
-		t.Fatalf("parse test server URL: %v", err)
-	}
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", net.JoinHostPort(host, port))
-	if err != nil {
-		t.Fatalf("dial %s: %v", path, err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
-	if err != nil {
-		t.Fatalf("new %s request: %v", path, err)
-	}
-	if err := req.Write(conn); err != nil {
-		t.Fatalf("write %s request: %v", path, err)
-	}
-
-	// Skip the response head (status line + headers up to the blank line) so
-	// the returned reader is positioned at the start of the SSE body. Parsing
-	// the head manually avoids a Response body that would block on close.
-	head := bufio.NewReader(conn)
-	statusLine, err := head.ReadString('\n')
-	if err != nil {
-		t.Fatalf("read %s status line: %v", path, err)
-	}
-	if !strings.Contains(statusLine, " 200 ") {
-		t.Fatalf("%s status line = %q, want 200", path, strings.TrimSpace(statusLine))
-	}
-	for {
-		line, err := head.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read %s response head: %v", path, err)
-		}
-		if strings.TrimRight(line, "\r\n") == "" {
-			break // end of headers
-		}
-	}
-	return conn, head
-}
-
 // TestTaskListEventsRestorationStatus verifies that a connection opens with a
 // heartbeat announcing the liveness period, that the settled pass state follows
 // as a status event before the snapshot, that the snapshot does not carry
@@ -1134,7 +1037,7 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 	t.Parallel()
 	check := func(t *testing.T, finish error, wantErr string) {
 		s := newTestRouter(t, nil)
-		r := connectTaskListStream(t, s, "")
+		r := s.connectTaskListStream(t, "")
 
 		// Clients arm their stall watchdog from the first frame's period.
 		hb := readTaskListEvent(t, r)
@@ -1182,7 +1085,7 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 func TestTaskListCompleteSnapshotAfterRestoration(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	r := connectTaskListStream(t, s, "")
+	r := s.connectTaskListStream(t, "")
 	readNextTaskListEvent(t, r) // restoration status
 	initial := readNextTaskListEvent(t, r)
 	if initial.Kind != v2.TaskListEventKindSnapshot || initial.Complete == nil || *initial.Complete {
@@ -1209,13 +1112,13 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	s := newTestRouter(t, nil)
 	kept := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "kept"}, harness.Claude)
 	taskruntest.SetState(kept, task.StateWaiting)
-	insertTestTask(s, kept)
+	s.insertTask(kept)
 	s.taskMgr.CompleteRestoration(nil)
 
 	// connect checks the heartbeat-first contract and returns the
 	// connection's first snapshot.
 	connect := func() (net.Conn, *bufio.Reader, v2.TaskListEvent) {
-		conn, r := dialSSE(t, s, "/api/caic/v2/tasks/events")
+		conn, r := s.dialSSE(t, "/api/caic/v2/tasks/events")
 		if hb := readTaskListEvent(t, r); hb.Kind != v2.TaskListEventKindHeartbeat || hb.Heartbeat == nil {
 			t.Fatalf("first event = %+v, want heartbeat", hb)
 		}
@@ -1242,7 +1145,7 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	}
 	taskruntest.SetState(kept, task.StateWaiting)
 	added := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "added"}, harness.Claude)
-	insertTestTask(s, added)
+	s.insertTask(added)
 	s.taskHandlers.warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("gap")})
 
 	_, b, snap := connect()
@@ -1265,9 +1168,9 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "private prompt"}, harness.Claude)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	s.taskMgr.CompleteRestoration(nil)
-	r := connectTaskListStream(t, s, "")
+	r := s.connectTaskListStream(t, "")
 	readNextTaskListEvent(t, r)
 	initial := readNextTaskListEvent(t, r)
 	if initial.Kind != v2.TaskListEventKindSnapshot || len(initial.Snapshot) != 1 || initial.Complete == nil || !*initial.Complete {
@@ -1313,7 +1216,7 @@ func TestTaskListIncompleteDTOOnConnect(t *testing.T) {
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "private prompt"}, harness.Claude)
 	tk.Restore(task.State("invalid-state"), time.Time{})
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	s.taskMgr.CompleteRestoration(nil)
 	ctx, cancel := context.WithCancel(testHTTPContext(t))
 	cancel()
@@ -1342,14 +1245,14 @@ func TestTaskListToolFocus(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	first, second := ksid.NewID(), ksid.NewID()
-	insertTestTask(s, mustNewTask(t, first, agent.Prompt{Text: "first tab's task"}, harness.Claude))
-	insertTestTask(s, mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
+	s.insertTask(mustNewTask(t, first, agent.Prompt{Text: "first tab's task"}, harness.Claude))
+	s.insertTask(mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
 	taskSvc := s.taskHandlers.taskSvc
 	// One tool call completes before its tab opens a scoped stream.
 	taskSvc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-a"), first)
-	a := connectTaskListStream(t, s, "tab-a")
-	b := connectTaskListStream(t, s, "tab-b")
-	inactive := connectTaskListStream(t, s, "")
+	a := s.connectTaskListStream(t, "tab-a")
+	b := s.connectTaskListStream(t, "tab-b")
+	inactive := s.connectTaskListStream(t, "")
 	for _, tab := range []struct {
 		stream *bufio.Reader
 		want   string
@@ -1390,7 +1293,7 @@ func TestTaskListToolFocus(t *testing.T) {
 		}
 	}
 	marker := ksid.NewID()
-	insertTestTask(s, mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
+	s.insertTask(mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
 	for {
 		e := readNextTaskListEvent(t, inactive)
 		if e.Kind == v2.TaskListEventKindFocus {
@@ -1444,9 +1347,9 @@ func TestTaskListEventsReplayTransitions(t *testing.T) {
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude)
 	taskruntest.SetState(tk, task.StateWaiting)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 
-	r := connectTaskListStream(t, s, "")
+	r := s.connectTaskListStream(t, "")
 	for range 3 {
 		// Initial connect emits status, snapshot, then repos.
 		readNextTaskListEvent(t, r)
@@ -1486,10 +1389,10 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 	tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 	taskruntest.SetState(tk, task.StateWaiting)
 	registerRouterCheckout(t, s.taskMgr.Checkouts, "r", newRouterTestCheckout(t.TempDir()))
-	insertTestTask(s, tk)
-	recordRouterTaskLog(t, s, tk)
+	s.insertTask(tk)
+	s.recordTaskLog(t, tk)
 
-	r := connectTaskListStream(t, s, "")
+	r := s.connectTaskListStream(t, "")
 	for range 3 {
 		readNextTaskListEvent(t, r)
 	}
@@ -1524,8 +1427,7 @@ func BenchmarkTaskListStreamInitialBatch(b *testing.B) {
 		b.Run(fmt.Sprintf("tasks_%d", count), func(b *testing.B) {
 			s := newTestRouter(b, nil)
 			for range count {
-				id := ksid.NewID()
-				insertTestTask(s, mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude))
+				s.insertTask(mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark task"}, harness.Claude))
 			}
 			s.taskMgr.CompleteRestoration(nil)
 			ctx, cancel := context.WithCancel(context.WithValue(localOperatorContext(b.Context()), httpLoggerKey{}, logtest.New(b)))

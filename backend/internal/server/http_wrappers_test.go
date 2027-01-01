@@ -817,7 +817,7 @@ func TestHandleWithTask(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "read only"}, harness.Claude)
-	insertTestTask(s, tk)
+	s.insertTask(tk)
 	version, _ := s.taskMgr.ChangeSnapshot()
 	for _, suffix := range []string{"", "/handoff"} {
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+tk.ID.String()+suffix, http.NoBody)
