@@ -77,9 +77,14 @@ const logDir = process.env.CAIC_E2E_OUTPUT_DIR ?? path.resolve(import.meta.dirna
 // server is chatty and the dot reporter keeps the run to one line. The test-e2e
 // make target prints the log tail when the suite fails.
 const fakeServer = (log: string, listening: RegExp) => ({
-  command: `mkdir -p "${logDir}" && uv run --locked python ../scripts/run-dev.py --http 127.0.0.1:0 --fake${binaryOption} 2>&1 | tee "${path.join(logDir, log)}"`,
+  command: `mkdir -p "${logDir}" && uv run --locked python ../scripts/run-dev.py --http 127.0.0.1:0 --fake${binaryOption} 2>&1 | tee -i "${path.join(logDir, log)}"`,
   wait: { stdout: listening },
   timeout: 30_000,
+  // Playwright kills the process group with SIGKILL by default, which skips
+  // run-dev.py's cleanup and leaves its temporary config directory behind.
+  // "tee -i" ignores SIGINT, so that the server can log while it stops.
+  // Playwright waits for the shell, which exits at once on SIGTERM.
+  gracefulShutdown: { signal: "SIGINT" as const, timeout: 5_000 },
 });
 process.env.CAIC_E2E_SEED = seed;
 if (process.env.TEST_WORKER_INDEX === undefined) {
