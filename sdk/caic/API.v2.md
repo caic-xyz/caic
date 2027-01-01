@@ -165,6 +165,7 @@ All errors return:
 | 409 | `TASK_BUSY` |
 | 409 | `UNKNOWN_OWNER` |
 | 413 | `PAYLOAD_TOO_LARGE` |
+| 422 | `PULL_REQUEST_REJECTED` |
 | 422 | `REPOSITORY_EMPTY` |
 | 422 | `REPOSITORY_REJECTED` |
 | 429 | `FORGE_RATE_LIMITED` |
@@ -284,6 +285,7 @@ ErrorCode is a machine-readable API error identifier.
 | `TASK_BUSY` |  |
 | `UNKNOWN_OWNER` |  |
 | `PAYLOAD_TOO_LARGE` |  |
+| `PULL_REQUEST_REJECTED` |  |
 | `REPOSITORY_EMPTY` |  |
 | `REPOSITORY_REJECTED` |  |
 | `FORGE_RATE_LIMITED` |  |
@@ -1763,6 +1765,25 @@ SafetyIssue describes a potential problem detected before pushing to origin.
 | `kind` | `string` | "large_binary" or "secret" | yes |
 | `detail` | `string` | Human-readable description. | yes |
 
+### ErrorDetails
+
+ErrorDetails holds the code, message, and request ID of an API error.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `code` | `ErrorCode` | Code is the machine-readable error identifier. | yes |
+| `message` | `string` | Message is the client-facing error message. It never holds the cause. | yes |
+| `request_id` | `string` | RequestID is the ID of the failed request, which the server logs with the cause. |  |
+
+### ErrorResponse
+
+ErrorResponse is the JSON body of an API error response.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `error` | `ErrorDetails` | Error identifies the failure. | yes |
+| `details` | `Record<string, JSONValue \| null>` | Details holds optional context of the failure. |  |
+
 ### SyncResp
 
 SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
@@ -1775,7 +1796,7 @@ SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 | `diffStat` | `DiffStat` |  |  |
 | `safetyIssues` | `SafetyIssue[]` |  |  |
 | `prNumber` | `int` | non-zero if a PR/MR was created |  |
-| `prRetryAt` | `time (seconds)` | PRRetryAt is set when the forge's rate limit prevented the creation of a PR/MR: a push from then on creates it. |  |
+| `prError` | `ErrorResponse` | PRError says why a successful push to the task branch did not get its PR/MR. A later push tries again. |  |
 
 ### ForkTaskReq
 

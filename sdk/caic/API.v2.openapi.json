@@ -6279,6 +6279,7 @@
           "TASK_BUSY",
           "UNKNOWN_OWNER",
           "PAYLOAD_TOO_LARGE",
+          "PULL_REQUEST_REJECTED",
           "REPOSITORY_EMPTY",
           "REPOSITORY_REJECTED",
           "FORGE_RATE_LIMITED",
@@ -10146,19 +10147,14 @@
           "diffStat": {
             "$ref": "#/components/schemas/DiffStat"
           },
+          "prError": {
+            "$ref": "#/components/schemas/ErrorResponse",
+            "description": "PRError says why a successful push to the task branch did not get its\nPR/MR. A later push tries again."
+          },
           "prNumber": {
             "type": "integer",
             "format": "int64",
             "description": "non-zero if a PR/MR was created"
-          },
-          "prRetryAt": {
-            "description": "PRRetryAt is set when the forge's rate limit prevented the creation of a\nPR/MR: a push from then on creates it.",
-            "allOf": [
-              {
-                "type": "number",
-                "description": "Seconds since the Unix epoch, with millisecond precision."
-              }
-            ]
           },
           "safetyIssues": {
             "type": "array",
@@ -12201,7 +12197,7 @@
         }
       },
       "error422": {
-        "description": "Error codes: `REPOSITORY_EMPTY`, `REPOSITORY_REJECTED`.",
+        "description": "Error codes: `PULL_REQUEST_REJECTED`, `REPOSITORY_EMPTY`, `REPOSITORY_REJECTED`.",
         "content": {
           "application/json": {
             "schema": {

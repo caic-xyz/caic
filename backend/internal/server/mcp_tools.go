@@ -729,8 +729,12 @@ func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolRe
 		dest = "main"
 	}
 	var head, tail string
-	if !resp.PRRetryAt.IsZero() {
-		tail = fmt.Sprintf("Its pull request was not created: the Git host refuses requests until %s. Push again then.", resp.PRRetryAt.AsTime().Format(time.RFC3339))
+	if resp.PRError != nil {
+		tail = "Its pull request was not created: " + strings.TrimSuffix(resp.PRError.Error.Message, ".") + "."
+		// A later push can fix no other cause by itself.
+		if code := resp.PRError.Error.Code; code == api.CodeForgeRateLimited || code == api.CodeRemoteFailed {
+			tail += " Push again to retry."
+		}
 	}
 	switch {
 	case resp.Status == "blocked":

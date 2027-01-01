@@ -85,6 +85,7 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 		{Code: api.CodeTaskBusy, Status: 409},
 		{Code: api.CodeUnknownOwner, Status: 409},
 		{Code: api.CodePayloadTooLarge, Status: 413},
+		{Code: api.CodePullRequestRejected, Status: 422},
 		{Code: api.CodeRepositoryEmpty, Status: 422},
 		{Code: api.CodeRepositoryRejected, Status: 422},
 		{Code: api.CodeForgeRateLimited, Status: 429},

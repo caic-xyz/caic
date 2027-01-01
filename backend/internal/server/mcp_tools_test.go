@@ -2927,8 +2927,12 @@ func TestPushToolResult(t *testing.T) {
 		{name: "main", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to main."},
 		{name: "branch", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to the task branch."},
 		{
-			name: "branch without a PR", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", PRRetryAt: apidto.UnixMilli(60_000)},
-			want: "Pushed task #3 to the task branch.\nIts pull request was not created: the Git host refuses requests until 1970-01-01T00:01:00Z. Push again then.",
+			name: "branch without a PR", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", PRError: &api.ErrorResponse{Error: api.ErrorDetails{Code: api.CodeForgeNotConfigured, Message: "no forge token"}}},
+			want: "Pushed task #3 to the task branch.\nIts pull request was not created: no forge token.",
+		},
+		{
+			name: "branch without a PR, temporarily", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", PRError: &api.ErrorResponse{Error: api.ErrorDetails{Code: api.CodeRemoteFailed, Message: "the request failed."}}},
+			want: "Pushed task #3 to the task branch.\nIts pull request was not created: the request failed. Push again to retry.",
 		},
 		{
 			// Regression: a blocked push to main was reported as pushed.
@@ -2944,8 +2948,8 @@ func TestPushToolResult(t *testing.T) {
 			want: "Pushed task #3 to the task branch despite safety issues:\n- **secret** key.env: API secret key",
 		},
 		{
-			name: "branch forced without a PR", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", SafetyIssues: issues, PRRetryAt: apidto.UnixMilli(60_000)},
-			want: "Pushed task #3 to the task branch despite safety issues:\n- **secret** key.env: API secret key\nIts pull request was not created: the Git host refuses requests until 1970-01-01T00:01:00Z. Push again then.",
+			name: "branch forced without a PR", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", SafetyIssues: issues, PRError: &api.ErrorResponse{Error: api.ErrorDetails{Code: api.CodeForgeNotConfigured, Message: "no forge token"}}},
+			want: "Pushed task #3 to the task branch despite safety issues:\n- **secret** key.env: API secret key\nIts pull request was not created: no forge token.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

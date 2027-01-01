@@ -757,7 +757,7 @@ func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGit
 	}
 	created, err := client.CreateRepo(ctx, req.Owner, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
 	if err != nil {
-		if rejected, ok := errors.AsType[*github.RepoRejectedError](err); ok {
+		if rejected, ok := errors.AsType[*forge.RejectedError](err); ok {
 			return nil, &api.Error{Status: http.StatusUnprocessableEntity, Code: api.CodeRepositoryRejected, Message: "GitHub rejected the repository", Details: map[string]any{"reason": rejected.Reason}, Cause: err}
 		}
 		if errors.Is(err, github.ErrTokenRejected) {

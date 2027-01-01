@@ -64,7 +64,7 @@ func NewClient(token string, throttle http.RoundTripper) *Client {
 // owns the token. GitHub commits a README, because caic starts every task
 // branch from a commit.
 //
-// It returns a [*RepoRejectedError] when GitHub refuses the repository, such as
+// It returns a [*forge.RejectedError] when GitHub refuses the repository, such as
 // for a name already in use or an organization that restricts who creates
 // repositories, and [ErrTokenRejected] when the token is no longer valid.
 func (c *Client) CreateRepo(ctx context.Context, org, name, description string, private bool) (CreatedRepo, error) {
@@ -94,11 +94,7 @@ func (c *Client) CreateRepo(ctx context.Context, org, name, description string, 
 	case http.StatusUnauthorized:
 		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrTokenRejected, data)
 	case http.StatusForbidden, http.StatusUnprocessableEntity:
-		var r errorResponse
-		if err := json.Unmarshal(data, &r); err != nil {
-			return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, err)
-		}
-		return CreatedRepo{}, &RepoRejectedError{Reason: r.reason()}
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, rejection(data))
 	default:
 		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %s", resp.StatusCode, data)
 	}
@@ -155,6 +151,9 @@ func (c *Client) CreatePR(ctx context.Context, owner, repo, head, base, title, b
 		return forge.PR{}, err
 	}
 	if resp.StatusCode != http.StatusCreated {
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+			return forge.PR{}, fmt.Errorf("github create PR: status %d: %w", resp.StatusCode, rejection(data))
+		}
 		return forge.PR{}, fmt.Errorf("github create PR: status %d: %s", resp.StatusCode, data)
 	}
 	var r pullRequest
@@ -552,14 +551,6 @@ var ErrScopeMissing = errors.New("token lacks a scope")
 // orgScope matches a scope that lets a token read organization memberships.
 var orgScope = regexp.MustCompile(`\b(read|write|admin):org\b`)
 
-// RepoRejectedError reports that GitHub refused to create a repository.
-type RepoRejectedError struct {
-	// Reason is GitHub's explanation, such as "name already exists on this account".
-	Reason string
-}
-
-func (e *RepoRejectedError) Error() string { return "github rejected the repository: " + e.Reason }
-
 // CreatedRepo holds the clone URLs of a new repository.
 type CreatedRepo struct {
 	HTTPSURL string
@@ -603,22 +594,32 @@ type errorResponse struct {
 	Errors  []errorDetail `json:"errors"`
 }
 
-// reason joins the specific errors, or returns the general message without any.
-func (r *errorResponse) reason() string {
+// rejection returns the refusal that a GitHub error response states. It joins the
+// specific errors, or uses the general message without any.
+func rejection(data []byte) error {
+	var r errorResponse
+	if err := json.Unmarshal(data, &r); err != nil {
+		return err
+	}
 	var out []string
 	for i := range r.Errors {
-		if m := r.Errors[i].Message; m != "" {
-			out = append(out, m)
+		if e := &r.Errors[i]; e.Message != "" {
+			out = append(out, e.Message)
+		} else if e.Field != "" {
+			out = append(out, fmt.Sprintf("%s: %s is %s", r.Message, e.Field, strings.ReplaceAll(e.Code, "_", " ")))
 		}
 	}
 	if len(out) == 0 {
-		return r.Message
+		return &forge.RejectedError{Reason: r.Message}
 	}
-	return strings.Join(out, "; ")
+	return &forge.RejectedError{Reason: strings.Join(out, "; ")}
 }
 
+// errorDetail holds a message, or only the field that is wrong and why.
 type errorDetail struct {
 	Message string `json:"message"`
+	Field   string `json:"field"`
+	Code    string `json:"code"` // such as "invalid", "missing", or "already_exists"
 }
 
 // createPRRequest is the JSON body for POST /repos/{owner}/{repo}/pulls.

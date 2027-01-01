@@ -85,6 +85,7 @@ func NewAppClient(appID int64, privateKeyPEM []byte, transport http.RoundTripper
 }
 
 // InstallationToken returns a cached or freshly-obtained installation access token.
+// It returns a [*forge.RejectedError] when GitHub refuses one.
 func (a *AppClient) InstallationToken(ctx context.Context, installationID int64) (string, error) {
 	a.mu.Lock()
 	if cached, ok := a.tokenCache[installationID]; ok {
@@ -109,6 +110,9 @@ func (a *AppClient) InstallationToken(ctx context.Context, installationID int64)
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
+	}
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		return "", fmt.Errorf("github app token: status %d: %w", resp.StatusCode, rejection(data))
 	}
 	if resp.StatusCode != http.StatusCreated {
 		return "", fmt.Errorf("github app token: status %d: %s", resp.StatusCode, data)
@@ -150,7 +154,8 @@ func (a *AppClient) DeleteInstallation(ctx context.Context, installationID int64
 
 // RepoInstallation returns the installation ID for the app on the given repository.
 // This is used to obtain an installation token when no installation ID is cached.
-// It returns [forge.ErrNotFound] when the app is not installed there.
+// It returns [forge.ErrNotFound] when the app is not installed there, and a
+// [*forge.RejectedError] when GitHub refuses to tell.
 func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (int64, error) {
 	url := fmt.Sprintf(defaultAPIBase+"/repos/%s/%s/installation", owner, repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
@@ -168,6 +173,9 @@ func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (i
 	}
 	if resp.StatusCode == http.StatusNotFound {
 		return 0, fmt.Errorf("github app repo installation: %w", forge.ErrNotFound)
+	}
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		return 0, fmt.Errorf("github app repo installation: status %d: %w", resp.StatusCode, rejection(data))
 	}
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("github app repo installation: status %d: %s", resp.StatusCode, data)

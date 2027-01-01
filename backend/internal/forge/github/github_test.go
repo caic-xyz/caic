@@ -72,7 +72,7 @@ func TestClient(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusUnprocessableEntity, `{"message":"Repository creation failed.","errors":[{"resource":"Repository","code":"custom","field":"name","message":"name already exists on this account"}]}`)
 				_, err := c.CreateRepo(t.Context(), "", "app", "", true)
-				rejected, ok := errors.AsType[*RepoRejectedError](err)
+				rejected, ok := errors.AsType[*forge.RejectedError](err)
 				if !ok || rejected.Reason != "name already exists on this account" {
 					t.Fatalf("error = %v, want the reason from GitHub", err)
 				}
@@ -96,7 +96,7 @@ func TestClient(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusForbidden, `{"message":"Resource not accessible by integration"}`)
 				_, err := c.CreateRepo(t.Context(), "", "app", "", true)
-				if rejected, ok := errors.AsType[*RepoRejectedError](err); !ok || rejected.Reason != "Resource not accessible by integration" {
+				if rejected, ok := errors.AsType[*forge.RejectedError](err); !ok || rejected.Reason != "Resource not accessible by integration" {
 					t.Fatalf("error = %v, want the reason from GitHub", err)
 				}
 			})
@@ -134,6 +134,21 @@ func TestClient(t *testing.T) {
 			// A GitHub App's token has no scopes, so a new sign-in does not help.
 			if _, err := serve(t, "", http.StatusForbidden).ListRepoOrgs(t.Context()); err == nil || errors.Is(err, ErrScopeMissing) {
 				t.Errorf("error = %v, want another error", err)
+			}
+		})
+	})
+	t.Run("CreatePR", func(t *testing.T) {
+		t.Parallel()
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, `{"message":"Validation Failed","errors":[{"resource":"PullRequest","field":"base","code":"invalid"}]}`)
+			}))
+			t.Cleanup(srv.Close)
+			_, err := NewClientForTest("token", srv.URL).CreatePR(t.Context(), "ada", "app", "fix", "gone", "Fix", "")
+			if rejected, ok := errors.AsType[*forge.RejectedError](err); !ok || rejected.Reason != "Validation Failed: base is invalid" {
+				t.Fatalf("error = %v, want the field that GitHub refused", err)
 			}
 		})
 	})

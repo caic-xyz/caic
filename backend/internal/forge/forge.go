@@ -22,6 +22,15 @@ var ErrNotFound = errors.New("not found")
 // ErrNoCredential reports that no configured credential gives access to a repo.
 var ErrNoCredential = errors.New("no forge credential")
 
+// RejectedError reports that the forge refused a request, such as the creation of
+// a repository or a PR, or access for an app.
+type RejectedError struct {
+	// Reason is the forge's explanation, such as "name already exists on this account".
+	Reason string
+}
+
+func (e *RejectedError) Error() string { return "the forge refused: " + e.Reason }
+
 // Kind identifies the code hosting forge.
 type Kind string
 
@@ -149,7 +158,8 @@ type Commenter interface {
 
 // Forge is the interface for interacting with a code hosting forge.
 type Forge interface {
-	// CreatePR creates a pull/merge request and returns its metadata.
+	// CreatePR creates a pull/merge request and returns its metadata. It
+	// returns a [*RejectedError] when the forge refuses it.
 	CreatePR(ctx context.Context, owner, repo, head, base, title, body string) (PR, error)
 	// FindPRByBranch returns the PR for the given head branch, or [ErrNotFound]
 	// if no PR exists for that branch.

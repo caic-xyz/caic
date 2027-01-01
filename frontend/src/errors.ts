@@ -62,6 +62,7 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   OAUTH_GRANT_NOT_FOUND: "The client is no longer connected.",
   OAUTH_PROVIDER_UNAVAILABLE: "The server does not offer this sign-in provider.",
   PAYLOAD_TOO_LARGE: "The request is too large for the server.",
+  PULL_REQUEST_REJECTED: "The Git host refused it.",
   QUEUED_INPUT_GONE: "The queued message was already sent or removed.",
   QUOTA_EXCEEDED: "It would exceed a limit of the server.",
   REMOTE_ACCESS_DENIED: "The repository does not exist, or the server's Git credentials cannot read it.",
@@ -110,8 +111,8 @@ function classify(err: unknown): ErrorDescription | null {
   return null;
 }
 
-// Reads the limit of PAYLOAD_TOO_LARGE, the end of FORGE_RATE_LIMITED, GitHub's reason for REPOSITORY_REJECTED, and the
-// entry of INVALID_MOUNT from the details.
+// Reads the limit of PAYLOAD_TOO_LARGE, the end of FORGE_RATE_LIMITED, the forge's reason for PULL_REQUEST_REJECTED and
+// REPOSITORY_REJECTED, and the entry of INVALID_MOUNT from the details.
 const codeCause: CodeCause = (failure) => {
   const maxBytes = failure.details?.["maxBytes"];
   if (failure.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
@@ -123,6 +124,9 @@ const codeCause: CodeCause = (failure) => {
   }
   const reason = failure.details?.["reason"];
   if (failure.code === "REPOSITORY_REJECTED" && typeof reason === "string" && reason) return sentence(reason);
+  if (failure.code === "PULL_REQUEST_REJECTED" && typeof reason === "string" && reason) {
+    return `The Git host refused it: ${sentence(reason)}`;
+  }
   const index = failure.details?.["index"];
   if (failure.code === "INVALID_MOUNT" && typeof index === "number") {
     const setting = failure.details?.["setting"] === "cacheMappings" ? "Custom cache" : "Custom mount";
@@ -161,8 +165,11 @@ export function syncFailed(error: unknown): TaskActionError | null {
 
 /** syncProblem describes what a finished sync to target left undone, or returns null when nothing is. */
 export function syncProblem(response: SyncResp, target: SyncTarget): TaskActionError | null {
-  if (response.prRetryAt) {
-    const cause = `The Git host is limiting requests. Push again at ${formatRetryTime(response.prRetryAt)}.`;
+  if (response.prError) {
+    const { error, details } = response.prError;
+    // The push itself succeeded, so its response has no HTTP status for this failure; the code words it.
+    const cause = new APIError(502, error.code, details);
+    cause.message = error.message;
     return { ...errorMessage(cause, "create the pull request"), syncID: null, refusal: null };
   }
   if (response.status !== "blocked") return null;

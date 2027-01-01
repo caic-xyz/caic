@@ -29,6 +29,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/agent/opencode"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
@@ -1418,5 +1419,26 @@ func BenchmarkTaskListSnapshotWithReplay(b *testing.B) {
 		if len(out) != 10 || len(replays) != 10 {
 			b.Fatalf("task count = %d, replay count = %d, want 10", len(out), len(replays))
 		}
+	}
+}
+
+func TestPullRequestError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want api.ErrorCode
+	}{
+		{"rate limited", fmt.Errorf("create: %w", &forge.RateLimitError{}), api.CodeForgeRateLimited},
+		{"rejected", fmt.Errorf("create: %w", &forge.RejectedError{Reason: "no commits"}), api.CodePullRequestRejected},
+		{"no credential", forge.ErrNoCredential, api.CodeForgeNotConfigured},
+		{"another failure", errors.New("connection reset"), api.CodeRemoteFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := pullRequestError(tc.err); got.Code != tc.want {
+				t.Fatalf("code = %s, want %s", got.Code, tc.want)
+			}
+		})
 	}
 }

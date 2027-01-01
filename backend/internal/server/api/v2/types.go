@@ -1038,9 +1038,9 @@ type SyncResp struct {
 	DiffStat     DiffStat      `json:"diffStat,omitzero"`
 	SafetyIssues []SafetyIssue `json:"safetyIssues,omitempty"`
 	PRNumber     int           `json:"prNumber,omitzero"` // non-zero if a PR/MR was created
-	// PRRetryAt is set when the forge's rate limit prevented the creation of a
-	// PR/MR: a push from then on creates it.
-	PRRetryAt apidto.Time `json:"prRetryAt,omitzero"`
+	// PRError says why a successful push to the task branch did not get its
+	// PR/MR. A later push tries again.
+	PRError *api.ErrorResponse `json:"prError,omitempty"`
 }
 
 // QuotaRateLimit is a single rate-limit window snapshot from any provider.

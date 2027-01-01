@@ -41,6 +41,23 @@ func TestAppClient(t *testing.T) {
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
 
+	t.Run("InstallationToken", func(t *testing.T) {
+		t.Parallel()
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			a, err := NewAppClient(1, keyPEM, checkRunsTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"message":"This installation has been suspended"}`)), Request: req}, nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = a.InstallationToken(t.Context(), 42)
+			if rejected, ok := errors.AsType[*forge.RejectedError](err); !ok || rejected.Reason != "This installation has been suspended" {
+				t.Fatalf("error = %v, want the reason from GitHub", err)
+			}
+		})
+	})
+
 	t.Run("RepoInstallation", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {

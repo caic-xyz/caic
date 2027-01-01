@@ -6,13 +6,16 @@ package gitlab
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/maruel/roundtrippers"
@@ -68,6 +71,9 @@ func (c *Client) CreatePR(ctx context.Context, owner, repo, head, base, title, b
 		return forge.PR{}, err
 	}
 	if resp.StatusCode != http.StatusCreated {
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+			return forge.PR{}, fmt.Errorf("gitlab create MR: status %d: %w", resp.StatusCode, rejection(data))
+		}
 		return forge.PR{}, fmt.Errorf("gitlab create MR: status %d: %s", resp.StatusCode, data)
 	}
 	var r createMRResponse
@@ -356,4 +362,34 @@ type commitStatus struct {
 	AllowFailure bool       `json:"allow_failure"`
 	TargetURL    string     `json:"target_url"` // e.g. https://gitlab.com/owner/repo/-/jobs/{jobID}
 	CreatedAt    *time.Time `json:"created_at"`
+}
+
+// rejection returns the refusal that a GitLab error response states. Its message
+// is a string, a list of strings, or an object of messages by field. Sign-in and
+// parameter validation failures have an error instead, and can describe it.
+func rejection(data []byte) error {
+	var r struct {
+		Message          jsontext.Value `json:"message"`
+		Error            string         `json:"error"`
+		ErrorDescription string         `json:"error_description"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return err
+	}
+	if len(r.Message) == 0 {
+		reason := cmp.Or(r.ErrorDescription, r.Error)
+		if reason == "" {
+			return fmt.Errorf("no reason in %s", data)
+		}
+		return &forge.RejectedError{Reason: reason}
+	}
+	var text string
+	if json.Unmarshal(r.Message, &text) == nil {
+		return &forge.RejectedError{Reason: text}
+	}
+	var list []string
+	if json.Unmarshal(r.Message, &list) == nil {
+		return &forge.RejectedError{Reason: strings.Join(list, "; ")}
+	}
+	return &forge.RejectedError{Reason: r.Message.String()}
 }

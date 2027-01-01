@@ -453,6 +453,10 @@ sealed interface ErrorCode {
         override val value = "PAYLOAD_TOO_LARGE"
     }
     @Serializable
+    data object PullRequestRejected : ErrorCode {
+        override val value = "PULL_REQUEST_REJECTED"
+    }
+    @Serializable
     data object RepositoryEmpty : ErrorCode {
         override val value = "REPOSITORY_EMPTY"
     }
@@ -560,6 +564,7 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "TASK_BUSY" -> ErrorCode.TaskBusy
             "UNKNOWN_OWNER" -> ErrorCode.UnknownOwner
             "PAYLOAD_TOO_LARGE" -> ErrorCode.PayloadTooLarge
+            "PULL_REQUEST_REJECTED" -> ErrorCode.PullRequestRejected
             "REPOSITORY_EMPTY" -> ErrorCode.RepositoryEmpty
             "REPOSITORY_REJECTED" -> ErrorCode.RepositoryRejected
             "FORGE_RATE_LIMITED" -> ErrorCode.ForgeRateLimited
@@ -3093,6 +3098,29 @@ data class SafetyIssue(
     val detail: String,
 )
 
+/** ErrorDetails holds the code, message, and request ID of an API error. */
+@Serializable
+data class ErrorDetails(
+    /** Code is the machine-readable error identifier. */
+    val code: ErrorCode,
+    /** Message is the client-facing error message. It never holds the cause. */
+    val message: String,
+    /**
+     * RequestID is the ID of the failed request, which the server logs with
+     * the cause.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val request_id: String? = null,
+)
+
+/** ErrorResponse is the JSON body of an API error response. */
+@Serializable
+data class ErrorResponse(
+    /** Error identifies the failure. */
+    val error: ErrorDetails,
+    /** Details holds optional context of the failure. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val details: Map<String, JsonElement>? = null,
+)
+
 /** SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync. */
 @Serializable
 data class SyncResp(
@@ -3106,10 +3134,10 @@ data class SyncResp(
     /** non-zero if a PR/MR was created */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prNumber: Int? = null,
     /**
-     * PRRetryAt is set when the forge's rate limit prevented the creation of a
-     * PR/MR: a push from then on creates it.
+     * PRError says why a successful push to the task branch did not get its
+     * PR/MR. A later push tries again.
      */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prRetryAt: Instant? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prError: ErrorResponse? = null,
 )
 
 /** ForkTaskReq is the request body for POST /api/caic/v2/tasks/{id}/fork. */
@@ -4697,27 +4725,4 @@ data class TaskDirListing(
     val entries: List<TaskDirEntry>,
     /** Truncated reports that entries were dropped at the runtime's limit. */
     val truncated: Boolean,
-)
-
-/** ErrorDetails holds the code, message, and request ID of an API error. */
-@Serializable
-data class ErrorDetails(
-    /** Code is the machine-readable error identifier. */
-    val code: ErrorCode,
-    /** Message is the client-facing error message. It never holds the cause. */
-    val message: String,
-    /**
-     * RequestID is the ID of the failed request, which the server logs with
-     * the cause.
-     */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val request_id: String? = null,
-)
-
-/** ErrorResponse is the JSON body of an API error response. */
-@Serializable
-data class ErrorResponse(
-    /** Error identifies the failure. */
-    val error: ErrorDetails,
-    /** Details holds optional context of the failure. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val details: Map<String, JsonElement>? = null,
 )

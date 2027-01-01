@@ -222,6 +222,7 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let TaskBusy = ErrorCode("TASK_BUSY")
     public static let UnknownOwner = ErrorCode("UNKNOWN_OWNER")
     public static let PayloadTooLarge = ErrorCode("PAYLOAD_TOO_LARGE")
+    public static let PullRequestRejected = ErrorCode("PULL_REQUEST_REJECTED")
     public static let RepositoryEmpty = ErrorCode("REPOSITORY_EMPTY")
     public static let RepositoryRejected = ErrorCode("REPOSITORY_REJECTED")
     public static let ForgeRateLimited = ErrorCode("FORGE_RATE_LIMITED")
@@ -3397,6 +3398,36 @@ public struct SafetyIssue: Codable {
     }
 }
 
+/// ErrorDetails holds the code, message, and request ID of an API error.
+public struct ErrorDetails: Codable {
+    /// Code is the machine-readable error identifier.
+    public let code: ErrorCode
+    /// Message is the client-facing error message. It never holds the cause.
+    public let message: String
+    /// RequestID is the ID of the failed request, which the server logs with
+    /// the cause.
+    public let request_id: String?
+
+    public init(code: ErrorCode, message: String, request_id: String? = nil) {
+        self.code = code
+        self.message = message
+        self.request_id = request_id
+    }
+}
+
+/// ErrorResponse is the JSON body of an API error response.
+public struct ErrorResponse: Codable {
+    /// Error identifies the failure.
+    public let error: ErrorDetails
+    /// Details holds optional context of the failure.
+    public let details: [String: JSONValue]?
+
+    public init(error: ErrorDetails, details: [String: JSONValue]? = nil) {
+        self.error = error
+        self.details = details
+    }
+}
+
 /// SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 public struct SyncResp: Codable {
     /// Identifies the syncActivity events of this sync in the task history.
@@ -3408,50 +3439,18 @@ public struct SyncResp: Codable {
     public let safetyIssues: [SafetyIssue]?
     /// non-zero if a PR/MR was created
     public let prNumber: Int?
-    /// PRRetryAt is set when the forge's rate limit prevented the creation of a
-    /// PR/MR: a push from then on creates it.
-    public let prRetryAt: Date?
+    /// PRError says why a successful push to the task branch did not get its
+    /// PR/MR. A later push tries again.
+    public let prError: ErrorResponse?
 
-    private enum CodingKeys: String, CodingKey {
-        case syncID
-        case status
-        case branch
-        case diffStat
-        case safetyIssues
-        case prNumber
-        case prRetryAt
-    }
-
-    public init(syncID: String, status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil, prRetryAt: Date? = nil) {
+    public init(syncID: String, status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil, prError: ErrorResponse? = nil) {
         self.syncID = syncID
         self.status = status
         self.branch = branch
         self.diffStat = diffStat
         self.safetyIssues = safetyIssues
         self.prNumber = prNumber
-        self.prRetryAt = prRetryAt
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
-        self.syncID = try c.decode(String.self, forKey: .syncID)
-        self.status = try c.decode(String.self, forKey: .status)
-        self.branch = try c.decodeIfPresent(String.self, forKey: .branch)
-        self.diffStat = try c.decodeIfPresent(DiffStat.self, forKey: .diffStat)
-        self.safetyIssues = try c.decodeIfPresent([SafetyIssue].self, forKey: .safetyIssues)
-        self.prNumber = try c.decodeIfPresent(Int.self, forKey: .prNumber)
-        self.prRetryAt = try c.decodeIfPresent(Double.self, forKey: .prRetryAt).map { Date(apiSeconds: $0) }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Self.CodingKeys.self)
-        try c.encode(self.syncID, forKey: .syncID)
-        try c.encode(self.status, forKey: .status)
-        try c.encodeIfPresent(self.branch, forKey: .branch)
-        try c.encodeIfPresent(self.diffStat, forKey: .diffStat)
-        try c.encodeIfPresent(self.safetyIssues, forKey: .safetyIssues)
-        try c.encodeIfPresent(self.prNumber, forKey: .prNumber)
-        try c.encodeIfPresent(self.prRetryAt.map { $0.apiSeconds }, forKey: .prRetryAt)
+        self.prError = prError
     }
 }
 
@@ -6531,35 +6530,5 @@ public struct TaskDirListing: Codable {
         self.path = path
         self.entries = entries
         self.truncated = truncated
-    }
-}
-
-/// ErrorDetails holds the code, message, and request ID of an API error.
-public struct ErrorDetails: Codable {
-    /// Code is the machine-readable error identifier.
-    public let code: ErrorCode
-    /// Message is the client-facing error message. It never holds the cause.
-    public let message: String
-    /// RequestID is the ID of the failed request, which the server logs with
-    /// the cause.
-    public let request_id: String?
-
-    public init(code: ErrorCode, message: String, request_id: String? = nil) {
-        self.code = code
-        self.message = message
-        self.request_id = request_id
-    }
-}
-
-/// ErrorResponse is the JSON body of an API error response.
-public struct ErrorResponse: Codable {
-    /// Error identifies the failure.
-    public let error: ErrorDetails
-    /// Details holds optional context of the failure.
-    public let details: [String: JSONValue]?
-
-    public init(error: ErrorDetails, details: [String: JSONValue]? = nil) {
-        self.error = error
-        self.details = details
     }
 }

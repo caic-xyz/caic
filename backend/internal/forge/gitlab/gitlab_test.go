@@ -87,3 +87,21 @@ func (b *jobLogBody) Close() error { b.closed = true; return b.closeErr }
 type jobErrorReader struct{ err error }
 
 func (r jobErrorReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestRejection(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, body, want string }{
+		{"text", `{"message":"404 Project Not Found"}`, "404 Project Not Found"},
+		{"list", `{"message":["Another open merge request already exists for this source branch: !5"]}`, "Another open merge request already exists for this source branch: !5"},
+		{"fields", `{"message":{"title":["is too long"]}}`, `{"title":["is too long"]}`},
+		{"error", `{"error":"title is missing"}`, "title is missing"},
+		{"described error", `{"error":"insufficient_scope","error_description":"The request requires higher privileges."}`, "The request requires higher privileges."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := errors.AsType[*forge.RejectedError](rejection([]byte(tc.body))); !ok || got.Reason != tc.want {
+				t.Fatalf("rejection() = %v, want %q", got, tc.want)
+			}
+		})
+	}
+}

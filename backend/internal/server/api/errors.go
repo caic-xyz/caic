@@ -63,7 +63,9 @@ const (
 	CodeOAuthProviderUnavailable ErrorCode = "OAUTH_PROVIDER_UNAVAILABLE"
 	// CodePayloadTooLarge details carry maxBytes, the request body limit.
 	CodePayloadTooLarge ErrorCode = "PAYLOAD_TOO_LARGE"
-	CodeQueuedInputGone ErrorCode = "QUEUED_INPUT_GONE"
+	// CodePullRequestRejected details carry reason, the forge's explanation.
+	CodePullRequestRejected ErrorCode = "PULL_REQUEST_REJECTED"
+	CodeQueuedInputGone     ErrorCode = "QUEUED_INPUT_GONE"
 	// CodeQuotaExceeded details carry limit, the most delegated tasks that a
 	// task may have.
 	CodeQuotaExceeded ErrorCode = "QUOTA_EXCEEDED"

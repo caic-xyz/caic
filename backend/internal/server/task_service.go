@@ -1315,11 +1315,6 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	if resp.Status != "blocked" {
 		if checkout, ok := s.checkouts.Checkout(syncPrimaryName); ok && checkout.Repository != nil {
 			f, err := s.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-			if errors.Is(err, forge.ErrNoCredential) {
-				s.log.WarnContext(ctx, "no forge client available; skipping PR flow", "task", t.ID, "repo", syncPrimaryName, "forge", checkout.Repository.ForgeKind)
-				return resp, nil
-			}
-			prNumber := 0
 			if err == nil {
 				ciInfo := ci.RepoInfo{
 					RelPath:    checkout.RelPath,
@@ -1328,22 +1323,35 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 					ForgeOwner: checkout.Repository.ForgeOwner,
 					ForgeRepo:  checkout.Repository.ForgeRepo,
 				}
-				prNumber, err = s.ciSvc.StartPRFlow(ctx, entry, f, &ciInfo, syncPrimaryBranch, s.taskMgr.EffectiveBaseBranch(t))
+				resp.PRNumber, err = s.ciSvc.StartPRFlow(ctx, entry, f, &ciInfo, syncPrimaryBranch, s.taskMgr.EffectiveBaseBranch(t))
 			}
 			if err != nil {
 				s.log.WarnContext(ctx, "create PR", "task", t.ID, "repo", checkout.Repository.ForgeRepo, "branch", syncPrimaryBranch, "err", err)
-				// Without a PR yet, the user must push again to get one.
-				if limit, ok := errors.AsType[*forge.RateLimitError](err); ok && t.Snapshot().ForgePR == 0 {
-					resp.PRRetryAt = apidto.FromTime(limit.ResetAt)
+				// A host that is not a known forge has no PR, and the forge refuses a second one for the branch.
+				if checkout.Repository.ForgeKind != "" && resp.PRNumber == 0 && t.Snapshot().ForgePR == 0 {
+					r := pullRequestError(err).Response("")
+					resp.PRError = &r
 				}
-			} else {
-				resp.PRNumber = prNumber
 			}
 		} else {
 			s.log.WarnContext(ctx, "repo not found in server list; skipping PR flow", "task", t.ID, "repo", syncPrimaryName)
 		}
 	}
 	return resp, nil
+}
+
+// pullRequestError returns the API error that says why the creation of a PR failed.
+func pullRequestError(err error) *api.Error {
+	if e, ok := asAPIError(toDTO(err)); ok {
+		return e
+	}
+	if rejected, ok := errors.AsType[*forge.RejectedError](err); ok {
+		return &api.Error{Status: http.StatusUnprocessableEntity, Code: api.CodePullRequestRejected, Message: rejected.Error(), Details: map[string]any{"reason": rejected.Reason}, Cause: err}
+	}
+	if errors.Is(err, forge.ErrNoCredential) {
+		return &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no forge token configured for this repo", Cause: err}
+	}
+	return &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "the request to the forge failed", Cause: err}
 }
 
 // resolveGitHubContainerToken returns the GitHub token to inject into a

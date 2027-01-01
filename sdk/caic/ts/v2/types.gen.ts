@@ -108,6 +108,7 @@ export type ErrorCode =
   | "TASK_BUSY"
   | "UNKNOWN_OWNER"
   | "PAYLOAD_TOO_LARGE"
+  | "PULL_REQUEST_REJECTED"
   | "REPOSITORY_EMPTY"
   | "REPOSITORY_REJECTED"
   | "FORGE_RATE_LIMITED"
@@ -165,6 +166,7 @@ export const ErrorCodeSyncCancelled = "SYNC_CANCELLED";
 export const ErrorCodeTaskBusy = "TASK_BUSY";
 export const ErrorCodeUnknownOwner = "UNKNOWN_OWNER";
 export const ErrorCodePayloadTooLarge = "PAYLOAD_TOO_LARGE";
+export const ErrorCodePullRequestRejected = "PULL_REQUEST_REJECTED";
 export const ErrorCodeRepositoryEmpty = "REPOSITORY_EMPTY";
 export const ErrorCodeRepositoryRejected = "REPOSITORY_REJECTED";
 export const ErrorCodeForgeRateLimited = "FORGE_RATE_LIMITED";
@@ -1727,6 +1729,27 @@ export interface SafetyIssue {
   detail: string;
 }
 
+/** ErrorDetails holds the code, message, and request ID of an API error. */
+export interface ErrorDetails {
+  /** Code is the machine-readable error identifier. */
+  code: ErrorCode;
+  /** Message is the client-facing error message. It never holds the cause. */
+  message: string;
+  /**
+   * RequestID is the ID of the failed request, which the server logs with
+   * the cause.
+   */
+  request_id?: string;
+}
+
+/** ErrorResponse is the JSON body of an API error response. */
+export interface ErrorResponse {
+  /** Error identifies the failure. */
+  error: ErrorDetails;
+  /** Details holds optional context of the failure. */
+  details?: { [key: string]: unknown};
+}
+
 /** SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync. */
 export interface SyncResp {
   /** Identifies the syncActivity events of this sync in the task history. */
@@ -1739,10 +1762,10 @@ export interface SyncResp {
   /** non-zero if a PR/MR was created */
   prNumber?: number /* int */;
   /**
-   * PRRetryAt is set when the forge's rate limit prevented the creation of a
-   * PR/MR: a push from then on creates it.
+   * PRError says why a successful push to the task branch did not get its
+   * PR/MR. A later push tries again.
    */
-  prRetryAt?: Date;
+  prError?: ErrorResponse;
 }
 
 /** ForkTaskReq is the request body for POST /api/caic/v2/tasks/{id}/fork. */
@@ -3259,25 +3282,4 @@ export interface TaskDirListing {
   entries: TaskDirEntry[];
   /** Truncated reports that entries were dropped at the runtime's limit. */
   truncated: boolean;
-}
-
-/** ErrorDetails holds the code, message, and request ID of an API error. */
-export interface ErrorDetails {
-  /** Code is the machine-readable error identifier. */
-  code: ErrorCode;
-  /** Message is the client-facing error message. It never holds the cause. */
-  message: string;
-  /**
-   * RequestID is the ID of the failed request, which the server logs with
-   * the cause.
-   */
-  request_id?: string;
-}
-
-/** ErrorResponse is the JSON body of an API error response. */
-export interface ErrorResponse {
-  /** Error identifies the failure. */
-  error: ErrorDetails;
-  /** Details holds optional context of the failure. */
-  details?: { [key: string]: unknown};
 }

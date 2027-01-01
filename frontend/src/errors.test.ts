@@ -118,6 +118,13 @@ describe("failed sync", () => {
     expect(syncFailed(new APIError(409, "SYNC_CANCELLED", { syncID: "s1" }))).toBeNull();
   });
 
+  it("keeps the server's message about a missing pull request in the details", () => {
+    const prError = { error: { code: "REMOTE_FAILED", message: "the request to the forge failed" } } as const;
+    expect(syncProblem({ status: "synced", syncID: "s3", prError }, "branch")?.details).toBe(
+      "REMOTE_FAILED: the request to the forge failed",
+    );
+  });
+
   it("names each file that the safety checks flagged", () => {
     const issue = { file: ".env", kind: "secret", detail: "holds a token" };
     expect(syncProblem({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch")?.text).toBe(

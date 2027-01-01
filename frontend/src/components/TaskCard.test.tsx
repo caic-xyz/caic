@@ -1122,9 +1122,15 @@ describe("TaskCard", () => {
     );
   });
 
-  it("tells when to push again after a rate limit prevented the pull request", async () => {
-    const prRetryAt = new Date(2027, 0, 1, 15, 42);
-    vi.spyOn(api, "syncTask").mockResolvedValue({ syncID: "s1", status: "synced", prRetryAt });
+  it("says why a successful push did not get its pull request", async () => {
+    vi.spyOn(api, "syncTask").mockResolvedValue({
+      syncID: "s1",
+      status: "synced",
+      prError: {
+        error: { code: "PULL_REQUEST_REJECTED", message: "the forge refused" },
+        details: { reason: "No commits between main and caic-3" },
+      },
+    });
     const onSyncError = vi.fn();
     const { container } = renderCard(() => <TaskCard {...props({ onSyncError })} />);
     const card = container.querySelector("[data-task-id='1']");
@@ -1133,7 +1139,7 @@ describe("TaskCard", () => {
     await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
     await waitFor(() => expect(onSyncError).toHaveBeenCalledTimes(1));
     expect(onSyncError.mock.calls[0]?.[0]).toMatchObject({
-      text: expect.stringMatching(/^Could not create the pull request\. .* Push again at 0?3:42\sPM\.$/),
+      text: "Could not create the pull request. The Git host refused it: No commits between main and caic-3.",
       syncID: null,
     });
   });
