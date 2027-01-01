@@ -1,6 +1,6 @@
 // Composes the product tour: a timeline of interface stills with a camera, a cursor, and captions, rendered frame by frame.
 import type { Browser } from "@playwright/test";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 interface Box {
@@ -10,10 +10,13 @@ interface Box {
   height: number;
 }
 
+export const tourThemes = ["light", "dark"] as const;
+export type TourTheme = (typeof tourThemes)[number];
+
 /** One stretch of the timeline. Coordinates are CSS pixels in the captured window. */
 export interface Beat {
-  /** PNG of the interface at tourWindow, at stillScale times its size. */
-  still: Buffer;
+  /** PNG of the interface in each theme at tourWindow, at stillScale times its size. */
+  still: Record<TourTheme, Buffer>;
   seconds: number;
   caption: string;
   /** The region that the camera frames; the whole window without one. */
@@ -26,12 +29,24 @@ export interface Beat {
   cut?: boolean;
 }
 
-/** The captured browser window. The caption sits above it, because a player's controls cover the bottom of the video. */
-export const tourWindow = { width: 1200, height: 700 };
-const canvas = { width: 1280, height: 800 };
+/** Portrait shows the phone interface near its real size on a phone, so its camera never moves. */
+const portrait = process.env.CAIC_TOUR_LAYOUT === "portrait";
+/** The captured browser window. The caption sits above it, because a player's button covers the bottom of the video. */
+export const tourWindow = portrait ? { width: 360, height: 640 } : { width: 1200, height: 700 };
+const border = portrait
+  ? { margin: 12, top: 48, caption: 17, radius: 10 }
+  : { margin: 40, top: 76, caption: 30, radius: 12 };
+const canvas = {
+  width: tourWindow.width + 2 * border.margin,
+  height: tourWindow.height + border.top + (portrait ? 12 : 24),
+};
+const palettes = {
+  light: { canvas: "#dbe5f0", window: "#f4f7fb", text: "#1b2735", press: "#1864a9", shadow: "rgb(16 24 40 / 0.22)" },
+  dark: { canvas: "#222d39", window: "#131920", text: "#eef5fc", press: "#7ebcff", shadow: "rgb(0 0 0 / 0.55)" },
+};
 const draft = process.env.CAIC_TOUR_DRAFT === "1";
 const frameScale = draft ? 1 : 2;
-const maxZoom = 2;
+const maxZoom = portrait ? 1 : 2;
 /** Keeps the closest camera sharp in the final video; a draft trades that for speed. */
 export const stillScale = draft ? 1 : frameScale * maxZoom;
 const framesPerSecond = Number(process.env.CAIC_TOUR_FRAME_RATE);
@@ -55,27 +70,28 @@ interface Camera {
 
 /** Fits the width of a region from its top, without showing past the window. */
 function cameraFor(focus: Box | undefined): Camera {
-  if (!focus) return { zoom: 1, x: 0, y: 0 };
+  if (!focus || portrait) return { zoom: 1, x: 0, y: 0 };
   const zoom = Math.min(maxZoom, tourWindow.width / (focus.width + 2 * focusMargin));
   const place = (start: number, window: number) => Math.min(window - window / zoom, Math.max(0, start - focusMargin));
   return { zoom, x: place(focus.x, tourWindow.width), y: place(focus.y, tourWindow.height) };
 }
 
-const stage = `<!doctype html>
+const stage = (theme: TourTheme) => `<!doctype html>
 <meta charset="utf-8" />
 <style>
-  body { margin: 0; width: ${canvas.width}px; height: ${canvas.height}px; overflow: hidden; background: #dbe5f0; }
+  body { margin: 0; width: ${canvas.width}px; height: ${canvas.height}px; overflow: hidden; background: ${palettes[theme].canvas}; }
   #window {
-    position: absolute; left: 40px; top: 76px; width: ${tourWindow.width}px; height: ${tourWindow.height}px;
-    overflow: hidden; border-radius: 12px; background: #f4f7fb; box-shadow: 0 8px 32px rgb(16 24 40 / 0.22);
+    position: absolute; left: ${border.margin}px; top: ${border.top}px; width: ${tourWindow.width}px; height: ${tourWindow.height}px;
+    overflow: hidden; border-radius: ${border.radius}px; background: ${palettes[theme].window}; box-shadow: 0 8px 32px ${palettes[theme].shadow};
   }
   #scene { position: absolute; inset: 0; transform-origin: 0 0; }
   #scene img { position: absolute; width: ${tourWindow.width}px; height: ${tourWindow.height}px; }
-  #cursor { position: absolute; width: 26px; margin: -2px 0 0 -4px; }
-  #press { position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: #1864a9; }
+  /* A phone has no cursor, only the mark of a tap. */
+  #cursor { position: absolute; width: 26px; margin: -2px 0 0 -4px; display: ${portrait ? "none" : "block"}; }
+  #press { position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: ${palettes[theme].press}; }
   #caption {
-    position: absolute; left: 0; right: 0; top: 0; line-height: 76px; text-align: center;
-    color: #1b2735; font: 700 30px/76px "DejaVu Sans";
+    position: absolute; left: 0; right: 0; top: 0; text-align: center;
+    color: ${palettes[theme].text}; font: 700 ${border.caption}px/${border.top}px "DejaVu Sans";
   }
 </style>
 <div id="window">
@@ -85,11 +101,12 @@ const stage = `<!doctype html>
 </div>
 <div id="caption"></div>`;
 
-/** Writes the timeline to numbered PNG frames in directory. */
-export async function renderTour(browser: Browser, beats: Beat[], directory: string): Promise<void> {
+/** Writes the timeline in one theme to numbered PNG frames in directory. */
+export async function renderTour(browser: Browser, beats: Beat[], theme: TourTheme, directory: string): Promise<void> {
+  mkdirSync(directory);
   const context = await browser.newContext({ viewport: canvas, deviceScaleFactor: frameScale });
   const page = await context.newPage();
-  await page.setContent(stage);
+  await page.setContent(stage(theme));
   await page.evaluate(
     async (stills) => {
       const images = stills.map((data) => {
@@ -100,7 +117,7 @@ export async function renderTour(browser: Browser, beats: Beat[], directory: str
       await Promise.all([document.fonts.ready, ...images.map((image) => image.decode())]);
       Object.assign(window, { tourImages: images });
     },
-    beats.map((beat) => beat.still.toString("base64")),
+    beats.map((beat) => beat.still[theme].toString("base64")),
   );
 
   let camera = cameraFor(beats[0]?.focus);

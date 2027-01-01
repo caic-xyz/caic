@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { apiRoute, expect, resizeViewport, test, waitForCISettle, waitForTaskState } from "../helpers";
-import { type Beat, renderTour, stillScale, tourWindow } from "../tour";
+import { type Beat, renderTour, stillScale, type TourTheme, tourThemes, tourWindow } from "../tour";
 import { visualEpoch } from "../visual-fixtures";
 import { prepareVisualPage, screenshotRoot, waitForVisualReadiness } from "../visual";
 import type { CreateTaskReq, FileDiffResp, Harness, TaskDiffIndexResp } from "../../sdk/caic/ts/v2/types.gen";
@@ -208,8 +208,12 @@ test("generate the product tour", async ({ page, api, browser }) => {
 
   const beats: Beat[] = [];
   const still = async () => {
-    await waitForVisualReadiness(page);
-    return page.screenshot({ animations: "disabled", caret: "hide" });
+    const shot = async (colorScheme: TourTheme) => {
+      await page.emulateMedia({ colorScheme });
+      await waitForVisualReadiness(page);
+      return page.screenshot({ animations: "disabled", caret: "hide" });
+    };
+    return { dark: await shot("dark"), light: await shot("light") };
   };
   const box = async (locator: Locator) => {
     const bounds = await locator.boundingBox();
@@ -291,7 +295,9 @@ test("generate the product tour", async ({ page, api, browser }) => {
   // Reload the task list with the finished task's changes and pull request.
   await page.reload();
   await expect(page.getByTestId("task-detail-header").getByText("CI: passed")).toBeVisible();
-  await expect(page.getByText("counters stored in SQLite", { exact: false })).toBeVisible();
+  const result = page.getByText("counters stored in SQLite", { exact: false });
+  await expect(result).toBeVisible();
+  await result.scrollIntoViewIfNeeded();
   beats.push({ still: await still(), seconds: 2, caption: works });
 
   const changes = page
@@ -314,5 +320,5 @@ test("generate the product tour", async ({ page, api, browser }) => {
   await expect(page.locator("[data-task-id]")).toHaveCount(others.length + 1);
   beats.push({ still: await still(), seconds: 2.6, caption: "Your agents. Your machine." });
 
-  await renderTour(browser, beats, screenshotRoot);
+  await Promise.all(tourThemes.map((theme) => renderTour(browser, beats, theme, path.join(screenshotRoot, theme))));
 });
