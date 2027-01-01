@@ -507,6 +507,36 @@ it("keeps auth-disabled preparation usable after a task stream error and reconne
   view.unmount();
 });
 
+it("explains a failed login and keeps its next page for another attempt", async () => {
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github"] };
+  const view = renderApp("/login?error=LOGIN_DECLINED&next=%2Fdevice%3Fuser_code%3DABCD");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not sign in. Access was declined at the provider.");
+  expect(screen.getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute(
+    "href",
+    "/auth/github/start?next=%2Fdevice%3Fuser_code%3DABCD",
+  );
+  view.unmount();
+});
+
+it("shows no text that a crafted login address carries", async () => {
+  window.__CAIC_BOOTSTRAP__ = { build: "test", authProviders: ["github"] };
+  const view = renderApp("/login?error=Call%20support%20now");
+  await screen.findByRole("link", { name: "Sign in with GitHub" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  view.unmount();
+});
+
+it("leaves the login address once signed in", async () => {
+  window.__CAIC_BOOTSTRAP__ = {
+    build: "test",
+    authProviders: ["github"],
+    user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
+  };
+  const view = renderApp("/login?error=LOGIN_DECLINED");
+  await waitFor(() => expect(view.history.get()).toBe("/"));
+  view.unmount();
+});
+
 it("revokes authenticated preparation when a task stream error confirms a missing session", async () => {
   window.__CAIC_BOOTSTRAP__ = {
     build: "test",

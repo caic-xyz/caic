@@ -353,6 +353,18 @@ sealed interface ErrorCode {
         override val value = "FORBIDDEN"
     }
     @Serializable
+    data object LoginAccountDisabled : ErrorCode {
+        override val value = "LOGIN_ACCOUNT_DISABLED"
+    }
+    @Serializable
+    data object LoginDeclined : ErrorCode {
+        override val value = "LOGIN_DECLINED"
+    }
+    @Serializable
+    data object LoginNotAllowed : ErrorCode {
+        override val value = "LOGIN_NOT_ALLOWED"
+    }
+    @Serializable
     data object NotFound : ErrorCode {
         override val value = "NOT_FOUND"
     }
@@ -449,6 +461,10 @@ sealed interface ErrorCode {
         override val value = "UPDATE_UNAVAILABLE"
     }
     @Serializable
+    data object LoginProviderFailed : ErrorCode {
+        override val value = "LOGIN_PROVIDER_FAILED"
+    }
+    @Serializable
     data object ModelRefreshFailed : ErrorCode {
         override val value = "MODEL_REFRESH_FAILED"
     }
@@ -487,6 +503,9 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "UNSUPPORTED_MODEL" -> ErrorCode.UnsupportedModel
             "UNAUTHORIZED" -> ErrorCode.Unauthorized
             "FORBIDDEN" -> ErrorCode.Forbidden
+            "LOGIN_ACCOUNT_DISABLED" -> ErrorCode.LoginAccountDisabled
+            "LOGIN_DECLINED" -> ErrorCode.LoginDeclined
+            "LOGIN_NOT_ALLOWED" -> ErrorCode.LoginNotAllowed
             "NOT_FOUND" -> ErrorCode.NotFound
             "OAUTH_GRANT_NOT_FOUND" -> ErrorCode.OauthGrantNotFound
             "OAUTH_PROVIDER_UNAVAILABLE" -> ErrorCode.OauthProviderUnavailable
@@ -511,6 +530,7 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "INTERNAL_ERROR" -> ErrorCode.InternalError
             "UPDATE_CHECK_FAILED" -> ErrorCode.UpdateCheckFailed
             "UPDATE_UNAVAILABLE" -> ErrorCode.UpdateUnavailable
+            "LOGIN_PROVIDER_FAILED" -> ErrorCode.LoginProviderFailed
             "MODEL_REFRESH_FAILED" -> ErrorCode.ModelRefreshFailed
             "REMOTE_FAILED" -> ErrorCode.RemoteFailed
             "RUNTIME_UNAVAILABLE" -> ErrorCode.RuntimeUnavailable

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -638,8 +639,9 @@ func TestLoginCallbackPublic(t *testing.T) {
 	for _, provider := range []string{"github", "gitlab", "google"} {
 		t.Run(provider, func(t *testing.T) {
 			t.Parallel()
-			// No state cookie: the handler runs and rejects with 400, proving it is
-			// reachable pre-login. A 401 would mean RequireUser blocked the callback.
+			// No state cookie: the handler runs and redirects to the sign-in page,
+			// proving it is reachable pre-login. A 401 would mean RequireUser blocked
+			// the callback.
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/"+provider+"/callback?code=x&state=y", nil)
 			req.Host = "caic.example.com"
 			w := httptest.NewRecorder()
@@ -647,11 +649,19 @@ func TestLoginCallbackPublic(t *testing.T) {
 			if w.Code == http.StatusUnauthorized {
 				t.Fatalf("callback returned 401; login callback must bypass RequireUser")
 			}
-			if w.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want %d (missing state cookie)", w.Code, http.StatusBadRequest)
+			if w.Code != http.StatusFound {
+				t.Fatalf("status = %d, want %d (missing state cookie)", w.Code, http.StatusFound)
 			}
-			if got := decodeError(t, w).Code; got != api.CodeInvalidOAuthState {
-				t.Errorf("error code = %q, want %q", got, api.CodeInvalidOAuthState)
+			location, err := url.Parse(w.Header().Get("Location"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := location.Query().Get("error"); location.Path != "/login" || got != string(api.CodeInvalidOAuthState) {
+				t.Errorf("Location = %q, want /login with error %q", location, api.CodeInvalidOAuthState)
+			}
+			// The details of the page's message name the request in the server log.
+			if got, want := location.Query().Get("request"), w.Header().Get("X-Request-ID"); got == "" || got != want {
+				t.Errorf("request = %q, want %q", got, want)
 			}
 		})
 	}

@@ -5878,6 +5878,9 @@
           "UNSUPPORTED_MODEL",
           "UNAUTHORIZED",
           "FORBIDDEN",
+          "LOGIN_ACCOUNT_DISABLED",
+          "LOGIN_DECLINED",
+          "LOGIN_NOT_ALLOWED",
           "NOT_FOUND",
           "OAUTH_GRANT_NOT_FOUND",
           "OAUTH_PROVIDER_UNAVAILABLE",
@@ -5902,6 +5905,7 @@
           "INTERNAL_ERROR",
           "UPDATE_CHECK_FAILED",
           "UPDATE_UNAVAILABLE",
+          "LOGIN_PROVIDER_FAILED",
           "MODEL_REFRESH_FAILED",
           "REMOTE_FAILED",
           "RUNTIME_UNAVAILABLE",
@@ -11740,7 +11744,7 @@
         }
       },
       "error403": {
-        "description": "Error codes: `FORBIDDEN`.",
+        "description": "Error codes: `FORBIDDEN`, `LOGIN_ACCOUNT_DISABLED`, `LOGIN_DECLINED`, `LOGIN_NOT_ALLOWED`.",
         "content": {
           "application/json": {
             "schema": {
@@ -11800,7 +11804,7 @@
         }
       },
       "error502": {
-        "description": "Error codes: `MODEL_REFRESH_FAILED`, `REMOTE_FAILED`, `RUNTIME_UNAVAILABLE`.",
+        "description": "Error codes: `LOGIN_PROVIDER_FAILED`, `MODEL_REFRESH_FAILED`, `REMOTE_FAILED`, `RUNTIME_UNAVAILABLE`.",
         "content": {
           "application/json": {
             "schema": {

@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
@@ -115,24 +116,31 @@ func TestAuthHandlers(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":42,"login":"testuser","username":"testuser","avatar_url":"https://example.com/avatar.png","sub":"42","email":"testuser@example.com","email_verified":true}`))
 		}))
 		t.Cleanup(userServer.Close)
-		redirect := func(*http.Request) string { return "http://localhost/auth/callback" }
-		h := &authHandlers{
-			log:           logtest.New(t),
-			store:         openTestAuthStore(t),
-			sessionSecret: make([]byte, 32),
-			hostPolicy:    newTestHostPolicy(t, "http://localhost"),
-			githubOAuth:   oauthclient.NewGitHubConfig("cid", "csec", redirect),
-			gitlabOAuth:   oauthclient.NewGitLabConfig("cid", "csec", "", redirect),
-			googleOAuth:   oauthclient.NewGoogleConfig("cid", "csec", redirect),
+		newHandlers := func(t *testing.T) *authHandlers {
+			redirect := func(*http.Request) string { return "http://localhost/auth/callback" }
+			h := &authHandlers{
+				log:           logtest.New(t),
+				store:         openTestAuthStore(t),
+				sessionSecret: make([]byte, 32),
+				hostPolicy:    newTestHostPolicy(t, "http://localhost"),
+				githubOAuth:   oauthclient.NewGitHubConfig("cid", "csec", redirect),
+				gitlabOAuth:   oauthclient.NewGitLabConfig("cid", "csec", "", redirect),
+				googleOAuth:   oauthclient.NewGoogleConfig("cid", "csec", redirect),
+			}
+			for _, provider := range loginProviders {
+				cfg := h.oauthFor(provider)
+				cfg.TokenURL = tokenServer.URL
+				cfg.UserInfoURL = userServer.URL
+			}
+			return h
 		}
-		for _, provider := range loginProviders {
-			cfg := h.oauthFor(provider)
-			cfg.TokenURL = tokenServer.URL
-			cfg.UserInfoURL = userServer.URL
+		routes := newHandlers(t).routes()
+		signedOut := func(t *testing.T) context.Context {
+			return context.WithValue(t.Context(), httpLoggerKey{}, logtest.New(t))
 		}
-		routes := h.routes()
-		get := func(t *testing.T, target string, cookies []*http.Cookie) *httptest.ResponseRecorder {
-			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, target, http.NoBody)
+		get := func(t *testing.T, routes http.Handler, target string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+			r := httptest.NewRequestWithContext(signedOut(t), http.MethodGet, target, http.NoBody)
+			r.Header.Set("X-Request-ID", "test-request")
 			for _, c := range cookies {
 				r.AddCookie(c)
 			}
@@ -151,7 +159,7 @@ func TestAuthHandlers(t *testing.T) {
 				} {
 					t.Run(provider+"/"+tc.name, func(t *testing.T) {
 						t.Parallel()
-						start := get(t, "/auth/"+provider+"/start"+tc.query, nil)
+						start := get(t, routes, "/auth/"+provider+"/start"+tc.query, nil)
 						if start.Code != http.StatusFound {
 							t.Fatalf("start status = %d, want %d", start.Code, http.StatusFound)
 						}
@@ -160,7 +168,7 @@ func TestAuthHandlers(t *testing.T) {
 							t.Fatalf("parse redirect URL: %v", err)
 						}
 						// The provider echoes the state back.
-						callback := get(t, "/auth/"+provider+"/callback?code=testcode&state="+url.QueryEscape(authURL.Query().Get("state")), start.Result().Cookies())
+						callback := get(t, routes, "/auth/"+provider+"/callback?code=testcode&state="+url.QueryEscape(authURL.Query().Get("state")), start.Result().Cookies())
 						if callback.Code != http.StatusFound {
 							t.Fatalf("callback status = %d, want %d; body = %s", callback.Code, http.StatusFound, callback.Body)
 						}
@@ -171,7 +179,7 @@ func TestAuthHandlers(t *testing.T) {
 				}
 			}
 		})
-		t.Run("error", func(t *testing.T) {
+		t.Run("error/start", func(t *testing.T) {
 			t.Parallel()
 			for _, provider := range loginProviders {
 				for _, tc := range []struct {
@@ -184,7 +192,7 @@ func TestAuthHandlers(t *testing.T) {
 				} {
 					t.Run(provider+"/"+tc.name, func(t *testing.T) {
 						t.Parallel()
-						w := get(t, "/auth/"+provider+"/start?"+tc.query, nil)
+						w := get(t, routes, "/auth/"+provider+"/start?"+tc.query, nil)
 						if w.Code != http.StatusBadRequest {
 							t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
 						}
@@ -197,6 +205,100 @@ func TestAuthHandlers(t *testing.T) {
 					})
 				}
 			}
+		})
+		t.Run("error/callback", func(t *testing.T) {
+			t.Parallel()
+			const next = "/device?user_code=ABCD"
+			for _, tc := range []struct {
+				name, query string
+				setup       func(*testing.T, *authHandlers)
+				noCookie    bool
+				want        api.ErrorCode
+			}{
+				{name: "declined", query: "error=access_denied", want: api.CodeLoginDeclined},
+				{name: "provider error", query: "error=server_error", want: api.CodeLoginProviderFailed},
+				{name: "missing code", want: api.CodeLoginProviderFailed},
+				{name: "expired state", query: "code=testcode", noCookie: true, want: api.CodeInvalidOAuthState},
+				{
+					name: "refused code", query: "code=testcode", want: api.CodeLoginProviderFailed,
+					setup: func(t *testing.T, h *authHandlers) {
+						refusing := httptest.NewServer(http.NotFoundHandler())
+						t.Cleanup(refusing.Close)
+						h.githubOAuth.TokenURL = refusing.URL
+					},
+				},
+				{
+					name: "account outside allowlist", query: "code=testcode", want: api.CodeLoginNotAllowed,
+					setup: func(_ *testing.T, h *authHandlers) { h.githubAllowedUsers = []string{"alice"} },
+				},
+				{
+					name: "disabled account", query: "code=testcode", want: api.CodeLoginAccountDisabled,
+					setup: func(t *testing.T, h *authHandlers) {
+						u, err := h.store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "42", Username: "testuser"})
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := h.store.SetDisabled(u.ID, true); err != nil {
+							t.Fatal(err)
+						}
+					},
+				},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					h := newHandlers(t)
+					if tc.setup != nil {
+						tc.setup(t, h)
+					}
+					routes := h.routes()
+					start := get(t, routes, "/auth/github/start?next="+url.QueryEscape(next), nil)
+					authURL, err := url.Parse(start.Header().Get("Location"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					cookies := start.Result().Cookies()
+					if tc.noCookie {
+						cookies = nil
+					}
+					w := get(t, routes, "/auth/github/callback?"+tc.query+"&state="+url.QueryEscape(authURL.Query().Get("state")), cookies)
+					if w.Code != http.StatusFound {
+						t.Fatalf("status = %d, want %d; body = %s", w.Code, http.StatusFound, w.Body)
+					}
+					want := "/login?" + url.Values{"error": {string(tc.want)}, "next": {next}, "request": {"test-request"}}.Encode()
+					if got := w.Header().Get("Location"); got != want {
+						t.Errorf("Location = %q, want %q", got, want)
+					}
+					for _, c := range w.Result().Cookies() {
+						if c.Name == sessionCookieName {
+							t.Errorf("failed login set a session cookie")
+						}
+					}
+				})
+			}
+			t.Run("signed in elsewhere", func(t *testing.T) {
+				t.Parallel()
+				// Another tab finished its login, which consumed the state cookie.
+				for state, want := range map[string]string{
+					buildLoginState("other", next):                    next,
+					buildLoginState("other", ""):                      "/",
+					buildLoginState("other", "https://evil.example/"): "/",
+				} {
+					r := httptest.NewRequestWithContext(auth.NewContext(signedOut(t), &auth.User{ID: "u"}), http.MethodGet, "/auth/github/callback?code=x&state="+url.QueryEscape(state), http.NoBody)
+					w := httptest.NewRecorder()
+					routes.ServeHTTP(w, r)
+					if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != want {
+						t.Errorf("status = %d, Location = %q; want %d, %q", w.Code, got, http.StatusFound, want)
+					}
+				}
+			})
+			t.Run("forged next", func(t *testing.T) {
+				t.Parallel()
+				state := buildLoginState("forged", "https://evil.example/")
+				w := get(t, routes, "/auth/github/callback?code=x&state="+url.QueryEscape(state), nil)
+				if got, want := w.Header().Get("Location"), "/login?error=INVALID_OAUTH_STATE&request=test-request"; got != want {
+					t.Errorf("Location = %q, want %q", got, want)
+				}
+			})
 		})
 	})
 	t.Run("writeSessionCookie", func(t *testing.T) {

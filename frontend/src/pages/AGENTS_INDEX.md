@@ -10,7 +10,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `EmptyPage.tsx`: EmptyPage is the index route for "/" with no detail content beside the sidebar.
 - `FileViewerPage.module.css`: Document pane that retains its renderer when the workspace maximizes or restores it.
 - `FileViewerPage.tsx`: FileViewerPage mounts one document renderer inside the persistent task workspace.
-- `LoginPage.tsx`: LoginPage offers provider login and device pairing, preserving approval return paths, or says no provider can sign in.
+- `LoginPage.tsx`: LoginPage offers provider login and device pairing, explains a failed login, preserves return paths, or says no provider can sign in.
 - `MetricsPage.module.css`: Styles for Monitoring's server operation measurement tables.
 - `MetricsPage.tsx`: MetricsPage shows server operation measurements in Monitoring.
 - `MonitoringPage.module.css`: Styles for the shared Monitoring frame and section navigation.

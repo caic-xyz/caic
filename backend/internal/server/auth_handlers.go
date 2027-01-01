@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -116,7 +117,8 @@ func (h *authHandlers) handleStart(provider string) http.HandlerFunc {
 }
 
 // handleCallback handles the OAuth callback: validates state, exchanges code,
-// fetches user info, upserts the user, issues a JWT, and redirects.
+// fetches user info, upserts the user, issues a JWT, and redirects. A browser
+// shows the response as a page, so a failure redirects to the sign-in page.
 func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := h.oauthFor(provider)
@@ -139,12 +141,12 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 		// Validate state cookie.
 		stateCookie, err := r.Cookie(auth.StateCookieName)
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "missing state cookie"})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "missing state cookie"})
 			return
 		}
 		fullState, ok := oauthserver.ValidateState(stateCookie.Value, h.sessionSecret)
 		if !ok {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "invalid state"})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "invalid state"})
 			return
 		}
 
@@ -153,19 +155,23 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 		// we originally sent in AuthURL, so compare against fullState directly.
 		qState := r.URL.Query().Get("state")
 		if qState != fullState {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "state mismatch"})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidOAuthState, Message: "state mismatch"})
 			return
 		}
 
 		// Check for error from provider.
 		if oauthErr := r.URL.Query().Get("error"); oauthErr != "" {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "oauth error: " + oauthErr})
+			status, code := http.StatusBadGateway, api.CodeLoginProviderFailed
+			if oauthErr == "access_denied" {
+				status, code = http.StatusForbidden, api.CodeLoginDeclined
+			}
+			redirectLoginFailure(w, r, &api.Error{Status: status, Code: code, Message: "the " + provider + " OAuth callback reports " + strconv.Quote(oauthErr)})
 			return
 		}
 
 		code := r.URL.Query().Get("code")
 		if code == "" {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "missing code"})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadGateway, Code: api.CodeLoginProviderFailed, Message: "missing code"})
 			return
 		}
 
@@ -174,21 +180,20 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 		// HMAC-signed state.
 		token, err := oauthclient.ExchangeCode(r.Context(), cfg.OAuthClientConfig(r), code, "")
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to exchange the " + provider + " OAuth code", Cause: err})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadGateway, Code: api.CodeLoginProviderFailed, Message: "failed to exchange the " + provider + " OAuth code", Cause: err})
 			return
 		}
 
 		// Fetch user identity from the provider's userinfo endpoint.
 		providerID, username, avatarURL, err := cfg.FetchUser(r.Context(), token.AccessToken)
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to fetch the " + provider + " user profile", Cause: err})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusBadGateway, Code: api.CodeLoginProviderFailed, Message: "failed to fetch the " + provider + " user profile", Cause: err})
 			return
 		}
 
 		// Check allowlist.
 		if err := h.checkLogin(auth.Provider(provider), username); err != nil {
-			h.log.WarnContext(r.Context(), "login denied", "provider", provider, "username", username)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: err.Error()})
+			redirectLoginFailure(w, r, &api.Error{Status: http.StatusForbidden, Code: api.CodeLoginNotAllowed, Message: "login denied", Cause: err})
 			return
 		}
 
@@ -203,14 +208,14 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 			TokenExpiry:  token.Expiry.AsTime(),
 		})
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save the user", Cause: err})
+			redirectLoginFailure(w, r, loginStoreError("failed to save the user", err))
 			return
 		}
 
 		// Issue JWT.
 		jwt, session, err := h.issueSession(r, &u, "provider")
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to issue a session token", Cause: err})
+			redirectLoginFailure(w, r, loginStoreError("failed to issue a session token", err))
 			return
 		}
 
@@ -374,6 +379,38 @@ func nextFromLoginState(fullState string) string {
 		return ""
 	}
 	return string(next)
+}
+
+// redirectLoginFailure logs the failed login callback r and redirects to the
+// sign-in page, which words the code of e and offers another attempt. It keeps
+// the next page of the login. A browser that already has a session, such as
+// from a login in another tab, needs no other attempt and goes to that page.
+// The state may be unverified here, which gives a forged one no more than the
+// next parameter of the start address.
+func redirectLoginFailure(w http.ResponseWriter, r *http.Request, e *api.Error) {
+	level := slog.LevelWarn
+	if e.Status >= http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	httpLogger(r.Context()).Log(r.Context(), level, "login failed", "err", e, "code", e.Code)
+	next := nextFromLoginState(r.URL.Query().Get("state"))
+	if _, ok := auth.UserFromContext(r.Context()); ok {
+		http.Redirect(w, r, cmp.Or(next, "/"), http.StatusFound) //nolint:gosec // G710: nextFromLoginState accepts only same-origin paths.
+		return
+	}
+	q := url.Values{"error": {string(e.Code)}, "request": {r.Header.Get("X-Request-ID")}}
+	if next != "" {
+		q.Set("next", next)
+	}
+	http.Redirect(w, r, "/login?"+q.Encode(), http.StatusFound)
+}
+
+// loginStoreError describes a login that the account store refused.
+func loginStoreError(message string, err error) *api.Error {
+	if errors.Is(err, auth.ErrAccountDisabled) {
+		return &api.Error{Status: http.StatusForbidden, Code: api.CodeLoginAccountDisabled, Message: message, Cause: err}
+	}
+	return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: message, Cause: err}
 }
 
 func validWebRedirectPath(raw string) bool {

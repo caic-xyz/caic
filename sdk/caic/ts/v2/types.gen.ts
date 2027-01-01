@@ -83,6 +83,9 @@ export type ErrorCode =
   | "UNSUPPORTED_MODEL"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
+  | "LOGIN_ACCOUNT_DISABLED"
+  | "LOGIN_DECLINED"
+  | "LOGIN_NOT_ALLOWED"
   | "NOT_FOUND"
   | "OAUTH_GRANT_NOT_FOUND"
   | "OAUTH_PROVIDER_UNAVAILABLE"
@@ -107,6 +110,7 @@ export type ErrorCode =
   | "INTERNAL_ERROR"
   | "UPDATE_CHECK_FAILED"
   | "UPDATE_UNAVAILABLE"
+  | "LOGIN_PROVIDER_FAILED"
   | "MODEL_REFRESH_FAILED"
   | "REMOTE_FAILED"
   | "RUNTIME_UNAVAILABLE"
@@ -128,6 +132,9 @@ export const ErrorCodeUnknownRuntime = "UNKNOWN_RUNTIME";
 export const ErrorCodeUnsupportedModel = "UNSUPPORTED_MODEL";
 export const ErrorCodeUnauthorized = "UNAUTHORIZED";
 export const ErrorCodeForbidden = "FORBIDDEN";
+export const ErrorCodeLoginAccountDisabled = "LOGIN_ACCOUNT_DISABLED";
+export const ErrorCodeLoginDeclined = "LOGIN_DECLINED";
+export const ErrorCodeLoginNotAllowed = "LOGIN_NOT_ALLOWED";
 export const ErrorCodeNotFound = "NOT_FOUND";
 export const ErrorCodeOauthGrantNotFound = "OAUTH_GRANT_NOT_FOUND";
 export const ErrorCodeOauthProviderUnavailable = "OAUTH_PROVIDER_UNAVAILABLE";
@@ -152,6 +159,7 @@ export const ErrorCodeQuotaExceeded = "QUOTA_EXCEEDED";
 export const ErrorCodeInternalError = "INTERNAL_ERROR";
 export const ErrorCodeUpdateCheckFailed = "UPDATE_CHECK_FAILED";
 export const ErrorCodeUpdateUnavailable = "UPDATE_UNAVAILABLE";
+export const ErrorCodeLoginProviderFailed = "LOGIN_PROVIDER_FAILED";
 export const ErrorCodeModelRefreshFailed = "MODEL_REFRESH_FAILED";
 export const ErrorCodeRemoteFailed = "REMOTE_FAILED";
 export const ErrorCodeRuntimeUnavailable = "RUNTIME_UNAVAILABLE";

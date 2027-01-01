@@ -32,10 +32,17 @@ const (
 	CodeInternalError      ErrorCode = "INTERNAL_ERROR"
 	// CodeInvalidMount details carry the setting, cacheMappings or
 	// customMounts, and the index of its entry whose path md refuses.
-	CodeInvalidMount             ErrorCode = "INVALID_MOUNT"
-	CodeInvalidOAuthState        ErrorCode = "INVALID_OAUTH_STATE"
-	CodeInvalidTailscaleTags     ErrorCode = "INVALID_TAILSCALE_TAGS"
-	CodeInvalidTaskState         ErrorCode = "INVALID_TASK_STATE"
+	CodeInvalidMount         ErrorCode = "INVALID_MOUNT"
+	CodeInvalidOAuthState    ErrorCode = "INVALID_OAUTH_STATE"
+	CodeInvalidTailscaleTags ErrorCode = "INVALID_TAILSCALE_TAGS"
+	CodeInvalidTaskState     ErrorCode = "INVALID_TASK_STATE"
+	// CodeLoginAccountDisabled, the other Login codes, [CodeInvalidOAuthState]
+	// and [CodeInternalError] reach the browser in the query of the OAuth
+	// callback's redirect to /login.
+	CodeLoginAccountDisabled     ErrorCode = "LOGIN_ACCOUNT_DISABLED"
+	CodeLoginDeclined            ErrorCode = "LOGIN_DECLINED"
+	CodeLoginNotAllowed          ErrorCode = "LOGIN_NOT_ALLOWED"
+	CodeLoginProviderFailed      ErrorCode = "LOGIN_PROVIDER_FAILED"
 	CodeModelRefreshFailed       ErrorCode = "MODEL_REFRESH_FAILED"
 	CodeNoCIFailure              ErrorCode = "NO_CI_FAILURE"
 	CodeNoContainer              ErrorCode = "NO_CONTAINER"

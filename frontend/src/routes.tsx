@@ -1,7 +1,7 @@
 // Application routes keep task creation and conversations eager, load optional pages on navigation, and send unknown paths to a not-found page.
 
 import { loadCode } from "./codeLoad";
-import { Route } from "@solidjs/router";
+import { Navigate, Route } from "@solidjs/router";
 import { lazy, type JSX } from "solid-js";
 
 import App from "./App";
@@ -66,6 +66,8 @@ export function appRoutes(): JSX.Element {
             <Route path="/vnc" info={subview("vnc")} component={VncPage} />
           </Route>
         </Route>
+        {/* App shows LoginPage while sign-in is required, so this serves a signed-in user or a server without auth. */}
+        <Route path="/login" component={() => <Navigate href="/" />} />
         <Route path="/sessions" component={SessionsPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route path="/monitoring" component={MonitoringPage} />
