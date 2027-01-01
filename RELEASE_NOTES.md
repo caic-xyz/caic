@@ -4,6 +4,7 @@
 
 - `GET /server-info/version` is gone. Read the version from `GET /api/caic/v2/server/version`, which requires a signed-in account. `GET /server-info/config` still needs no account.
 - In the Go, Kotlin, and Swift SDKs, `TaskListEvent.kind` is a `TaskListEventKind` instead of a string. The wire format is unchanged.
+- `GET /auth/{provider}/start?return=app` answers 400. caic no longer ends a login by sending the session token to `caic://auth`, an address that any Android app can claim. Only the native caic Android app, removed in v0.10.1, used it; use Go Mode or a browser instead.
 
 ## Features
 

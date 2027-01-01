@@ -9,7 +9,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `audit.go`: Audit event recording for OAuth authorization, device login, and MCP tool operations.
 - `audit_test.go`: Tests for audit event recording.
 - `auth_handlers.go`: HTTP handlers for OAuth login, session-bound device pairing, and normal session management.
-- `auth_handlers_test.go`: Tests login eligibility, current account roles, session cookies, and browser metadata bounds.
+- `auth_handlers_test.go`: Tests the provider login flow and its refusals, login eligibility, current account roles, session cookies, and browser metadata bounds.
 - `cache_store.go`: Well-known build-tool cache locations resolved from the host toolchains, and their periodic size snapshots.
 - `cache_store_test.go`: Tests for the shared well-known cache table and its size snapshots.
 - `ci_handlers.go`: HTTP handlers for CI repair tasks and CI log retrieval.

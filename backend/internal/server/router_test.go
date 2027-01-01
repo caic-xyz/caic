@@ -9,13 +9,11 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -3236,146 +3234,6 @@ func TestBuildHandler(t *testing.T) {
 		h.ServeHTTP(w, req)
 		if w.Code == http.StatusForbidden {
 			t.Errorf("case-insensitive match should not be forbidden")
-		}
-	})
-}
-
-func TestOAuthCallbackStateValidation(t *testing.T) {
-	t.Parallel()
-	// Spin up a fake OAuth token endpoint that returns a valid access token,
-	// and a fake userinfo endpoint.
-	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer"}`))
-	}))
-	t.Cleanup(tokenServer.Close)
-	userServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":42,"login":"testuser","avatar_url":"https://example.com/avatar.png"}`))
-	}))
-	t.Cleanup(userServer.Close)
-
-	secret := make([]byte, 32)
-	usersPath := filepath.Join(t.TempDir(), "users.json")
-	store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
-	if err != nil {
-		t.Fatalf("open auth store: %v", err)
-	}
-
-	host := newTestHostPolicy(t, "http://localhost")
-	s := newTestRouter(t, nil)
-	s.sessionSecret = secret
-	s.authStore = store
-	s.hostPolicy = host
-	githubCfg := oauthclient.NewGitHubConfig("cid", "csec", func(_ *http.Request) string { return "http://localhost/api/caic/v2/auth/github/callback" })
-	githubCfg.TokenURL = tokenServer.URL
-	githubCfg.UserInfoURL = userServer.URL
-	githubCfg.Scopes = []string{"repo"}
-	s.authHandlers.store = s.authStore
-	s.authHandlers.sessionSecret = s.sessionSecret
-	s.authHandlers.hostPolicy = s.hostPolicy
-	s.authHandlers.githubOAuth = githubCfg
-
-	t.Run("valid state round-trip succeeds", func(t *testing.T) {
-		t.Parallel()
-		// Simulate the start handler to get a valid state cookie.
-		startW := httptest.NewRecorder()
-		startReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/auth/github/start", http.NoBody)
-		s.authHandlers.handleStart("github")(startW, startReq)
-		if startW.Code != http.StatusFound {
-			t.Fatalf("start status = %d, want %d", startW.Code, http.StatusFound)
-		}
-
-		// Extract the state cookie and the state query param from the redirect URL.
-		var stateCookie *http.Cookie
-		for _, c := range startW.Result().Cookies() {
-			if c.Name == auth.StateCookieName {
-				stateCookie = c
-				break
-			}
-		}
-		if stateCookie == nil {
-			t.Fatal("no state cookie set")
-		}
-		loc := startW.Header().Get("Location")
-		redirectURL, err := url.Parse(loc)
-		if err != nil {
-			t.Fatalf("parse redirect URL: %v", err)
-		}
-		rawState := redirectURL.Query().Get("state")
-
-		// Build callback request with the state echoed back (as GitHub would).
-		cbReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
-			"/auth/github/callback?code=testcode&state="+url.QueryEscape(rawState), http.NoBody)
-		cbReq.AddCookie(stateCookie)
-		cbW := httptest.NewRecorder()
-		s.authHandlers.handleCallback("github")(cbW, cbReq)
-
-		if cbW.Code != http.StatusFound {
-			body, _ := io.ReadAll(cbW.Result().Body)
-			t.Fatalf("callback status = %d, want %d; body = %s", cbW.Code, http.StatusFound, body)
-		}
-	})
-
-	t.Run("rejects cross-origin web next", func(t *testing.T) {
-		t.Parallel()
-		startW := httptest.NewRecorder()
-		startReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/auth/github/start?next="+url.QueryEscape("https://evil.example/callback"), http.NoBody)
-		s.authHandlers.handleStart("github")(startW, startReq)
-		if startW.Code != http.StatusBadRequest {
-			t.Fatalf("start status = %d, want %d", startW.Code, http.StatusBadRequest)
-		}
-	})
-
-	t.Run("rejects backslash web next", func(t *testing.T) {
-		t.Parallel()
-		for _, next := range []string{`/\evil.example/callback`, `/oauth/authorize\evil`} {
-			startW := httptest.NewRecorder()
-			startReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/auth/github/start?next="+url.QueryEscape(next), http.NoBody)
-			s.authHandlers.handleStart("github")(startW, startReq)
-			if startW.Code != http.StatusBadRequest {
-				t.Fatalf("next %q start status = %d, want %d", next, startW.Code, http.StatusBadRequest)
-			}
-		}
-	})
-
-	t.Run("web next state redirects back after login", func(t *testing.T) {
-		t.Parallel()
-		next := "/oauth/authorize?client_id=caic_test&state=client-state"
-		startW := httptest.NewRecorder()
-		startReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/auth/github/start?next="+url.QueryEscape(next), http.NoBody)
-		s.authHandlers.handleStart("github")(startW, startReq)
-		if startW.Code != http.StatusFound {
-			t.Fatalf("start status = %d, want %d", startW.Code, http.StatusFound)
-		}
-		var stateCookie *http.Cookie
-		for _, c := range startW.Result().Cookies() {
-			if c.Name == auth.StateCookieName {
-				stateCookie = c
-				break
-			}
-		}
-		if stateCookie == nil {
-			t.Fatal("no state cookie set")
-		}
-		loc := startW.Header().Get("Location")
-		redirectURL, err := url.Parse(loc)
-		if err != nil {
-			t.Fatalf("parse redirect URL: %v", err)
-		}
-		rawState := redirectURL.Query().Get("state")
-
-		cbReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet,
-			"/auth/github/callback?code=testcode&state="+url.QueryEscape(rawState), http.NoBody)
-		cbReq.AddCookie(stateCookie)
-		cbW := httptest.NewRecorder()
-		s.authHandlers.handleCallback("github")(cbW, cbReq)
-		if cbW.Code != http.StatusFound {
-			body, _ := io.ReadAll(cbW.Result().Body)
-			t.Fatalf("callback status = %d, want %d; body = %s", cbW.Code, http.StatusFound, body)
-		}
-		if cbW.Header().Get("Location") != next {
-			t.Fatalf("Location = %q, want %q", cbW.Header().Get("Location"), next)
 		}
 	})
 }

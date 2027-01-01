@@ -1,4 +1,4 @@
-// Tests login eligibility, current account roles, session cookies, and browser metadata bounds.
+// Tests the provider login flow and its refusals, login eligibility, current account roles, session cookies, and browser metadata bounds.
 
 package server
 
@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
+	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
 )
@@ -97,6 +99,103 @@ func TestAuthHandlers(t *testing.T) {
 			h := &authHandlers{}
 			if err := h.checkLogin(auth.ProviderGitHub, "Alice"); err == nil {
 				t.Fatal("unconfigured provider accepted")
+			}
+		})
+	})
+	t.Run("routes", func(t *testing.T) {
+		t.Parallel()
+		tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer"}`))
+		}))
+		t.Cleanup(tokenServer.Close)
+		userServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			// Each provider reads its own fields.
+			_, _ = w.Write([]byte(`{"id":42,"login":"testuser","username":"testuser","avatar_url":"https://example.com/avatar.png","sub":"42","email":"testuser@example.com","email_verified":true}`))
+		}))
+		t.Cleanup(userServer.Close)
+		redirect := func(*http.Request) string { return "http://localhost/auth/callback" }
+		h := &authHandlers{
+			log:           logtest.New(t),
+			store:         openTestAuthStore(t),
+			sessionSecret: make([]byte, 32),
+			hostPolicy:    newTestHostPolicy(t, "http://localhost"),
+			githubOAuth:   oauthclient.NewGitHubConfig("cid", "csec", redirect),
+			gitlabOAuth:   oauthclient.NewGitLabConfig("cid", "csec", "", redirect),
+			googleOAuth:   oauthclient.NewGoogleConfig("cid", "csec", redirect),
+		}
+		for _, provider := range loginProviders {
+			cfg := h.oauthFor(provider)
+			cfg.TokenURL = tokenServer.URL
+			cfg.UserInfoURL = userServer.URL
+		}
+		routes := h.routes()
+		get := func(t *testing.T, target string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, target, http.NoBody)
+			for _, c := range cookies {
+				r.AddCookie(c)
+			}
+			w := httptest.NewRecorder()
+			routes.ServeHTTP(w, r)
+			return w
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			for _, provider := range loginProviders {
+				for _, tc := range []struct {
+					name, query, want string
+				}{
+					{"without next", "", "/"},
+					{"next", "?next=" + url.QueryEscape("/oauth/authorize?client_id=caic_test&state=client-state"), "/oauth/authorize?client_id=caic_test&state=client-state"},
+				} {
+					t.Run(provider+"/"+tc.name, func(t *testing.T) {
+						t.Parallel()
+						start := get(t, "/auth/"+provider+"/start"+tc.query, nil)
+						if start.Code != http.StatusFound {
+							t.Fatalf("start status = %d, want %d", start.Code, http.StatusFound)
+						}
+						authURL, err := url.Parse(start.Header().Get("Location"))
+						if err != nil {
+							t.Fatalf("parse redirect URL: %v", err)
+						}
+						// The provider echoes the state back.
+						callback := get(t, "/auth/"+provider+"/callback?code=testcode&state="+url.QueryEscape(authURL.Query().Get("state")), start.Result().Cookies())
+						if callback.Code != http.StatusFound {
+							t.Fatalf("callback status = %d, want %d; body = %s", callback.Code, http.StatusFound, callback.Body)
+						}
+						if got := callback.Header().Get("Location"); got != tc.want {
+							t.Errorf("Location = %q, want %q", got, tc.want)
+						}
+					})
+				}
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			for _, provider := range loginProviders {
+				for _, tc := range []struct {
+					name, query string
+				}{
+					{"return", "return=app"},
+					{"cross-origin next", "next=" + url.QueryEscape("https://evil.example/callback")},
+					{"backslash host next", "next=" + url.QueryEscape(`/\evil.example/callback`)},
+					{"backslash path next", "next=" + url.QueryEscape(`/oauth/authorize\evil`)},
+				} {
+					t.Run(provider+"/"+tc.name, func(t *testing.T) {
+						t.Parallel()
+						w := get(t, "/auth/"+provider+"/start?"+tc.query, nil)
+						if w.Code != http.StatusBadRequest {
+							t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
+						}
+						if got := decodeError(t, w).Code; got != api.CodeBadRequest {
+							t.Errorf("error code = %q, want %q", got, api.CodeBadRequest)
+						}
+						if got := w.Result().Cookies(); len(got) != 0 {
+							t.Errorf("cookies = %v, want none", got)
+						}
+					})
+				}
 			}
 		})
 	})
