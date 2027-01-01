@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -357,8 +358,8 @@ func TestCompressMiddleware(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 
-		if got := w.Header().Get("Vary"); got != "Accept-Encoding" {
-			t.Errorf("Vary = %q, want %q", got, "Accept-Encoding")
+		if got := w.Header().Values("Vary"); !slices.Equal(got, []string{"Accept-Encoding"}) {
+			t.Errorf("Vary = %q, want Accept-Encoding once", got)
 		}
 	})
 }

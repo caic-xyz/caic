@@ -26,6 +26,8 @@ func compressMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// A refusal and an uncompressed response depend on the header too, so the
+		// middleware sets Vary for every response, not the compressWriter.
 		w.Header().Add("Vary", "Accept-Encoding")
 		enc, ok := negotiateEncoding(strings.Join(r.Header.Values("Accept-Encoding"), ","), []string{"zstd", "br", "gzip", "identity"})
 		if !ok {
@@ -130,7 +132,6 @@ func (cw *compressWriter) initOnce() {
 	// Compressed size differs from original; remove Content-Length.
 	h.Del("Content-Length")
 	h.Set("Content-Encoding", cw.encoding)
-	h.Add("Vary", "Accept-Encoding")
 
 	switch cw.encoding {
 	case "zstd":
