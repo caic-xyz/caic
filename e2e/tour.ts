@@ -29,20 +29,35 @@ export interface Beat {
   cut?: boolean;
 }
 
-/** Portrait shows the phone interface near its real size on a phone, so its camera never moves. */
-const portrait = process.env.CAIC_TOUR_LAYOUT === "portrait";
+/** Portrait shows the app on a phone, near its real size for a visitor on a phone, so its camera never moves. */
+export const portrait = process.env.CAIC_TOUR_LAYOUT === "portrait";
 /** The captured browser window. The caption sits above it, because a player's button covers the bottom of the video. */
 export const tourWindow = portrait ? { width: 360, height: 640 } : { width: 1200, height: 700 };
-const border = portrait
-  ? { margin: 12, top: 48, caption: 17, radius: 10 }
-  : { margin: 40, top: 76, caption: 30, radius: 12 };
+/** The phone around a portrait window: its bezel, and the system's status and gesture bars, which hold its round corners. */
+const phone = { bezel: 7, status: 30, gesture: 18, radius: 25 };
+const border = portrait ? { margin: 8 + phone.bezel, top: 46, caption: 17 } : { margin: 40, top: 76, caption: 30 };
+const windowTop = border.top + (portrait ? phone.bezel + phone.status : 0);
 const canvas = {
   width: tourWindow.width + 2 * border.margin,
-  height: tourWindow.height + border.top + (portrait ? 12 : 24),
+  height: windowTop + tourWindow.height + (portrait ? phone.gesture + phone.bezel + 10 : 24),
 };
 const palettes = {
-  light: { canvas: "#dbe5f0", window: "#f4f7fb", text: "#1b2735", press: "#1864a9", shadow: "rgb(16 24 40 / 0.22)" },
-  dark: { canvas: "#222d39", window: "#131920", text: "#eef5fc", press: "#7ebcff", shadow: "rgb(0 0 0 / 0.55)" },
+  light: {
+    canvas: "#dbe5f0",
+    bezel: "#1b2735",
+    window: "#f4f7fb",
+    text: "#1b2735",
+    press: "#1864a9",
+    shadow: "rgb(16 24 40 / 0.22)",
+  },
+  dark: {
+    canvas: "#222d39",
+    bezel: "#4a5a6b",
+    window: "#131920",
+    text: "#eef5fc",
+    press: "#7ebcff",
+    shadow: "rgb(0 0 0 / 0.55)",
+  },
 };
 const draft = process.env.CAIC_TOUR_DRAFT === "1";
 const frameScale = draft ? 1 : 2;
@@ -76,14 +91,43 @@ function cameraFor(focus: Box | undefined): Camera {
   return { zoom, x: place(focus.x, tourWindow.width), y: place(focus.y, tourWindow.height) };
 }
 
+// Material Symbols: signal_cellular_alt, wifi, and battery_full.
+const statusIcons = [
+  "M200-160v-240h120v240H200Zm240 0v-440h120v440H440Zm240 0v-640h120v640H680Z",
+  "M480-120q-42 0-71-29t-29-71q0-42 29-71t71-29q42 0 71 29t29 71q0 42-29 71t-71 29ZM254-346l-84-86q59-59 138.5-93.5T480-560q92 0 171.5 35T790-430l-84 84q-44-44-102-69t-124-25q-66 0-124 25t-102 69ZM84-516 0-600q92-94 215-147t265-53q142 0 265 53t215 147l-84 84q-77-77-178.5-120.5T480-680q-116 0-217.5 43.5T84-516Z",
+  "M320-80q-17 0-28.5-11.5T280-120v-640q0-17 11.5-28.5T320-800h80v-80h160v80h80q17 0 28.5 11.5T680-760v640q0 17-11.5 28.5T640-80H320Z",
+].map((icon) => `<svg viewBox="0 -960 960 960"><path d="${icon}" /></svg>`);
+
+const phoneStage = `<div id="phone">
+  <div id="status"><span>12:00</span><i></i><span>${statusIcons.join("")}</span></div>
+  <div id="gesture"><i></i></div>
+</div>`;
+
 const stage = (theme: TourTheme) => `<!doctype html>
 <meta charset="utf-8" />
 <style>
   body { margin: 0; width: ${canvas.width}px; height: ${canvas.height}px; overflow: hidden; background: ${palettes[theme].canvas}; }
   #window {
-    position: absolute; left: ${border.margin}px; top: ${border.top}px; width: ${tourWindow.width}px; height: ${tourWindow.height}px;
-    overflow: hidden; border-radius: ${border.radius}px; background: ${palettes[theme].window}; box-shadow: 0 8px 32px ${palettes[theme].shadow};
+    position: absolute; left: ${border.margin}px; top: ${windowTop}px; width: ${tourWindow.width}px; height: ${tourWindow.height}px;
+    overflow: hidden; background: ${palettes[theme].window};
+    ${portrait ? "" : `border-radius: 12px; box-shadow: 0 8px 32px ${palettes[theme].shadow};`}
   }
+  #phone {
+    position: absolute; box-sizing: border-box; left: ${border.margin - phone.bezel}px; top: ${border.top}px;
+    width: ${tourWindow.width + 2 * phone.bezel}px; height: ${tourWindow.height + phone.status + phone.gesture + 2 * phone.bezel}px;
+    display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+    border: ${phone.bezel}px solid ${palettes[theme].bezel}; border-radius: ${phone.radius}px;
+    background: ${palettes[theme].window}; box-shadow: 0 6px 20px ${palettes[theme].shadow};
+    color: ${palettes[theme].text}; font: 600 12px "DejaVu Sans";
+  }
+  #status { height: ${phone.status}px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; }
+  #status span { width: 60px; display: flex; gap: 2px; }
+  #status span:last-child { justify-content: end; }
+  #status i { width: 11px; height: 11px; border-radius: 50%; background: #000; }
+  #status svg { width: 15px; height: 15px; fill: currentcolor; }
+  /* It continues the color of the app's bottom bar. */
+  #gesture { height: ${phone.gesture}px; display: grid; place-items: center; background: ${palettes[theme].canvas}; }
+  #gesture i { width: 108px; height: 4px; border-radius: 2px; background: currentcolor; }
   #scene { position: absolute; inset: 0; transform-origin: 0 0; }
   #scene img { position: absolute; width: ${tourWindow.width}px; height: ${tourWindow.height}px; }
   /* A phone has no cursor, only the mark of a tap. */
@@ -94,6 +138,7 @@ const stage = (theme: TourTheme) => `<!doctype html>
     color: ${palettes[theme].text}; font: 700 ${border.caption}px/${border.top}px "DejaVu Sans";
   }
 </style>
+${portrait ? phoneStage : ""}
 <div id="window">
   <div id="scene"></div>
   <div id="press"></div>

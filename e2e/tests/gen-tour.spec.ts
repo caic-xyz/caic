@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { apiRoute, expect, resizeViewport, test, waitForCISettle, waitForTaskState } from "../helpers";
-import { type Beat, renderTour, stillScale, type TourTheme, tourThemes, tourWindow } from "../tour";
+import { type Beat, portrait, renderTour, stillScale, type TourTheme, tourThemes, tourWindow } from "../tour";
 import { visualEpoch } from "../visual-fixtures";
 import { prepareVisualPage, screenshotRoot, waitForVisualReadiness } from "../visual";
 import type { CreateTaskReq, FileDiffResp, Harness, TaskDiffIndexResp } from "../../sdk/caic/ts/v2/types.gen";
@@ -158,7 +158,14 @@ test("generate the product tour", async ({ page, api, browser }) => {
   let step = 0;
   /** Lets the fake agent emit its next record. */
   const advance = () => writeFileSync(path.join(fixtures, `tour-${++step}`), "");
-  await prepareVisualPage(page);
+  const visual = await prepareVisualPage(page);
+  if (portrait) {
+    // The phone shows the app in Go Mode, with its voice bar.
+    await visual.advertiseVoice({
+      choices: [{ id: "realtime", label: "Realtime", transports: ["webrtc"] }],
+      defaults: [{ transport: "webrtc", id: "realtime" }],
+    });
+  }
   await routeTourCards(page);
   await routeTourDiff(page);
   // The visual page shows the "md" runtime, which the fake server does not offer.
@@ -231,6 +238,9 @@ test("generate the product tour", async ({ page, api, browser }) => {
   await resizeViewport(page, tourWindow);
   await page.goto("/");
   await expect(page.locator("[data-task-id]")).toHaveCount(others.length);
+  if (portrait) {
+    await expect(page.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
+  }
   const input = page.getByTestId("prompt-input");
   const top = { x: 0, y: 40, width: 800, height: 440 };
 
