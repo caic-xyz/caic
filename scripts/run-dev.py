@@ -61,8 +61,11 @@ def main():
             f.write(f'[server]\nhttp = "{args.http}"\n')
 
         # Exit through SystemExit, so that a signal stops the child and removes
-        # tmp_dir at any point.
+        # tmp_dir. Ignore the next ones: "uv run" forwards a signal that the
+        # process group also gets, and it must not cut the cleanup short.
         def handle_signal(signum, frame):
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
             sys.exit(128 + signum)
 
         signal.signal(signal.SIGINT, handle_signal)
@@ -71,7 +74,8 @@ def main():
         if not binary:
             # Not "go run": it dies of a SIGTERM without stopping the server.
             binary = os.path.join(tmp_dir, "caic")
-            build = ["go", "build", "-o", binary]
+            # Without a version, the server does not update itself to a release.
+            build = ["go", "build", "-buildvcs=false", "-o", binary]
             if args.fake:
                 build.extend(["-tags", "e2e"])
             build.append("./backend/cmd/caic")
