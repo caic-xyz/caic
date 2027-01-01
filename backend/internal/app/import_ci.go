@@ -34,7 +34,7 @@ func (w *importedTaskWiring) WireCIMonitoring(ctx context.Context, entry *taskmg
 	if primary == nil || checkout.Repository == nil {
 		return
 	}
-	f := w.forgeFor(ctx, log, checkout.Repository)
+	f := w.forgeFor(ctx, log, t.OwnerID, checkout.Repository)
 	if f == nil {
 		return
 	}
@@ -59,7 +59,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 	if primary == nil || checkout.Repository == nil {
 		return
 	}
-	f := w.forgeFor(ctx, log, checkout.Repository)
+	f := w.forgeFor(ctx, log, t.OwnerID, checkout.Repository)
 	if f == nil {
 		return
 	}
@@ -105,17 +105,14 @@ func importedHeadSHA(ctx context.Context, f forge.Forge, entry *taskmgr.Entry, r
 }
 
 // forgeFor returns a client for r, or nil without one. An import has no signed-in
-// user, so it falls back to the login of any user of the forge.
-func (w *importedTaskWiring) forgeFor(ctx context.Context, log *slog.Logger, r *repo.Repository) forge.Forge {
-	f, err := w.forgeMgr.ForgeForInfo(ctx, r)
-	if err == nil {
-		return f
+// user, so it acts as the owner of the task, and never as another user.
+func (w *importedTaskWiring) forgeFor(ctx context.Context, log *slog.Logger, ownerID string, r *repo.Repository) forge.Forge {
+	if u, ok := w.authStore.ActiveUser(ownerID); ok {
+		ctx = auth.NewContext(ctx, &u)
 	}
-	if !errors.Is(err, forge.ErrNoCredential) {
+	f, err := w.forgeMgr.ForgeForInfo(ctx, r)
+	if err != nil && !errors.Is(err, forge.ErrNoCredential) {
 		log.WarnContext(ctx, "forge client unavailable", "repo", r.ForgeRepo, "err", err)
 	}
-	if u, ok := w.authStore.FindByProvider(auth.Provider(r.ForgeKind)); ok {
-		return w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), r.ForgeKind)
-	}
-	return nil
+	return f
 }

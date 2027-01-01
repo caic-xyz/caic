@@ -10,6 +10,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `data/v1/data.go`: app settings schema v1: session secret, OAuth signing key, Tailscale API key and tags
 - `data/v1/schema.go`: Storage schema specification for settings.json.
 - `import_ci.go`: Import-time wiring of forge/CI monitoring for restored tasks.
+- `import_ci_test.go`: Tests whose sign-in follows a restored task.
 - `maintenance.go`: Scheduled repository repacking and image pruning, plus the image warmup interval.
 - `providers.go`: Provider setup for usage, historical cost estimates, titles, and forge OAuth tokens.
 - `providers_test.go`: Tests provider setup, historical cost estimation, and auth-to-forge token adaptation.

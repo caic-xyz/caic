@@ -47,10 +47,6 @@ func TestStore(t *testing.T) {
 				t.Fatal("account listing lost effective authority")
 			}
 		}
-		providerUser, ok := store.FindByProvider(ProviderGitHub)
-		if !ok || providerUser.Role != RoleSuperAdmin {
-			t.Fatal("provider lookup lost effective authority")
-		}
 		refreshed, err := store.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "root", Role: RoleMember})
 		if err != nil || refreshed.Role != RoleSuperAdmin {
 			t.Fatal("provider refresh changed configured authority")
