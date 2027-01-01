@@ -21,6 +21,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `device_login_host.go`: Adapts device pairing to caic login policy, session delivery and revocation, and durable audits.
 - `device_login_host_test.go`: Tests device pairing, normal credential permissions and lifetime, logout, host policy, and audit persistence.
 - `gomode.go`: Go Mode service compatibility settings served by caic.
+- `gomode_test.go`: Tests the Go Mode manifest of each voice gateway mode.
 - `history/AGENTS_INDEX.md`: Task history projection: turn timelines, sections, delta compaction, cost journal, disk spools
 - `http_wrappers.go`: Generic HTTP handler wrappers: negotiate media types, decode and validate JSON bodies, encode responses or errors, and pace API SSE liveness heartbeats.
 - `http_wrappers_test.go`: Tests and benchmarks HTTP handler wrappers and bounded SSE response writes, and owns the SSE frame reader stream tests share.
@@ -60,8 +61,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `router.go`: HTTP router: Router, Dependencies, API mux, middleware, webhook, background workers, Serve
 - `router_test.go`: Tests for the HTTP server request handling and routing.
 - `runtime_processes.go`: HTTP handlers for runtime process inspection and signaling.
+- `runtime_processes_test.go`: Tests signal delivery to task processes and request validation.
 - `server_handlers.go`: HTTP handlers for server configuration, preferences, repos, harnesses, caches, metrics, and voice token.
-- `server_handlers_test.go`: Tests release controls, server configuration, API parity, preferences, runtime mappings, and operation latency.
+- `server_handlers_test.go`: Tests release controls, server configuration, repository clones and lists, API parity, preferences, runtime mappings, and operation latency.
 - `server_update.go`: Progress of a requested server update, broadcast to the task-list event streams.
 - `server_update_test.go`: Server update states, joined requests, and administrator-only event delivery.
 - `skills/tasks/SKILL.md`: MCP Skills task-management instructions for caic's task and repository tools.
@@ -78,13 +80,14 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `task_history_http_test.go`: Tests cache-isolated immutable history resources, exact raw-record live handoff, and recovery across a server process restart.
 - `task_history_test.go`: Tests bounded history leases, invalidation, and immutable projection inputs.
 - `task_service.go`: Task commands, durable prompt queues, accepted input delivery, images, bounded conversation focus, artifacts, DTOs, and Git summaries.
-- `task_service_test.go`: Tests and benchmarks task ordering, bounded conversation focus, recoverable compaction errors, input lifetime, and metadata diagnostics.
+- `task_service_test.go`: Tests and benchmarks task creation, input, restart and purge, ordering, bounded conversation focus, recoverable compaction errors, input lifetime, and metadata diagnostics.
 - `usage_handlers.go`: Serves usage snapshots and live updates, reconciling task quota blocks with
 - `usage_handlers_test.go`: Tests usage snapshots, quota-driven task recovery, and reconnect behavior.
 - `voice_handlers.go`: External voice gateway token minting and Go Mode voice gateway metadata.
-- `voice_handlers_test.go`: Tests and benchmarks external voice gateway token minting.
+- `voice_handlers_test.go`: Tests the effective voice gateway mode, and tests and benchmarks external voice gateway token minting.
 - `warnings_store.go`: Warning store translates subsystem failures into account-scoped and public API warning episodes for SSE clients.
 - `warnings_store_test.go`: Tests categorized warning episodes, account isolation, and CI polling aggregation.
 - `webfetch_handlers.go`: HTTP handlers for server-side URL fetch and HTML content extraction.
+- `webfetch_handlers_test.go`: Tests URL fetches: extracted title and text, and upstream failures.
 - `webhook_handlers.go`: Webhook event handlers for GitHub and GitLab webhook delivery.
 - `webhook_handlers_test.go`: Tests for GitHub webhook event handlers.

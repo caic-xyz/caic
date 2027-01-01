@@ -1,4 +1,4 @@
-// Tests and benchmarks external voice gateway token minting.
+// Tests the effective voice gateway mode, and tests and benchmarks external voice gateway token minting.
 
 package server
 
@@ -15,6 +15,7 @@ import (
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
+	"github.com/gomodedev/gomode/voicegateway/voicertc"
 )
 
 type fakeVoiceTokenIssuer struct {
@@ -55,6 +56,44 @@ func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voicegate
 		}
 	}
 	return w, service
+}
+
+func TestEffectiveVoiceGatewayMode(t *testing.T) {
+	t.Parallel()
+	t.Run("default disabled", func(t *testing.T) {
+		t.Parallel()
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{}, nil)
+		if got != VoiceGatewayModeDisabled {
+			t.Fatalf("Mode = %q, want disabled", got)
+		}
+	})
+
+	t.Run("external", func(t *testing.T) {
+		t.Parallel()
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{
+			Mode: VoiceGatewayModeExternal,
+			URL:  "https://voice.example.com",
+		}, nil)
+		if got != VoiceGatewayModeExternal {
+			t.Fatalf("Mode = %q, want external", got)
+		}
+	})
+
+	t.Run("embedded", func(t *testing.T) {
+		t.Parallel()
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{})
+		if got != VoiceGatewayModeEmbedded {
+			t.Fatalf("Mode = %q, want embedded", got)
+		}
+	})
+
+	t.Run("embedded without a bridge", func(t *testing.T) {
+		t.Parallel()
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, nil)
+		if got != VoiceGatewayModeDisabled {
+			t.Fatalf("Mode = %q, want disabled", got)
+		}
+	})
 }
 
 func TestVoiceTokenHandlerOAuth(t *testing.T) {

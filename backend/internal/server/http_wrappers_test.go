@@ -31,6 +31,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -435,6 +436,22 @@ func TestToDTO(t *testing.T) {
 		orig := errors.New("boom")
 		if got := toDTO(orig); !errors.Is(got, orig) {
 			t.Errorf("toDTO = %v, want the error unchanged", got)
+		}
+	})
+}
+
+func TestUserIDFromCtx(t *testing.T) {
+	t.Parallel()
+	t.Run("local operator", func(t *testing.T) {
+		t.Parallel()
+		if got := userIDFromCtx(localOperatorContext(t.Context())); got != "default" {
+			t.Errorf("user ID = %q, want default", got)
+		}
+	})
+	t.Run("account", func(t *testing.T) {
+		t.Parallel()
+		if got := userIDFromCtx(auth.NewContext(t.Context(), &auth.User{ID: "usr_1"})); got != "usr_1" {
+			t.Errorf("user ID = %q, want usr_1", got)
 		}
 	})
 }

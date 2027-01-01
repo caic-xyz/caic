@@ -1,4 +1,4 @@
-// Tests release controls, server configuration, API parity, preferences, runtime mappings, and operation latency.
+// Tests release controls, server configuration, repository clones and lists, API parity, preferences, runtime mappings, and operation latency.
 
 package server
 
@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -18,15 +21,22 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	agentbackends "github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
+	"github.com/caic-xyz/caic/backend/internal/repo"
+	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
+	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
+	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
+	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/metrics"
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/maruel/apisdkgen/apidto"
@@ -403,6 +413,153 @@ func TestServerHandlers(t *testing.T) {
 			t.Fatalf("omitted setting should preserve opt-out: preferences = %+v, error = %v", got, err)
 		}
 	})
+	t.Run("cloneRepo", func(t *testing.T) {
+		t.Parallel()
+
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			source := initCloneSourceRepo(t)
+			s := newCheckoutConstructionTestServer(t, root)
+
+			clonedRepo, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: source, Path: "./cloned"})
+			if err != nil {
+				t.Fatalf("cloneRepo: %v", err)
+			}
+			if clonedRepo.Path != "cloned" {
+				t.Fatalf("repo path = %q, want cloned", clonedRepo.Path)
+			}
+			checkout, ok := s.taskMgr.Checkouts.Checkout("cloned")
+			if !ok {
+				t.Fatal("cloned checkout not registered")
+			}
+			if checkout.RelPath != "cloned" {
+				t.Fatalf("RelPath = %q, want cloned", checkout.RelPath)
+			}
+			if checkout.Dir != filepath.Join(root, "cloned") {
+				t.Fatalf("Dir = %q, want cloned path", checkout.Dir)
+			}
+			if len(s.taskMgr.Backends) == 0 {
+				t.Fatal("manager backends were not initialized")
+			}
+
+			if got := s.checkouts.Repositories(); len(got) != 1 {
+				t.Fatalf("repo registry after watcher sync = %+v, want one cloned repo", got)
+			}
+			after, ok := s.taskMgr.Checkouts.Checkout("cloned")
+			if !ok {
+				t.Fatal("checkout disappeared after watcher sync")
+			}
+			if after != checkout {
+				t.Fatal("watcher replaced an already registered clone checkout")
+			}
+		})
+
+		t.Run("error/cleans partial clone", func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			parent := initCloneSourceRepo(t)
+			submodule := initCloneSourceRepo(t)
+			runServerGit(t, parent, "-c", "protocol.file.allow=always", "submodule", "add", submodule, "deps/sub")
+			runServerGit(t, parent, "commit", "-m", "add submodule")
+			if err := os.RemoveAll(submodule); err != nil {
+				t.Fatalf("remove submodule source: %v", err)
+			}
+			s := newCheckoutConstructionTestServer(t, root)
+
+			if _, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: parent, Path: "broken"}); err == nil {
+				t.Fatal("cloneRepo succeeded, want submodule clone failure")
+			}
+			if _, err := os.Stat(filepath.Join(root, "broken")); !os.IsNotExist(err) {
+				t.Fatalf("partial clone path still exists: %v", err)
+			}
+			if got := s.checkouts.Repositories(); len(got) != 0 {
+				t.Fatalf("repo registry = %+v, want empty after failed clone", got)
+			}
+			if _, ok := s.taskMgr.Checkouts.Checkout("broken"); ok {
+				t.Fatal("failed clone registered an checkout")
+			}
+		})
+
+		t.Run("error/path conflicts have a retryable code", func(t *testing.T) {
+			t.Parallel()
+			tests := []struct {
+				name  string
+				setup func(*testing.T, *testRouter, string)
+			}{
+				{
+					name: "existing directory",
+					setup: func(t *testing.T, _ *testRouter, root string) {
+						if err := os.Mkdir(filepath.Join(root, "taken"), 0o750); err != nil {
+							t.Fatalf("make existing clone directory: %v", err)
+						}
+					},
+				},
+				{
+					name: "registered relative path",
+					setup: func(t *testing.T, s *testRouter, root string) {
+						registerRouterCheckout(t, s.checkouts, "taken", &repo.Checkout{Dir: filepath.Join(root, "other")})
+					},
+				},
+				{
+					name: "basename collision",
+					setup: func(t *testing.T, s *testRouter, root string) {
+						registerRouterCheckout(t, s.checkouts, "other/taken", &repo.Checkout{Dir: filepath.Join(root, "other")})
+					},
+				},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+					root := t.TempDir()
+					s := newCheckoutConstructionTestServer(t, root)
+					tt.setup(t, s, root)
+
+					_, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: "https://example.com/repo.git", Path: "taken"})
+					apiErr, ok := errors.AsType[*api.Error](err)
+					if !ok {
+						t.Fatalf("error = %v, want *api.Error", err)
+					}
+					if apiErr.Status != http.StatusConflict {
+						t.Errorf("status = %d, want %d", apiErr.Status, http.StatusConflict)
+					}
+					if apiErr.Code != api.CodeRepositoryPathConflict {
+						t.Errorf("code = %q, want %q", apiErr.Code, api.CodeRepositoryPathConflict)
+					}
+				})
+			}
+		})
+	})
+	t.Run("listRepos", func(t *testing.T) {
+		t.Parallel()
+		s := newTestRouter(t, nil)
+		repositories := repo.NewRegistry()
+		registerRouterCheckout(t, repositories, "org/repoA", &repo.Checkout{Dir: "/src/org/repoA", BaseBranch: "main"})
+		registerRouterCheckout(t, repositories, "repoB", &repo.Checkout{Dir: "/src/repoB", BaseBranch: "develop"})
+		s.checkouts = repositories
+		s.serverHandlers.checkouts = repositories
+
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v2/server/repos", http.NoBody)
+		w := httptest.NewRecorder()
+		handle(s.serverHandlers.listRepos)(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+		}
+		var repoList []v2.Repo
+		if err := json.UnmarshalRead(w.Body, &repoList); err != nil {
+			t.Fatal(err)
+		}
+		if len(repoList) != 2 {
+			t.Fatalf("len = %d, want 2", len(repoList))
+		}
+		if repoList[0].Path != "org/repoA" {
+			t.Errorf("repos[0].Path = %q, want %q", repoList[0].Path, "org/repoA")
+		}
+		if repoList[1].BaseBranch.Name != "develop" {
+			t.Errorf("repos[1].BaseBranch = %q, want %q", repoList[1].BaseBranch.Name, "develop")
+		}
+	})
 }
 
 func TestSettingsMountsResolveContainerPaths(t *testing.T) {
@@ -733,4 +890,72 @@ func TestGetMetrics(t *testing.T) {
 			t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 		}
 	})
+}
+
+func newCheckoutConstructionTestServer(t *testing.T, root string) *testRouter {
+	harnessEnv := map[string][]string{string(harness.Codex): {"CODEX_HOME=/tmp/codex"}}
+	backend := &mdruntime.Backend{HarnessEnv: harnessEnv}
+	runtimeRouter := newTestRuntime(t, backend)
+	backends := map[harness.Name]agent.Backend{harness.Codex: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}, {ID: "m2"}}}}}
+	logDir := filepath.Join(t.TempDir(), "tasks")
+	checkoutRegistry := repo.NewRegistry()
+	authStore := auth.NewLocalStore()
+	taskMgr := newTestTaskManager(t, taskmgr.Config{
+		OwnerPolicy: authStore,
+		ServerCtx:   t.Context(),
+		LogStore:    taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
+		Runtimes:    runtimeRouter,
+		Backends:    backends,
+		HarnessEnv:  harnessEnv,
+		Checkouts:   checkoutRegistry,
+	})
+	repoStatus := ci.NewRepoStatusStore()
+	prefs := newTestPrefs(t)
+	s, err := New(t.Context(), logtest.New(t), Dependencies{
+		Checkouts:       checkoutRegistry,
+		CheckoutRoot:    root,
+		RepoStatus:      repoStatus,
+		Runtimes:        runtimeRouter,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: t.TempDir(),
+		Preferences:     prefs,
+		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		Warnings:        NewWarningStore(taskMgr),
+		Caches:          NewCacheStore(logtest.New(t)),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     newTestUsageRollup(t),
+		Tailscale:       newTestTailscale(t),
+		AuthStore:       authStore,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return &testRouter{Router: s, taskMgr: taskMgr, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs}
+}
+
+func initCloneSourceRepo(t *testing.T) string {
+	repoPath := filepath.Join(t.TempDir(), "source")
+	runServerGit(t, "", "init", repoPath)
+	runServerGit(t, repoPath, "config", "user.email", "test@example.com")
+	runServerGit(t, repoPath, "config", "user.name", "Test User")
+	if err := os.WriteFile(filepath.Join(repoPath, "README.md"), []byte("hello\n"), 0o600); err != nil {
+		t.Fatalf("write README: %v", err)
+	}
+	runServerGit(t, repoPath, "add", "README.md")
+	runServerGit(t, repoPath, "commit", "-m", "init")
+	runServerGit(t, repoPath, "branch", "-M", "main")
+	return repoPath
+}
+
+func runServerGit(t *testing.T, dir string, args ...string) {
+	cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // test-only fixed arguments and temp paths
+	cmd.Dir = dir
+	if cmd.Dir == "" {
+		cmd.Dir = t.TempDir()
+	}
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
 }

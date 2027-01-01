@@ -2016,7 +2016,7 @@ func TestMCPTools(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(root, "taken"), 0o750); err != nil {
 			t.Fatalf("make existing clone directory: %v", err)
 		}
-		s := newCheckoutConstructionTestServer(t, root).server
+		s := newCheckoutConstructionTestServer(t, root)
 		registry := &mcpTools{serverConfig: s.serverHandlers}
 
 		result := registry.handleCloneRepo(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.CloneRepoArgs]{Arguments: mcpschema.CloneRepoArgs{URL: "https://example.com/repo.git", Path: "taken"}})
