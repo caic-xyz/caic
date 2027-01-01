@@ -67,7 +67,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `server_update.go`: Progress of a requested server update, broadcast to the task-list event streams.
 - `server_update_test.go`: Server update states, joined requests, and administrator-only event delivery.
 - `skills/tasks/SKILL.md`: MCP Skills task-management instructions for caic's task and repository tools.
-- `static.go`: Serves embedded precompressed assets and caches streamed transcoded variants.
+- `static.go`: Serves embedded precompressed assets, caches streamed transcoded variants, and sets process-wide content types.
 - `static_test.go`: Tests and benchmarks static file serving, streamed asset transcoding, failure atomicity, and concurrent variant caching.
 - `system_stats.go`: Samples machine resources according to task activity and publishes retained CPU and memory pressure.
 - `system_stats_test.go`: Tests activity-driven host sampling, bounded history, pressure, shared health updates, and scoped access.

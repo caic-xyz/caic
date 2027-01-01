@@ -1,4 +1,4 @@
-// Serves embedded precompressed assets and caches streamed transcoded variants.
+// Serves embedded precompressed assets, caches streamed transcoded variants, and sets process-wide content types.
 
 package server
 
@@ -27,6 +27,28 @@ import (
 
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
+
+// init overrides the process-wide type of each extension of a frontend build.
+// The operating system's types take precedence over the defaults of the mime
+// package, and a program can change them in the Windows registry. Browsers
+// refuse a script or a style that has a type such as text/plain.
+func init() {
+	if err := errors.Join(
+		mime.AddExtensionType(".bcmap", "application/octet-stream"),
+		mime.AddExtensionType(".css", "text/css; charset=utf-8"),
+		mime.AddExtensionType(".html", "text/html; charset=utf-8"),
+		mime.AddExtensionType(".js", "text/javascript; charset=utf-8"),
+		mime.AddExtensionType(".json", "application/json"),
+		mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8"),
+		mime.AddExtensionType(".pfb", "application/octet-stream"),
+		mime.AddExtensionType(".png", "image/png"),
+		mime.AddExtensionType(".svg", "image/svg+xml"),
+		mime.AddExtensionType(".ttf", "font/ttf"),
+		mime.AddExtensionType(".wasm", "application/wasm"),
+	); err != nil {
+		panic(err)
+	}
+}
 
 // transcodeEntry holds a lazily-computed transcoded variant.
 type transcodeEntry struct {
@@ -64,9 +86,6 @@ func (s *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ct := mime.TypeByExtension(filepath.Ext(clean))
-	if ct == "" {
-		ct = "application/octet-stream"
-	}
 
 	w.Header().Set("Vary", "Accept-Encoding")
 	enc, ok := negotiateEncoding(strings.Join(r.Header.Values("Accept-Encoding"), ","), []string{"br", "zstd", "gzip", "identity"})
@@ -95,7 +114,6 @@ func (s *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if enc != "identity" {
 		w.Header().Set("Content-Encoding", enc)
 	}
-	w.Header().Set("Vary", "Accept-Encoding")
 	setStaticCacheControl(w, clean)
 	if !strings.HasPrefix(clean, "assets/") {
 		if tag := s.etag(clean); tag != "" {
@@ -226,7 +244,6 @@ func serveBrotli(w http.ResponseWriter, r *http.Request, dist fs.FS, clean, ct s
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Encoding", "br")
 	w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
-	w.Header().Set("Vary", "Accept-Encoding")
 	setStaticCacheControl(w, clean)
 	rs, ok := f.(io.ReadSeeker)
 	if !ok {
@@ -247,7 +264,6 @@ func serveIndexWithBootstrap(w http.ResponseWriter, cache *sync.Map, dist fs.FS,
 	}
 	body := injectIntoHead(html, snippet)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Vary", "Accept-Encoding")
 	setStaticCacheControl(w, "index.html")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)

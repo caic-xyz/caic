@@ -10,11 +10,14 @@ import (
 	"io"
 	"io/fs"
 	"math/rand/v2"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +28,7 @@ import (
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/caic-xyz/caic/backend/frontend"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
@@ -387,6 +391,44 @@ func TestSpaHandler(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestMIMETypes checks the types against a system that declares others, such as Windows, and that they cover the build.
+func TestMIMETypes(t *testing.T) {
+	t.Parallel()
+
+	types := []struct {
+		ext, want string
+	}{
+		{".bcmap", "application/octet-stream"},
+		{".css", "text/css; charset=utf-8"},
+		{".html", "text/html; charset=utf-8"},
+		{".js", "text/javascript; charset=utf-8"},
+		{".json", "application/json"},
+		{".mjs", "text/javascript; charset=utf-8"},
+		{".pfb", "application/octet-stream"},
+		{".png", "image/png"},
+		{".svg", "image/svg+xml"},
+		{".ttf", "font/ttf"},
+		{".wasm", "application/wasm"},
+	}
+	for _, test := range types {
+		if got := mime.TypeByExtension(test.ext); got != test.want {
+			t.Errorf("%s has type %q, want %q", test.ext, got, test.want)
+		}
+	}
+	err := fs.WalkDir(frontend.Files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			ext := path.Ext(strings.TrimSuffix(name, ".br"))
+			if !slices.ContainsFunc(types, func(t struct{ ext, want string }) bool { return t.ext == ext }) {
+				t.Errorf("init and this test lack the extension of %s", name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFrontendBuild(t *testing.T) {
