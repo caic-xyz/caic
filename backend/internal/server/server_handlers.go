@@ -701,7 +701,7 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	var remote string
 	var kind forge.Kind
 	if info.Repository != nil {
-		remote = info.Repository.Remote
+		remote = info.Repository.WebURL()
 		kind = info.Repository.ForgeKind
 	}
 	forgeKind, err := apiconv.RepoForge(kind)
@@ -712,7 +712,7 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 		Path:       info.RelPath,
 		Branch:     info.BaseBranch,
 		BaseBranch: v2.BranchInfo{Name: info.BaseBranch, Remote: info.BaseBranchRemote},
-		RemoteURL:  git.RemoteToHTTPS(remote),
+		RemoteURL:  remote,
 		Forge:      forgeKind,
 	}, nil
 }
@@ -822,7 +822,7 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 	var remote string
 	var kind forge.Kind
 	if checkout.Repository != nil {
-		remote = checkout.Repository.Remote
+		remote = checkout.Repository.WebURL()
 		kind = checkout.Repository.ForgeKind
 	}
 	forgeKind, err := apiconv.RepoForge(kind)
@@ -833,7 +833,7 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 		Path:       checkout.RelPath,
 		Branch:     checkout.BaseBranch,
 		BaseBranch: v2.BranchInfo{Name: checkout.BaseBranch, Remote: checkout.BaseBranchRemote},
-		RemoteURL:  git.RemoteToHTTPS(remote),
+		RemoteURL:  remote,
 		Forge:      forgeKind,
 	}
 	if repoStatus != nil {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/maruel/ksid"
 
+	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
@@ -136,8 +137,6 @@ func (f *stubForge) FindPRByBranch(_ context.Context, _, _, _ string) (forge.PR,
 func (f *stubForge) PRURL(_, _ string, _ int) string         { return "" }
 func (f *stubForge) PRLabel(_ int) string                    { return "" }
 func (f *stubForge) CIJobURL(_, _ string, _, _ int64) string { return "" }
-func (f *stubForge) CIHomeURL(_ string) string               { return "" }
-func (f *stubForge) BranchCompareURL(_, _ string) string     { return "" }
 func (f *stubForge) Name() string                            { return "stub" }
 func (f *stubForge) GetJobLog(_ context.Context, _, _ string, _ int64, _ bool) (string, error) {
 	return "", nil
@@ -338,6 +337,25 @@ func TestHandleGitHubWebhookLogging(t *testing.T) {
 func TestHandleGitLabWebhook(t *testing.T) {
 	t.Parallel()
 	secret := []byte("gitlab-secret-xyz")
+
+	t.Run("merge request state of a subgroup project", func(t *testing.T) {
+		t.Parallel()
+		for state, want := range map[string]forge.PRState{"opened": forge.PRStateOpen, "closed": forge.PRStateClosed, "merged": forge.PRStateMerged} {
+			s := newTestRouter(t, nil)
+			s.webhooks.gitlabSecret = secret
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
+			tk.SetPR("group/sub", "app", 3)
+			s.insertTask(tk)
+			body := `{"object_attributes":{"iid":3,"state":"` + state + `"},"project":{"path_with_namespace":"group/sub/app"}}`
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", strings.NewReader(body))
+			req.Header.Set("X-Gitlab-Event", "Merge Request Hook")
+			req.Header.Set("X-Gitlab-Token", string(secret))
+			s.webhooks.HandleGitLab(httptest.NewRecorder(), req)
+			if got := tk.Snapshot().ForgePRState; got != want {
+				t.Errorf("state %q: task has %q, want %q", state, got, want)
+			}
+		}
+	})
 
 	// Terminal and running pipeline events are both acknowledged with 204.
 	for _, status := range []string{"success", "running"} {

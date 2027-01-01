@@ -15,11 +15,7 @@ import (
 
 func TestRegistry(t *testing.T) {
 	t.Parallel()
-	r := NewRegistry(fixedCredential{})
-	repository := r.RegisterRepository(Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "org", ForgeRepo: "app"})
-	if _, ok := r.RepositoryByForge("org", "app"); !ok {
-		t.Fatal("repository-only entry was not registered")
-	}
+	r := NewRegistry(fixedCredential{}, forge.DefaultGitLabURL)
 	c := &Checkout{Dir: "/repos/app", RelPath: "app", Repository: &Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "ORG", ForgeRepo: "APP"}}
 	changed := r.Changed()
 	if err := r.RegisterCheckout(c); err != nil {
@@ -33,7 +29,8 @@ func TestRegistry(t *testing.T) {
 	if c.credentials != (fixedCredential{}) {
 		t.Fatalf("registered checkout has credential source %#v, want that of the registry", c.credentials)
 	}
-	second := &Checkout{Dir: "/repos/app-copy", RelPath: "app-copy", Repository: &Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "ORG", ForgeRepo: "APP"}}
+	repository := c.Repository
+	second := &Checkout{Dir: "/repos/app-copy", RelPath: "app-copy", Repository: &Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "org", ForgeRepo: "app"}}
 	if err := r.RegisterCheckout(second); err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +49,6 @@ func TestRegistry(t *testing.T) {
 	}
 	if _, ok := r.Checkout("app"); ok {
 		t.Fatal("checkout remains after UnregisterCheckout")
-	}
-	if got := r.Repositories(); len(got) != 1 || got[0] != repository {
-		t.Fatalf("Repositories() = %#v", got)
 	}
 	if got := slices.Collect(r.Checkouts()); len(got) != 1 || got[0] != second || got[0].Repository != repository {
 		t.Fatalf("Checkouts() after removal = %#v", got)
@@ -89,7 +83,7 @@ func TestRegistry(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					dir := filepath.Join(t.TempDir(), "app")
-					_, err := NewRegistry(NoCredentialSource()).Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
+					_, err := NewRegistry(NoCredentialSource(), forge.DefaultGitLabURL).Clone(t.Context(), logtest.New(t), tc.url, dir, 0)
 					if failed, ok := errors.AsType[*RemoteError](err); !ok || failed.Failure != tc.want {
 						t.Fatalf("error = %v, want %s", err, tc.want)
 					}
@@ -102,7 +96,7 @@ func TestRegistry(t *testing.T) {
 	})
 	t.Run("UsesSSH", func(t *testing.T) {
 		t.Parallel()
-		r := NewRegistry(NoCredentialSource())
+		r := NewRegistry(NoCredentialSource(), forge.DefaultGitLabURL)
 		add := func(name, remote string, kind forge.Kind) {
 			c := &Checkout{Dir: "/repos/" + name, RelPath: name, Repository: &Repository{Remote: remote, ForgeKind: kind, ForgeOwner: "org", ForgeRepo: name}}
 			if err := r.RegisterCheckout(c); err != nil {

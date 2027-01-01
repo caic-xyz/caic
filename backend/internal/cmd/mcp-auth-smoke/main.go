@@ -25,6 +25,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/repo"
@@ -182,11 +183,11 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 		return "", "", nil, err
 	}
 	stateLog := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	store, err := auth.Open(ctx, stateLog, filepath.Join(stateDir, "users.json"), "")
+	store, err := auth.Open(ctx, stateLog, filepath.Join(stateDir, "users.json"), "", forge.DefaultGitLabURL)
 	if err != nil {
 		return "", "", nil, err
 	}
-	checkoutRegistry := repo.NewRegistry(repo.NoCredentialSource())
+	checkoutRegistry := repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
 		OwnerPolicy:         store,
 		ServerCtx:           ctx,
@@ -225,7 +226,7 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 		HistorySpoolDir: filepath.Join(stateDir, "history"),
 		Preferences:     prefs,
 		IPGeoChecker:    checker,
-		ForgeMgr:        forgemgr.New(slog.New(slog.NewTextHandler(os.Stderr, nil)), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		ForgeMgr:        forgemgr.New(slog.New(slog.NewTextHandler(os.Stderr, nil)), "", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource()),
 		Warnings:        server.NewWarningStore(taskMgr),
 		Caches:          server.NewCacheStore(slog.New(slog.NewTextHandler(os.Stderr, nil))),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),

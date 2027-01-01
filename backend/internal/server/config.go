@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -154,8 +156,13 @@ type GitLabConfig struct {
 	OAuthClientID     string // OAuth app client ID; mutually exclusive with Token
 	OAuthClientSecret string
 	OAuthAllowedUsers []string // if set, restricts login to these users; empty allows any
-	URL               string   // default "https://gitlab.com"
+	URL               string   // The only instance that caic recognizes; empty is [forge.DefaultGitLabURL].
 	WebhookSecret     []byte   // X-Gitlab-Token secret; enables POST /webhooks/gitlab
+}
+
+// BaseURL returns the address of the GitLab instance, without a trailing slash.
+func (c *GitLabConfig) BaseURL() string {
+	return strings.TrimSuffix(cmp.Or(c.URL, forge.DefaultGitLabURL), "/")
 }
 
 // Validate returns an error if the GitLab configuration is invalid.

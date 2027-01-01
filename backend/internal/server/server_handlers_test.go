@@ -66,7 +66,7 @@ func TestServerHandlers(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := newCheckoutConstructionTestServer(t, root)
-			s.serverHandlers.forgeMgr = forgemgr.New(logtest.New(t), "", "", nil, githubLogin{})
+			s.serverHandlers.forgeMgr = forgemgr.New(logtest.New(t), "", forge.DefaultGitLabURL, "", nil, githubLogin{})
 			check(t, s, api.CodeRepositoryPathConflict)
 		})
 	})
@@ -468,8 +468,8 @@ func TestServerHandlers(t *testing.T) {
 				t.Fatal("manager backends were not initialized")
 			}
 
-			if got := s.checkouts.Repositories(); len(got) != 1 {
-				t.Fatalf("repo registry after watcher sync = %+v, want one cloned repo", got)
+			if got := slices.Collect(s.checkouts.Checkouts()); len(got) != 1 {
+				t.Fatalf("checkouts after watcher sync = %+v, want one cloned repo", got)
 			}
 			after, ok := s.taskMgr.Checkouts.Checkout("cloned")
 			if !ok {
@@ -497,9 +497,6 @@ func TestServerHandlers(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(root, "broken")); !os.IsNotExist(err) {
 				t.Fatalf("partial clone path still exists: %v", err)
-			}
-			if got := s.checkouts.Repositories(); len(got) != 0 {
-				t.Fatalf("repo registry = %+v, want empty after failed clone", got)
 			}
 			if _, ok := s.taskMgr.Checkouts.Checkout("broken"); ok {
 				t.Fatal("failed clone registered an checkout")
@@ -558,7 +555,7 @@ func TestServerHandlers(t *testing.T) {
 	t.Run("listRepos", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		repositories := repo.NewRegistry(repo.NoCredentialSource())
+		repositories := repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 		registerRouterCheckout(t, repositories, "org/repoA", &repo.Checkout{Dir: "/src/org/repoA", BaseBranch: "main"})
 		registerRouterCheckout(t, repositories, "repoB", &repo.Checkout{Dir: "/src/repoB", BaseBranch: "develop"})
 		s.checkouts = repositories
@@ -822,7 +819,7 @@ func TestServerUpdates(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		h := s.serverHandlers
-		h.forgeMgr = forgemgr.New(h.log, "fixture-token", "", nil, forgemgr.NoOAuthTokenSource())
+		h.forgeMgr = forgemgr.New(h.log, "fixture-token", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource())
 		u, err := autoupdate.New(autoupdate.Config{
 			Repository: "caic-xyz/caic", CurrentVersion: autoupdate.Version(), Binary: "caic", Log: logtest.New(t),
 			ArchiveName: func(string) string { return "caic.tar.gz" },
@@ -848,7 +845,7 @@ func TestServerUpdates(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		h := s.serverHandlers
-		h.forgeMgr = forgemgr.New(h.log, "fixture-token", "", nil, forgemgr.NoOAuthTokenSource())
+		h.forgeMgr = forgemgr.New(h.log, "fixture-token", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource())
 		// Display fixtures must never turn development binaries into eligible releases.
 		h.version = "0.0.0"
 		var requests atomic.Int32

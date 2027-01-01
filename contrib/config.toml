@@ -204,8 +204,9 @@
 # Choose one of PAT (token) or OAuth.
 
 [gitlab]
-# GitLab instance URL. Empty targets gitlab.com (the REST API always does); set
-# only for self-hosted OAuth login.
+# GitLab instance for login, merge requests, CI, and webhooks. Empty is
+# gitlab.com. caic supports one: once set, it treats gitlab.com repositories as
+# plain Git remotes.
 #url = ""  # e.g. "https://gitlab.example.com"
 
 # Shared secret for webhook verification.
@@ -213,7 +214,7 @@
 #webhook_secret = ""
 
 # PAT — single-user / headless, mutually exclusive with OAuth. Scope: api.
-# Create at https://gitlab.com/-/user_settings/personal_access_tokens
+# Create at /-/user_settings/personal_access_tokens on your GitLab instance.
 # Required scope: api
 [gitlab.pat]
 #token = ""  # e.g. "glpat-..."

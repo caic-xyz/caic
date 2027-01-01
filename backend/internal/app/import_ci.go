@@ -45,6 +45,7 @@ func (w *importedTaskWiring) WireCIMonitoring(ctx context.Context, entry *taskmg
 			log.InfoContext(ctx, "skipping CI monitor; PR head SHA unavailable", "branch", primary.Branch, "repo", primary.Name, "err", err)
 			return
 		}
+		w.taskMgr.NotifyTaskUpdate(t.ID)
 		log.InfoContext(ctx, "starting CI monitor", "branch", primary.Branch, "sha", sha)
 		w.taskMgr.SetTaskMonitorBranch(entry, primary.Branch)
 		w.ciService.MonitorCI(ctx, entry, f, checkout.Repository.ForgeOwner, checkout.Repository.ForgeRepo, sha)
@@ -72,7 +73,8 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 		log.ErrorContext(ctx, "associate external PR failed", "err", err)
 		return
 	}
-	w.taskMgr.NotifyTaskUpdate(entry.Task().ID)
+	t.SetPRState(pr.State)
+	w.taskMgr.NotifyTaskUpdate(t.ID)
 	sha := pr.HeadSHA
 	if sha == "" {
 		var err error
@@ -95,6 +97,7 @@ func importedHeadSHA(ctx context.Context, f forge.Forge, entry *taskmgr.Entry, r
 				return "", err
 			}
 		}
+		entry.Task().SetPRState(pr.State)
 		return pr.HeadSHA, nil
 	}
 	sha, err := f.GetDefaultBranchSHA(ctx, repository.ForgeOwner, repository.ForgeRepo, branch)

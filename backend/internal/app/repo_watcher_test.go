@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
@@ -120,7 +121,7 @@ func TestRepoWatcher(t *testing.T) {
 		}
 		initRepo(nested)
 		log := logtest.New(t)
-		registry := repo.NewRegistry(repo.NoCredentialSource())
+		registry := repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 		router, err := runtime.NewRouter([]runtime.System{&runtimetest.FakeSystem{}}, metrics.Nop{})
 		if err != nil {
 			t.Fatal(err)
@@ -164,7 +165,7 @@ func TestRepoWatcher(t *testing.T) {
 					outer = filepath.Join(root, "group", "outer")
 				}
 				log := logtest.New(t)
-				registry := repo.NewRegistry(repo.NoCredentialSource())
+				registry := repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 				for _, dir := range []string{outer, filepath.Join(outer, "nested"), filepath.Join(outer, "src", "nested"), t.TempDir()} {
 					cmd := exec.CommandContext(t.Context(), "git", "init", dir) //nolint:gosec // Initializes a Git fixture in a private test directory.
 					if out, err := cmd.CombinedOutput(); err != nil {

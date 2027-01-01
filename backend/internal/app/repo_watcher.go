@@ -95,7 +95,7 @@ func (w *repoWatcher) register(ctx context.Context, abs string) {
 		w.log.WarnContext(ctx, "runtime instance list incomplete; branch numbering may collide with a running container", "path", abs, "err", err)
 	}
 	liveBranches := repo.LiveBranchesByRoot(instances)[abs]
-	checkout, err := repo.DiscoverCheckout(ctx, w.log.With("path", abs), abs, liveBranches)
+	checkout, err := w.checkouts.DiscoverCheckout(ctx, w.log.With("path", abs), abs, liveBranches)
 	if err != nil {
 		w.log.WarnContext(ctx, "new repo: discovery failed", "path", abs, "err", err)
 		return

@@ -167,9 +167,15 @@ func TestClient(t *testing.T) {
 		}
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
-			pr, err := serve(t, `[{"number":7,"head":{"sha":"abc"}}]`).FindPRByBranch(t.Context(), "ada", "app", "fix/a&b")
-			if want := (forge.PR{Number: 7, HeadSHA: "abc"}); err != nil || pr != want {
-				t.Fatalf("pull request = %+v, %v, want %+v", pr, err, want)
+			for fields, state := range map[string]forge.PRState{
+				`"state":"open","merged_at":null`:                     forge.PRStateOpen,
+				`"state":"closed","merged_at":null`:                   forge.PRStateClosed,
+				`"state":"closed","merged_at":"2026-01-02T03:04:05Z"`: forge.PRStateMerged,
+			} {
+				pr, err := serve(t, `[{"number":7,"head":{"sha":"abc"},`+fields+`}]`).FindPRByBranch(t.Context(), "ada", "app", "fix/a&b")
+				if want := (forge.PR{Number: 7, HeadSHA: "abc", State: state}); err != nil || pr != want {
+					t.Errorf("pull request = %+v, %v, want %+v", pr, err, want)
+				}
 			}
 		})
 		t.Run("error", func(t *testing.T) {

@@ -58,6 +58,7 @@ type Manager struct {
 	// Immutable.
 	log         *slog.Logger
 	githubToken string
+	gitlabURL   string
 	gitlabToken string
 	oauthTokens OAuthTokenSource
 
@@ -75,9 +76,9 @@ type Manager struct {
 	githubUninstalled    map[string]struct{} // "owner/repo" (lowercase) that the app cannot access; ignored once the owner has an ID
 }
 
-// New creates a forge manager for configured forge tokens, an optional GitHub
-// App client, and a user-scoped OAuth token source.
-func New(log *slog.Logger, githubToken, gitlabToken string, githubApp GitHubAppClient, oauthTokens OAuthTokenSource) *Manager {
+// New creates a forge manager for configured forge tokens, the GitLab instance at
+// gitlabURL, an optional GitHub App client, and a user-scoped OAuth token source.
+func New(log *slog.Logger, githubToken, gitlabURL, gitlabToken string, githubApp GitHubAppClient, oauthTokens OAuthTokenSource) *Manager {
 	if log == nil {
 		panic("logger is required")
 	}
@@ -87,6 +88,7 @@ func New(log *slog.Logger, githubToken, gitlabToken string, githubApp GitHubAppC
 	return &Manager{
 		log:                  log.With("cmp", "forgemgr"),
 		githubToken:          githubToken,
+		gitlabURL:            gitlabURL,
 		gitlabToken:          gitlabToken,
 		githubApp:            githubApp,
 		oauthTokens:          oauthTokens,
@@ -179,10 +181,10 @@ func (m *Manager) ForgeFor(ctx context.Context, kind forge.Kind) forge.Forge {
 		}
 	case forge.KindGitLab:
 		if token, ok := m.oauthTokens.TokenFor(ctx, kind); ok && token.AccessToken != "" {
-			return gitlab.NewClient(token.AccessToken, m.gitlabOAuthThrottle(token.UserID))
+			return gitlab.NewClient(m.gitlabURL, token.AccessToken, m.gitlabOAuthThrottle(token.UserID))
 		}
 		if m.gitlabToken != "" {
-			return gitlab.NewClient(m.gitlabToken, m.gitlabPATThrottle)
+			return gitlab.NewClient(m.gitlabURL, m.gitlabToken, m.gitlabPATThrottle)
 		}
 	}
 	return nil

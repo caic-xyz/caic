@@ -15,6 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
@@ -37,9 +38,9 @@ func TestCIAdapter(t *testing.T) {
 			t.Fatal(err)
 		}
 		root := t.TempDir()
-		checkouts := repo.NewRegistry(repo.NoCredentialSource())
+		checkouts := repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 		for _, name := range []string{"active", "other", "purged", "secondary", "shared", "unused"} {
-			r := checkouts.RegisterRepository(repo.Repository{Remote: "https://github.com/org/" + name, ForgeOwner: "org", ForgeRepo: name})
+			r := &repo.Repository{Remote: "https://github.com/org/" + name, ForgeOwner: "org", ForgeRepo: name}
 			if err := checkouts.RegisterCheckout(&repo.Checkout{RelPath: name, Dir: filepath.Join(root, name), Repository: r}); err != nil {
 				t.Fatal(err)
 			}

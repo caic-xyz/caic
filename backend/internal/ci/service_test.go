@@ -349,6 +349,23 @@ func TestService(t *testing.T) {
 		})
 	})
 
+	t.Run("merged pull request is not merged again", func(t *testing.T) {
+		t.Parallel()
+		_, entry, _, _ := ownedCIEntry(t)
+		client := &ownerMergeForge{}
+		cache, err := forgecache.Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(logtest.New(t), cache, nil, &notificationBackend{})
+		t.Cleanup(svc.Close)
+		entry.Task().SetPR("owner", "repo", 42)
+		entry.Task().SetPRState(forge.PRStateMerged)
+		svc.ApplyMonitorCIResult(t.Context(), entry, client, "owner", "repo", "abc", forgecache.Result{Status: forge.CIStatusSuccess})
+		if got := entry.Task().Snapshot().CIStatus; got != forge.CIStatusSuccess || client.merged {
+			t.Fatalf("CI status = %q, merged = %t", got, client.merged)
+		}
+	})
 	t.Run("disabled owner cannot merge", func(t *testing.T) {
 		t.Parallel()
 		_, entry, store, user := ownedCIEntry(t)
@@ -392,7 +409,7 @@ func TestService(t *testing.T) {
 				parsers := backends.Default("", nil)
 				manager, err := taskmgr.New(taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), ServerCtx: t.Context(), Log: log,
 					LogStore: history.NewStore(log, taskslog.NewStore(t.TempDir()), parsers),
-					Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Backends: parsers,
+					Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL), Backends: parsers,
 					Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
 				if err != nil {
 					t.Fatal(err)
@@ -548,7 +565,7 @@ func ownedCIEntry(t *testing.T) (*taskmgr.Manager, *taskmgr.Entry, *auth.Store, 
 }
 
 func ownedCIEntryWithPolicy(t *testing.T, policy func(*auth.Store) task.OwnerPolicy) (*taskmgr.Manager, *taskmgr.Entry, *auth.Store, auth.User) {
-	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +585,7 @@ func ownedCIEntryWithPolicy(t *testing.T, policy func(*auth.Store) task.OwnerPol
 	if policy != nil {
 		ownerPolicy = policy(store)
 	}
-	manager, err := taskmgr.New(taskmgr.Config{ServerCtx: t.Context(), Log: log, LogStore: logs, Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Backends: parsers, OwnerPolicy: ownerPolicy, Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
+	manager, err := taskmgr.New(taskmgr.Config{ServerCtx: t.Context(), Log: log, LogStore: logs, Runtimes: router, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL), Backends: parsers, OwnerPolicy: ownerPolicy, Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

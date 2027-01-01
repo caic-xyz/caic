@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -208,7 +209,7 @@ func TestRefreshHarnessModels(t *testing.T) {
 }
 
 func newModelRefreshTestManager(t testing.TB, router *runtime.Router, backends map[harness.Name]agent.Backend) *taskmgr.Manager {
-	return newTestTaskManager(t, taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), Runtimes: router, Backends: backends, Checkouts: repo.NewRegistry(repo.NoCredentialSource())})
+	return newTestTaskManager(t, taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), Runtimes: router, Backends: backends, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)})
 }
 
 func newModelRefreshRouter(t *testing.T, runtimeBackend testRuntimeBackend, inventory runtime.Inventory) *runtime.Router {

@@ -18,11 +18,14 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
+	"github.com/caic-xyz/md/git"
 )
 
 // Registry owns known repositories and their current local checkouts.
 type Registry struct {
-	credentials CredentialSource // Immutable.
+	// Immutable.
+	credentials CredentialSource
+	gitLabURL   string
 
 	mu           sync.Mutex
 	repositories map[string]*Repository
@@ -32,28 +35,18 @@ type Registry struct {
 
 // NewRegistry creates an empty repository registry. Its checkouts reach a remote
 // with a credential of the acting user when it denies access to those of the
-// server.
-func NewRegistry(credentials CredentialSource) *Registry {
+// server. gitLabURL is the GitLab instance whose projects it recognizes.
+func NewRegistry(credentials CredentialSource, gitLabURL string) *Registry {
 	if credentials == nil {
 		panic("credential source is required")
 	}
 	return &Registry{
 		credentials:  credentials,
+		gitLabURL:    gitLabURL,
 		repositories: make(map[string]*Repository),
 		checkouts:    make(map[string]*Checkout),
 		changed:      make(chan struct{}),
 	}
-}
-
-// RegisterRepository records a repository and returns its canonical identity.
-func (r *Registry) RegisterRepository(repository Repository) *Repository {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	registered, changed := r.registerRepositoryLocked(repository)
-	if changed {
-		r.notifyChangedLocked()
-	}
-	return registered
 }
 
 // Changed returns a channel that closes whenever known repository or checkout
@@ -74,20 +67,6 @@ func (r *Registry) RepositoryByForge(owner, name string) (*Repository, bool) {
 		}
 	}
 	return nil, false
-}
-
-// Repositories returns a snapshot of all known repositories.
-func (r *Registry) Repositories() []*Repository {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	repositories := make([]*Repository, 0, len(r.repositories))
-	for _, repository := range r.repositories {
-		repositories = append(repositories, repository)
-	}
-	slices.SortFunc(repositories, func(a, b *Repository) int {
-		return strings.Compare(a.key(), b.key())
-	})
-	return repositories
 }
 
 // Clone creates a local git checkout at dir, without registering it, and
@@ -117,7 +96,7 @@ func (r *Registry) Clone(ctx context.Context, log *slog.Logger, url, dir string,
 		return nil, fmt.Errorf("git clone: %w", err)
 	}
 	// A freshly cloned repo can't yet have a running container mapped to it.
-	checkout, err := DiscoverCheckout(ctx, log, dir, nil)
+	checkout, err := r.DiscoverCheckout(ctx, log, dir, nil)
 	if err == nil {
 		return checkout, nil
 	}
@@ -141,7 +120,7 @@ func (r *Registry) RegisterCheckout(checkout *Checkout) error {
 		}
 	}
 	if checkout.Repository != nil {
-		checkout.Repository, _ = r.registerRepositoryLocked(*checkout.Repository)
+		checkout.Repository = r.registerRepositoryLocked(checkout.Repository)
 	}
 	checkout.credentials = r.credentials
 	r.checkouts[checkout.RelPath] = checkout
@@ -209,13 +188,49 @@ func (r *Registry) UsesSSH(kind forge.Kind) bool {
 	return balance > 0
 }
 
-func (r *Registry) registerRepositoryLocked(repository Repository) (*Repository, bool) {
+// DiscoverCheckout reads a local checkout's git configuration. The returned
+// checkout has an unregistered repository identity when it has a remote.
+// liveBranches are branch names taken from currently running containers
+// mapped to dir; see [NewCheckout].
+func (r *Registry) DiscoverCheckout(ctx context.Context, log *slog.Logger, dir string, liveBranches []string) (*Checkout, error) {
+	gitCheckout := &git.Checkout{Root: dir, Logger: log}
+	remoteName, err := gitCheckout.DefaultRemote(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("determine default remote: %w", err)
+	}
+	branch, err := gitCheckout.DefaultBranch(ctx, remoteName)
+	if err != nil {
+		return nil, fmt.Errorf("determine default branch: %w", err)
+	}
+	remote := gitCheckout.RemoteOriginURL(ctx)
+	checkout, err := NewCheckout(ctx, log, dir, branch, liveBranches)
+	if err != nil {
+		return nil, fmt.Errorf("initialize checkout: %w", err)
+	}
+	if remote != "" {
+		kind, owner, name, err := forge.ParseRemoteURL(remote, r.gitLabURL)
+		if err != nil {
+			log.DebugContext(ctx, "unsupported forge remote", "err", err)
+		}
+		checkout.Repository = &Repository{Remote: remote, ForgeKind: kind, ForgeOwner: owner, ForgeRepo: name}
+		if kind == forge.KindGitLab {
+			// The remote can have the port of SSH instead of that of the site.
+			checkout.Repository.webURL = r.gitLabURL + "/" + owner + "/" + name
+		}
+	}
+	checkout.BaseBranchRemote = remoteName
+	return checkout, nil
+}
+
+// registerRepositoryLocked returns the known repository with the identity of
+// repository, which it records otherwise.
+func (r *Registry) registerRepositoryLocked(repository *Repository) *Repository {
 	key := repository.key()
 	if existing, ok := r.repositories[key]; ok {
-		return existing, false
+		return existing
 	}
-	r.repositories[key] = &repository
-	return &repository, true
+	r.repositories[key] = repository
+	return repository
 }
 
 func (r *Registry) notifyChangedLocked() {

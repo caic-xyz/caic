@@ -31,7 +31,7 @@ import (
 func TestAccountService(t *testing.T) {
 	t.Run("account roles for browser sessions and remote OAuth clients", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "github:root")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "github:root", "")
 		if err != nil {
 			t.Fatal(err)
 		}

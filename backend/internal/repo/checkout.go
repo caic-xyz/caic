@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/forge"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/md"
@@ -176,33 +175,6 @@ func NewCheckout(ctx context.Context, log *slog.Logger, dir, baseBranch string, 
 		return nil, err
 	}
 	checkout.nextID = highest + 1
-	return checkout, nil
-}
-
-// DiscoverCheckout reads a local checkout's git configuration. The returned
-// checkout has an unregistered repository identity when it has a remote.
-// liveBranches are branch names taken from currently running containers
-// mapped to dir; see [NewCheckout].
-func DiscoverCheckout(ctx context.Context, log *slog.Logger, dir string, liveBranches []string) (*Checkout, error) {
-	gitCheckout := &git.Checkout{Root: dir, Logger: log}
-	remoteName, err := gitCheckout.DefaultRemote(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("determine default remote: %w", err)
-	}
-	branch, err := gitCheckout.DefaultBranch(ctx, remoteName)
-	if err != nil {
-		return nil, fmt.Errorf("determine default branch: %w", err)
-	}
-	remote := gitCheckout.RemoteOriginURL(ctx)
-	checkout, err := NewCheckout(ctx, log, dir, branch, liveBranches)
-	if err != nil {
-		return nil, fmt.Errorf("initialize checkout: %w", err)
-	}
-	if remote != "" {
-		kind, owner, name := parseForgeRemote(ctx, log, remote)
-		checkout.Repository = &Repository{Remote: remote, ForgeKind: kind, ForgeOwner: owner, ForgeRepo: name}
-	}
-	checkout.BaseBranchRemote = remoteName
 	return checkout, nil
 }
 
@@ -503,17 +475,6 @@ func (w *Checkout) NextBranchSeq() int {
 	w.branchMu.Lock()
 	defer w.branchMu.Unlock()
 	return w.nextID
-}
-
-// ReserveBranchName reserves and returns the next branch name ("caic-N") without
-// touching git (under branchMu, ~µs). The branch itself is created later — by the
-// runtime when forking, or by FetchAndCreateBranch for a fresh task.
-func (w *Checkout) ReserveBranchName() string {
-	w.branchMu.Lock()
-	defer w.branchMu.Unlock()
-	name := fmt.Sprintf("caic-%d", w.nextID)
-	w.nextID++
-	return name
 }
 
 // ReserveBranchNumber reserves the exact branch name "caic-n" without touching
@@ -1339,12 +1300,4 @@ func cleanDiffRepoPrefix(raw string) string {
 		return ""
 	}
 	return path
-}
-
-func parseForgeRemote(ctx context.Context, log *slog.Logger, remote string) (kind forge.Kind, owner, repoName string) {
-	kind, owner, repoName, err := forge.ParseRemoteURL(remote)
-	if err != nil {
-		log.DebugContext(ctx, "unsupported forge remote", "remote", remote, "err", err)
-	}
-	return kind, owner, repoName
 }

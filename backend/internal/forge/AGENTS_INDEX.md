@@ -18,8 +18,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `github/github_test.go`: Tests GitHub check pagination, annotation retries, API errors, and job log extraction.
 - `github/webhook.go`: Signature verification and payload types for GitHub webhook events.
 - `github/webhook_test.go`: Tests for GitHub webhook signature verification.
-- `gitlab/gitlab.go`: GitLab REST client: merge requests, pipeline job statuses, MR, job and compare URLs
-- `gitlab/gitlab_test.go`: Tests streamed GitLab job excerpts and download read/close failures.
+- `gitlab/gitlab.go`: GitLab REST client: merge requests, pipeline job statuses, MR and job URLs
+- `gitlab/gitlab_test.go`: Tests the GitLab client against a stub instance, and streamed job excerpts.
 - `gitlab/webhook.go`: Payload types for GitLab webhook events.
 - `log_excerpt.go`: Bounded CI log excerpts retain failing-step diagnostics and head/tail context while streaming downloads.
 - `log_excerpt_test.go`: Tests bounded streamed CI excerpts, diagnostic selection, UTF-8 and source failures.

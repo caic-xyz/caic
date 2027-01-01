@@ -94,7 +94,7 @@ func TestCIHandlers(t *testing.T) {
 		t.Run("runner unavailable", func(t *testing.T) {
 			t.Parallel()
 			s := newTestRouter(t, nil)
-			s.ciHandlers.forgeMgr = forgemgr.New(logtest.New(t), "test-token", "", nil, forgemgr.NoOAuthTokenSource())
+			s.ciHandlers.forgeMgr = forgemgr.New(logtest.New(t), "test-token", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource())
 			checkout := newRouterTestCheckout(t.TempDir())
 			checkout.Repository = &repo.Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "acme", ForgeRepo: "project"}
 			registerRouterCheckout(t, s.checkouts, "project", checkout)
@@ -188,7 +188,7 @@ func TestCIHandlers(t *testing.T) {
 			t.Parallel()
 
 			s := newTestRouter(t, nil)
-			forgeManager := forgemgr.New(logtest.New(t), "test-token", "", nil, forgemgr.NoOAuthTokenSource())
+			forgeManager := forgemgr.New(logtest.New(t), "test-token", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource())
 			s.forgeMgr = forgeManager
 			s.ciHandlers.forgeMgr = forgeManager
 			checkout := newRouterTestCheckout(t.TempDir())

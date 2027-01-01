@@ -67,16 +67,19 @@ type Store struct {
 	sessions   []Session
 	bindings   map[string]map[*accountBinding]struct{}
 	superAdmin string
+	gitLabURL  string // Instance that issues the tokens of the GitLab users.
 }
 
 // Open loads identities and resolves superAdmin from an optional provider:account-id
 // selector. A disabled configured account requires operator recovery, not implicit re-enablement.
+// gitLabURL is the GitLab instance that signs users in; Open drops the tokens that
+// another one issued.
 //
 // Open rewrites a users or sessions file of an older version in the current
 // one, so released data does not keep the old version on disk until the next
 // change. A failed rewrite keeps the old file, which stays readable; Open logs
 // the failure to log and still returns the store.
-func Open(ctx context.Context, log *slog.Logger, path, superAdmin string) (*Store, error) {
+func Open(ctx context.Context, log *slog.Logger, path, superAdmin, gitLabURL string) (*Store, error) {
 	if log == nil {
 		return nil, errors.New("logger is required")
 	}
@@ -86,7 +89,7 @@ func Open(ctx context.Context, log *slog.Logger, path, superAdmin string) (*Stor
 	if err := ValidateSuperAdmin(superAdmin); err != nil {
 		return nil, err
 	}
-	f, oldUsers, err := loadUsersFile(path)
+	f, oldUsers, err := loadUsersFile(path, gitLabURL)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +106,7 @@ func Open(ctx context.Context, log *slog.Logger, path, superAdmin string) (*Stor
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{path: path, file: *f, sessions: sessions, bindings: make(map[string]map[*accountBinding]struct{}), superAdmin: superAdmin}
+	s := &Store{path: path, file: *f, sessions: sessions, bindings: make(map[string]map[*accountBinding]struct{}), superAdmin: superAdmin, gitLabURL: gitLabURL}
 	if oldUsers {
 		if err := s.saveUsersLocked(&s.file); err != nil {
 			log.WarnContext(ctx, "cannot rewrite users file in the current version; keeping the old one", "path", path, "err", err)
@@ -142,6 +145,10 @@ func (s *Store) UpsertUser(u *User) (User, error) {
 	defer s.mu.Unlock()
 
 	now := time.Now().UTC()
+	// TODO: Match GitLab users on their instance too. Each instance numbers its own
+	// users, so after a change of gitlab.url a user of the new one gets the account of
+	// the old one's user of the same number. saveUsersLocked must then keep the
+	// instance of each user, and the super_admin selector needs one.
 	idx := -1
 	for i := range s.file.Users {
 		if s.file.Users[i].Provider == u.Provider && s.file.Users[i].ProviderID == u.ProviderID {
@@ -238,18 +245,6 @@ func (s *Store) SetRole(id string, role Role) error {
 	}
 	s.file = next
 	return nil
-}
-
-// FindByProviderID returns the user with the given provider+ID pair, or false.
-func (s *Store) FindByProviderID(provider Provider, providerID string) (User, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.file.Users {
-		if s.file.Users[i].Provider == provider && s.file.Users[i].ProviderID == providerID {
-			return s.effectiveUser(&s.file.Users[i]), true
-		}
-	}
-	return User{}, false
 }
 
 // FindByID returns the user with the given internal ID, or false.
@@ -538,6 +533,9 @@ func (s *Store) saveUsersLocked(f *usersFile) error {
 			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apidto.FromTime(r.TokenExpiry),
 			CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
 		}
+		if r.Provider == ProviderGitLab {
+			users[i].GitLabURL = s.gitLabURL
+		}
 	}
 	data, err := json.Marshal(v2.UsersFile{Version: v2.Version, Users: users}, jsontext.WithIndent("  "))
 	if err != nil {
@@ -651,8 +649,10 @@ func (s *Store) saveSessionsLocked(sessions []Session) error {
 	return nil
 }
 
-// loadUsersFile reads path and reports whether it holds an older version.
-func loadUsersFile(path string) (f *usersFile, old bool, err error) {
+// loadUsersFile reads path and reports whether it holds an older version. It drops
+// the tokens of GitLab users that another instance than gitLabURL issued, or that
+// do not tell, so that they reach no other host. A sign-in renews them.
+func loadUsersFile(path, gitLabURL string) (f *usersFile, old bool, err error) {
 	data, err := os.ReadFile(path) //nolint:gosec // path is caller-provided, validated at startup
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -684,6 +684,9 @@ func loadUsersFile(path string) (f *usersFile, old bool, err error) {
 			Username: r.Username, AvatarURL: r.AvatarURL,
 			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: r.TokenExpiry.AsTime(),
 			CreatedAt: r.CreatedAt.AsTime(), LastSeenAt: r.LastSeenAt.AsTime(),
+		}
+		if u := &users[i]; u.Provider == ProviderGitLab && r.GitLabURL != gitLabURL {
+			u.AccessToken, u.RefreshToken, u.TokenExpiry = "", "", time.Time{}
 		}
 	}
 	return &usersFile{Users: users}, old, nil

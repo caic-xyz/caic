@@ -216,7 +216,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	var googleOAuth *oauthclient.ProviderConfig
 	oauthConfigured := cfg.GitHub.OAuthClientID != "" || cfg.GitLab.OAuthClientID != "" || cfg.Google.OAuthClientID != ""
 	if oauthConfigured {
-		store, err := auth.Open(ctx, log.With("cmp", "auth"), filepath.Join(cfg.Dirs.ConfigDir, "users.json"), cfg.Auth.SuperAdmin)
+		store, err := auth.Open(ctx, log.With("cmp", "auth"), filepath.Join(cfg.Dirs.ConfigDir, "users.json"), cfg.Auth.SuperAdmin, cfg.GitLab.BaseURL())
 		if err != nil {
 			return nil, fmt.Errorf("open users store: %w", err)
 		}
@@ -237,7 +237,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		}
 		if cfg.GitLab.OAuthClientID != "" && cfg.GitLab.OAuthClientSecret != "" {
 			gitlabOAuth = oauthclient.NewGitLabConfig(
-				cfg.GitLab.OAuthClientID, cfg.GitLab.OAuthClientSecret, cfg.GitLab.URL,
+				cfg.GitLab.OAuthClientID, cfg.GitLab.OAuthClientSecret, cfg.GitLab.BaseURL(),
 				func(r *http.Request) string {
 					u := hostPolicy.ExternalURL()
 					if u == "" {
@@ -284,7 +284,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		}
 	}
 
-	forgeManager := forgemgr.New(log, cfg.GitHub.Token, cfg.GitLab.Token, nil, authForgeTokenSource{})
+	forgeManager := forgemgr.New(log, cfg.GitHub.Token, cfg.GitLab.BaseURL(), cfg.GitLab.Token, nil, authForgeTokenSource{})
 	if cfg.GitHub.AppID != 0 && len(cfg.GitHub.AppPrivateKeyPEM) > 0 {
 		app, err := github.NewAppClient(cfg.GitHub.AppID, cfg.GitHub.AppPrivateKeyPEM, forgeManager.GitHubAppThrottle())
 		if err != nil {
@@ -307,7 +307,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 			resourceClosers = append(resourceClosers, c)
 		}
 	}
-	checkoutRegistry := repo.NewRegistry(gitCredentials{store: authStore})
+	checkoutRegistry := repo.NewRegistry(gitCredentials{store: authStore}, cfg.GitLab.BaseURL())
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
 		OwnerPolicy: authStore,
 		ServerCtx:   ctx,
@@ -487,7 +487,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		wg.Go(func() {
 			defer trace.StartRegion(ctx, "repo-checkout-init").End()
 			repoLog := appLog.With("phase", "repo-discovery", "path", abs)
-			result, err := repo.DiscoverCheckout(ctx, repoLog, abs, liveBranches[abs])
+			result, err := checkoutRegistry.DiscoverCheckout(ctx, repoLog, abs, liveBranches[abs])
 			if err != nil {
 				repoLog.WarnContext(ctx, "skipping repo", "err", err)
 				return

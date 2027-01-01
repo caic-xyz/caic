@@ -21,6 +21,7 @@ import (
 
 	agentbackends "github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/backend/internal/tailscale/tailscaletest"
@@ -451,7 +452,7 @@ func (s *testRouter) historyStream(t testing.TB, tk *taskrun.Task, cursor, heade
 func newTestDependencies(t testing.TB, authStore *auth.Store, cfg taskmgr.Config) Dependencies { //nolint:gocritic // cfg mirrors taskmgr.New's value bag in tests.
 	cfg.OwnerPolicy = authStore
 	cfg.Runtimes = newTestRuntime(t, &runtimetest.FakeBackend{})
-	cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource())
+	cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 	taskMgr := newTestTaskManager(t, cfg)
 	return Dependencies{
 		AuthStore:       authStore,
@@ -461,7 +462,7 @@ func newTestDependencies(t testing.TB, authStore *auth.Store, cfg taskmgr.Config
 		TaskMgr:         taskMgr,
 		HistorySpoolDir: t.TempDir(),
 		Preferences:     newTestPrefs(t),
-		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		ForgeMgr:        forgemgr.New(logtest.New(t), "", forge.DefaultGitLabURL, "", nil, forgemgr.NoOAuthTokenSource()),
 		Warnings:        NewWarningStore(taskMgr),
 		Caches:          NewCacheStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
@@ -497,9 +498,6 @@ func newRouterTestCheckout(dir string) *repo.Checkout {
 }
 
 func registerRouterCheckout(t testing.TB, registry *repo.Registry, relPath string, checkout *repo.Checkout) {
-	if checkout.Repository != nil {
-		checkout.Repository = registry.RegisterRepository(*checkout.Repository)
-	}
 	checkout.RelPath = relPath
 	if err := registry.RegisterCheckout(checkout); err != nil {
 		t.Fatal(err)
@@ -529,7 +527,7 @@ func newTestRuntime(t testing.TB, backend testRuntimeBackend) *runtime.Router {
 
 // openTestAuthStore opens an empty persisted account store.
 func openTestAuthStore(t testing.TB) *auth.Store {
-	s, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+	s, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 	if err != nil {
 		t.Fatalf("auth.Open: %v", err)
 	}

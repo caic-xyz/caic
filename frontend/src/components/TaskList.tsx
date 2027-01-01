@@ -65,11 +65,11 @@ const NON_PASSING = new Set(["failure", "cancelled", "timed_out", "action_requir
 
 function ciDotURL(repo: Repo): string | undefined {
   if (!repo.ci) return undefined;
-  const isGitLab = !!repo.remoteURL?.includes("gitlab.com");
+  const isGitLab = repo.forge === "gitlab";
   if (repo.ci === "failure") {
     const failed = repo.ciChecks?.find((c) => NON_PASSING.has(c.conclusion));
     if (failed) {
-      if (isGitLab) return `https://gitlab.com/${failed.owner}/${failed.repo}/-/jobs/${failed.jobID}`;
+      if (isGitLab) return repo.remoteURL && `${repo.remoteURL}/-/jobs/${failed.jobID}`;
       if (failed.runID && failed.jobID)
         return `https://github.com/${failed.owner}/${failed.repo}/actions/runs/${failed.runID}/job/${failed.jobID}`;
     }

@@ -32,6 +32,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/gittest"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
@@ -666,7 +667,7 @@ func newSettledHistoryTestManager(t *testing.T, logStore *taskhistory.Store) *ta
 		Log:                 logtest.New(t),
 		LogStore:            logStore,
 		Runtimes:            router,
-		Checkouts:           repo.NewRegistry(repo.NoCredentialSource()),
+		Checkouts:           repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL),
 		Rollup:              task.DiscardRollup{},
 		RuntimeStartTimeout: time.Hour,
 	})

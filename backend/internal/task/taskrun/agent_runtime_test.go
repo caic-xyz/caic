@@ -2690,7 +2690,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: clone}}
 
-			tk.SetRepoBranch(0, checkout.ReserveBranchName())
+			tk.SetRepoBranch(0, checkout.ReserveBranchNumber(checkout.NextBranchSeq()))
 			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -2707,7 +2707,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: dir}}
 
-			tk.SetRepoBranch(0, checkout.ReserveBranchName())
+			tk.SetRepoBranch(0, checkout.ReserveBranchNumber(checkout.NextBranchSeq()))
 			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err == nil {
 				t.Fatal("setup succeeded for a directory that is not a git repository")
 			}
@@ -2738,7 +2738,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.Repos = []repo.Mount{{Name: "org/repo", BaseBranch: "feature"}}
 
-			tk.SetRepoBranch(0, checkout.ReserveBranchName())
+			tk.SetRepoBranch(0, checkout.ReserveBranchNumber(checkout.NextBranchSeq()))
 			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -2774,7 +2774,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.Repos = []repo.Mount{{Name: "org/repo", BaseBranch: "local-only"}}
 
-			tk.SetRepoBranch(0, checkout.ReserveBranchName())
+			tk.SetRepoBranch(0, checkout.ReserveBranchNumber(checkout.NextBranchSeq()))
 			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -3068,7 +3068,7 @@ else:
 
 		t.Run("failed runtime stop retains execution for retry", func(t *testing.T) {
 			t.Parallel()
-			store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+			store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3451,7 +3451,7 @@ else:
 				r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 				if mode == "account" {
-					store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+					store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -3830,7 +3830,7 @@ func BenchmarkAgentRuntime(b *testing.B) {
 			b.StopTimer()
 			tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark"}, harness.Claude, "", "")
 			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: clone}}
-			branch := checkout.ReserveBranchName()
+			branch := checkout.ReserveBranchNumber(checkout.NextBranchSeq())
 			tk.SetRepoBranch(0, branch)
 			b.StartTimer()
 

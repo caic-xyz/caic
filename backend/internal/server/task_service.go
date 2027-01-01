@@ -26,7 +26,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 
 	"github.com/caic-xyz/md"
-	"github.com/caic-xyz/md/git"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
@@ -344,7 +343,7 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 		var remoteURL string
 		var forgeKind v2.Forge
 		if checkout, ok := s.checkouts.Checkout(repo.Name); ok && checkout.Repository != nil {
-			remoteURL = git.RemoteToHTTPS(checkout.Repository.Remote)
+			remoteURL = checkout.Repository.WebURL()
 			var err error
 			forgeKind, err = apiconv.RepoForge(checkout.Repository.ForgeKind)
 			if err != nil {
@@ -1557,7 +1556,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 				Name:       repo.Name,
 				BaseBranch: repo.BaseBranch,
 				Branch:     repo.Branch,
-				RemoteURL:  git.RemoteToHTTPS(checkout.Repository.Remote),
+				RemoteURL:  checkout.Repository.WebURL(),
 				Forge:      forgeKind,
 			}
 			continue

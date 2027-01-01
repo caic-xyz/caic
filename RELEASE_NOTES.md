@@ -6,6 +6,8 @@
 - `GET /server-info/version` is gone. Read the version from `GET /api/caic/v2/server/version`, which requires a signed-in account. `GET /server-info/config` still needs no account.
 - In the Go, Kotlin, and Swift SDKs, `TaskListEvent.kind` is a `TaskListEventKind` instead of a string. The wire format is unchanged.
 - `GET /auth/{provider}/start?return=app` answers 400. caic no longer ends a login by sending the session token to `caic://auth`, an address that any Android app can claim. Only the native caic Android app, removed in v0.10.1, used it; use Go Mode or a browser instead.
+- `gitlab.url` in `config.toml` now selects the GitLab instance for everything: login, merge requests, CI, webhooks, and links. Before, it applied only to login, and API calls went to gitlab.com. caic supports one instance: a server that sets it treats gitlab.com repositories as plain Git remotes, and needs `gitlab.pat.token` to be a token of that instance.
+- Users signed in with GitLab must sign out, then in again, before caic uses their sign-in for merge requests and CI. caic now records which GitLab instance issued a sign-in and never sends it to another one; existing sign-ins do not tell.
 
 ## Features
 
@@ -13,6 +15,7 @@
 - When GitHub denies the host's Git credentials access to a repository, caic clones, fetches, and pushes with the GitHub sign-in of the user who acts, or of the task's owner for automation. The sign-in is not stored in the checkout. Remotes such as `ssh://git@github.com/owner/repo` are now recognized as GitHub or GitLab. A repository cloned this way is visible to every account of the server, like any other. GitHub can refuse such a push when it changes a GitHub Actions workflow, for which caic does not request the permission. If users sign in through a GitHub App whose tokens expire, automation can use this only until the token of the owner expires, eight hours by default; the owner's next visit renews it.
 - **Update now** follows the update until the server restarts, and shows the cause when the installation fails. Before, a failure reached only the server log. The task list event stream reports the same status to administrators in `update` events.
 - **←** on the card of a stopped or purged task collapses its section, then opens the next active task, or the new-task prompt without one.
+- caic works with GitLab projects in subgroups, such as `group/subgroup/project`, and, with `gitlab.url` set, with a self-hosted GitLab. It is tested against stubs only; please report what fails on a real instance.
 
 ## Fixes
 
@@ -35,6 +38,12 @@
 - In the Go Mode app, the sign-in page lists **Sign in with another device** first.
 - DeepSeek Harness tasks no longer upload their session log to DeepSeek. By default, `dsh` adds it to each request to the official API, beside the conversation that the model needs. A task whose agent is already running stops the upload when its agent next starts.
 - The web interface loads on a host whose system declares another type for scripts or styles, as an administrator can do in `/etc/mime.types`, or a program in the Windows registry. Before, the browser refused them and the page stayed blank.
+- With a self-hosted `gitlab.url`, caic no longer sends the GitLab sign-in of a user to gitlab.com.
+- API calls made with a GitLab sign-in use the header that GitLab documents for OAuth tokens. Before, they used the one for personal access tokens.
+- A merged GitLab merge request shows as merged. Before, its webhook marked it open.
+- caic reads the CI jobs of a GitLab commit past the first 20, so a failure among the later ones is no longer missed, and shows how long each took.
+- After a restart, caic links a task to the newest GitLab merge request from its branch, even when it is merged or closed, and never to one that a fork opened from a branch of the same name.
+- After a restart, a task shows its pull request or merge request as merged or closed when it is. Before, it showed as open until the next event, and passing CI made caic try to merge it again.
 
 ## Documentation updates
 
@@ -42,3 +51,4 @@
 - In `docs.caic.xyz/caic/tasks.md`, under "Keyboard navigation", add that **←** on the card of a stopped or purged task collapses its section and moves to the next active task, or to the new-task prompt without one.
 - In `docs.caic.xyz/caic/tasks.md`, under "Create a task", add that **Clone or create a repository**, then **New on GitHub**, creates, clones, and selects a repository, in your account or in the organization chosen as **Owner**, which lists those that let you create repositories.
 - In `docs.caic.xyz/caic/github.md`, under "OAuth setup", add that users signed in with GitHub can create a repository from the new-task form. The host's own Git credentials clone and push first; where GitHub denies them access, caic uses the sign-in of the user who acts. Every account of the server sees the cloned repository. A push that changes a GitHub Actions workflow can need host credentials with access. With a GitHub App's client ID, the app needs the write permissions that GitHub lists for `POST /user/repos`: **Administration** and **Repository creation**. An organization that restricts third-party applications must approve the OAuth app before a member can create a repository in it.
+- In `docs.caic.xyz/caic/gitlab.md`, say that `gitlab.url` selects the one GitLab instance that caic uses for login, merge requests, CI, and webhooks, and that subgroups are supported.

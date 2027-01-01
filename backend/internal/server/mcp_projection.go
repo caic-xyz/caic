@@ -25,7 +25,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/md"
-	"github.com/caic-xyz/md/git"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/ksid"
 )
@@ -570,7 +569,7 @@ func repositorySummary(config *serverHandlers, checkout *repodomain.Checkout) (m
 	var remote string
 	var forgeKind v2.Forge
 	if checkout.Repository != nil {
-		remote = checkout.Repository.Remote
+		remote = checkout.Repository.WebURL()
 		var err error
 		forgeKind, err = apiconv.RepoForge(checkout.Repository.ForgeKind)
 		if err != nil {
@@ -589,7 +588,7 @@ func repositorySummary(config *serverHandlers, checkout *repodomain.Checkout) (m
 	}
 	baseBranch, baseBranchTruncated := truncateMCPRepoField(checkout.BaseBranch)
 	baseBranchRemote, baseBranchRemoteTruncated := truncateMCPRepoField(checkout.BaseBranchRemote)
-	remoteURL, remoteURLTruncated := truncateMCPRepoField(git.RemoteToHTTPS(remote))
+	remoteURL, remoteURLTruncated := truncateMCPRepoField(remote)
 	return mcpschema.RepoSummary{
 		Path:       checkout.RelPath,
 		BaseBranch: mcpschema.BranchInfo{Name: baseBranch, Remote: baseBranchRemote},

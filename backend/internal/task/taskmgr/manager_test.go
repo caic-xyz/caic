@@ -253,7 +253,7 @@ func newTestManager(t testing.TB, cfg Config) *Manager { //nolint:gocritic // Co
 		cfg.Runtimes = newTestRuntime(t, &runtimetest.FakeBackend{}, nil)
 	}
 	if cfg.Checkouts == nil {
-		cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource())
+		cfg.Checkouts = repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)
 	}
 	if cfg.RuntimeStartTimeout == 0 {
 		cfg.RuntimeStartTimeout = time.Hour
@@ -1098,10 +1098,10 @@ func TestNew(t *testing.T) {
 			{name: "task log store", cfg: Config{ServerCtx: t.Context()}, want: "task manager task log store is required"},
 			{name: "runtime router", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil))}, want: "task manager runtime router is required"},
 			{name: "checkout registry", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes}, want: "task manager checkout registry is required"},
-			{name: "usage rollup", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource())}, want: "task manager usage rollup sink is required"},
-			{name: "runtime start timeout", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}}, want: "task manager runtime start timeout is required"},
-			{name: "logger", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour}, want: "task manager logger is required"},
-			{name: "owner policy", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource()), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour, Log: logtest.New(t)}, want: "task manager owner policy is required"},
+			{name: "usage rollup", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL)}, want: "task manager usage rollup sink is required"},
+			{name: "runtime start timeout", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL), Rollup: task.DiscardRollup{}}, want: "task manager runtime start timeout is required"},
+			{name: "logger", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour}, want: "task manager logger is required"},
+			{name: "owner policy", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour, Log: logtest.New(t)}, want: "task manager owner policy is required"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -1146,7 +1146,7 @@ func TestNew(t *testing.T) {
 			Runtimes:            router,
 			Backends:            map[harness.Name]agent.Backend{"fake": &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}},
 			HarnessEnv:          map[string][]string{string(harness.Codex): {"CODEX_HOME=/tmp/codex"}},
-			Checkouts:           repo.NewRegistry(repo.NoCredentialSource()),
+			Checkouts:           repo.NewRegistry(repo.NoCredentialSource(), forge.DefaultGitLabURL),
 			Rollup:              task.DiscardRollup{},
 			RuntimeStartTimeout: time.Hour,
 		}
@@ -1193,7 +1193,7 @@ func (b *syncedSummaryBackend) CompactRepositoryStatus(context.Context, runtime.
 func TestManager(t *testing.T) {
 	t.Run("cancelled no-repo admission never publishes", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1228,7 +1228,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("OwnerSuspension", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1330,7 +1330,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("DisabledOwnerRestoration", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1368,7 +1368,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("CancelledOwnerAdmission", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -8182,7 +8182,7 @@ func runAllocateBranchesBasic(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t, Config{ServerCtx: t.Context()})
 	// Fake dirs: Init's branch scan fails and is ignored, leaving nextID at 0, so
-	// the first ReserveBranchName on each repo yields caic-0.
+	// the first branch reserved on each repo is caic-0.
 	registerCheckout(t, m.Checkouts, "acme/app", &repo.Checkout{Dir: "/tmp/app"})
 	registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/tmp/caic"})
 
@@ -8325,10 +8325,10 @@ func runAllocateBranchesSharesBranchNameAcrossRepos(t *testing.T) {
 
 	// Drift the counters: acme/app has allocated two branches, acme/lib five.
 	for range 2 {
-		app.ReserveBranchName()
+		app.ReserveBranchNumber(app.NextBranchSeq())
 	}
 	for range 5 {
-		lib.ReserveBranchName()
+		lib.ReserveBranchNumber(lib.NextBranchSeq())
 	}
 
 	mounts := []repo.Mount{
@@ -8356,7 +8356,7 @@ func runAllocateBranchesSharesBranchNameAcrossRepos(t *testing.T) {
 
 	// Both counters moved past the shared number, so neither repo reissues it.
 	for name, ws := range map[string]*repo.Checkout{"acme/app": app, "acme/lib": lib} {
-		if got := ws.ReserveBranchName(); got != "caic-6" {
+		if got := ws.ReserveBranchNumber(ws.NextBranchSeq()); got != "caic-6" {
 			t.Errorf("%s next reserve = %q, want caic-6", name, got)
 		}
 	}

@@ -16,7 +16,7 @@ func TestMiddleware(t *testing.T) {
 	t.Parallel()
 	t.Run("local store ignores retained credentials", func(t *testing.T) {
 		t.Parallel()
-		accounts, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		accounts, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestMiddleware(t *testing.T) {
 	})
 	t.Run("current role and missing credentials", func(t *testing.T) {
 		t.Parallel()
-		s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
+		s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

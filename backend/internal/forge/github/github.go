@@ -160,7 +160,7 @@ func (c *Client) CreatePR(ctx context.Context, owner, repo, head, base, title, b
 	if err := json.Unmarshal(data, &r); err != nil {
 		return forge.PR{}, err
 	}
-	return forge.PR{Number: r.Number, HeadSHA: r.Head.SHA}, nil
+	return r.toPR(), nil
 }
 
 // FindPRByBranch returns the newest PR, open or not, from the given branch of
@@ -191,7 +191,7 @@ func (c *Client) FindPRByBranch(ctx context.Context, owner, repo, headBranch str
 	if len(prs) == 0 {
 		return forge.PR{}, fmt.Errorf("no PR found for branch %q: %w", headBranch, forge.ErrNotFound)
 	}
-	return forge.PR{Number: prs[0].Number, HeadSHA: prs[0].Head.SHA}, nil
+	return prs[0].toPR(), nil
 }
 
 // GetDefaultBranchSHA returns the HEAD commit SHA of branch in the given repo.
@@ -350,16 +350,6 @@ func (c *Client) CIJobURL(owner, repo string, runID, jobID int64) string {
 		return fmt.Sprintf("https://github.com/%s/%s/actions/runs/%d/job/%d", owner, repo, runID, jobID)
 	}
 	return ""
-}
-
-// CIHomeURL returns the GitHub Actions overview URL for a repo.
-func (c *Client) CIHomeURL(remoteURL string) string {
-	return remoteURL + "/actions"
-}
-
-// BranchCompareURL returns the GitHub compare URL for a branch.
-func (c *Client) BranchCompareURL(remoteURL, branch string) string {
-	return remoteURL + "/compare/" + branch + "?expand=1"
 }
 
 // mergePRRequest is the JSON body for PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge.
@@ -632,10 +622,23 @@ type createPRRequest struct {
 
 // pullRequest is the relevant subset of a GitHub pull request.
 type pullRequest struct {
-	Number int `json:"number"`
-	Head   struct {
+	Number   int       `json:"number"`
+	State    string    `json:"state"`     // "open" or "closed"
+	MergedAt time.Time `json:"merged_at"` // Null, hence zero, unless merged.
+	Head     struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
+}
+
+func (r *pullRequest) toPR() forge.PR {
+	pr := forge.PR{Number: r.Number, HeadSHA: r.Head.SHA, State: forge.PRStateOpen}
+	switch {
+	case !r.MergedAt.IsZero():
+		pr.State = forge.PRStateMerged
+	case r.State == "closed":
+		pr.State = forge.PRStateClosed
+	}
+	return pr
 }
 
 // refResponse is the relevant subset of the GitHub git ref response.

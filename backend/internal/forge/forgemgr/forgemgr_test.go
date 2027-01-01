@@ -43,7 +43,7 @@ func TestManager(t *testing.T) {
 	t.Run("ForgeForInfo remembers only a missing installation", func(t *testing.T) {
 		t.Parallel()
 		app := &fakeApp{errs: map[string]error{"limited": &forge.RateLimitError{}, "private": forge.ErrNotFound}}
-		m := New(logtest.New(t), "", "", app, NoOAuthTokenSource())
+		m := New(logtest.New(t), "", forge.DefaultGitLabURL, "", app, NoOAuthTokenSource())
 		check := func(name string, want error, lookups int) {
 			info := &repo.Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "Owner", ForgeRepo: name}
 			if f, err := m.ForgeForInfo(t.Context(), info); (f == nil) != (want != nil) || !errors.Is(err, want) || app.lookups != lookups {
@@ -60,7 +60,7 @@ func TestManager(t *testing.T) {
 	})
 	t.Run("GitHubUserClient ignores the server PAT", func(t *testing.T) {
 		t.Parallel()
-		if _, ok := New(logtest.New(t), "pat-token", "", nil, NoOAuthTokenSource()).GitHubUserClient(t.Context()); ok {
+		if _, ok := New(logtest.New(t), "pat-token", forge.DefaultGitLabURL, "", nil, NoOAuthTokenSource()).GitHubUserClient(t.Context()); ok {
 			t.Fatal("GitHubUserClient returned a client for the PAT's identity")
 		}
 	})
@@ -68,7 +68,7 @@ func TestManager(t *testing.T) {
 		t.Parallel()
 		t.Run("PAT", func(t *testing.T) {
 			t.Parallel()
-			m := New(logtest.New(t), "pat-token", "", nil, NoOAuthTokenSource())
+			m := New(logtest.New(t), "pat-token", forge.DefaultGitLabURL, "", nil, NoOAuthTokenSource())
 			if f := m.ForgeFor(t.Context(), forge.KindGitHub); f == nil {
 				t.Fatal("ForgeFor returned nil with PAT set")
 			}
@@ -76,7 +76,7 @@ func TestManager(t *testing.T) {
 
 		t.Run("no token returns nil", func(t *testing.T) {
 			t.Parallel()
-			m := New(logtest.New(t), "", "", nil, NoOAuthTokenSource())
+			m := New(logtest.New(t), "", forge.DefaultGitLabURL, "", nil, NoOAuthTokenSource())
 			if f := m.ForgeFor(t.Context(), forge.KindGitHub); f != nil {
 				t.Fatal("ForgeFor should return nil when no tokens available")
 			}
@@ -84,7 +84,7 @@ func TestManager(t *testing.T) {
 
 		t.Run("OAuth token source", func(t *testing.T) {
 			t.Parallel()
-			m := New(logtest.New(t), "", "", nil, fakeOAuthTokenSource{
+			m := New(logtest.New(t), "", forge.DefaultGitLabURL, "", nil, fakeOAuthTokenSource{
 				forge.KindGitHub: {AccessToken: t.Name(), UserID: "github-user"},
 			})
 			if f := m.ForgeFor(t.Context(), forge.KindGitHub); f == nil {

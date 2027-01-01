@@ -10,13 +10,47 @@ import (
 
 func TestParseRemoteURL(t *testing.T) {
 	t.Parallel()
-	for host, want := range map[string]Kind{"github.com": KindGitHub, "gitlab.com": KindGitLab} {
-		for _, remote := range []string{"https://" + host + "/ada/app.git", "git@" + host + ":ada/app.git", "ssh://git@" + host + "/ada/app.git"} {
-			if kind, owner, name, err := ParseRemoteURL(remote); err != nil || kind != want || owner != "ada" || name != "app" {
-				t.Errorf("ParseRemoteURL(%q) = %q, %q, %q, %v", remote, kind, owner, name, err)
+	const selfHosted = "https://git.example.com:8443"
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			remote, gitLab string
+			kind           Kind
+			owner          string
+		}{
+			{"https://github.com/ada/app.git", DefaultGitLabURL, KindGitHub, "ada"},
+			{"git@github.com:ada/app.git", selfHosted, KindGitHub, "ada"},
+			{"ssh://git@github.com/ada/app", DefaultGitLabURL, KindGitHub, "ada"},
+			{"https://gitlab.com/ada/app.git", DefaultGitLabURL, KindGitLab, "ada"},
+			{"git@gitlab.com:group/sub/team/app.git", DefaultGitLabURL, KindGitLab, "group/sub/team"},
+			{"ssh://git@gitlab.com/ada/app.git", DefaultGitLabURL, KindGitLab, "ada"},
+			{"https://git.example.com:8443/group/sub/app.git", selfHosted, KindGitLab, "group/sub"},
+			{"git@git.example.com:ada/app.git", selfHosted, KindGitLab, "ada"},
+			{"ssh://git@git.example.com:2222/ada/app.git", selfHosted, KindGitLab, "ada"},
+		} {
+			kind, owner, name, err := ParseRemoteURL(tc.remote, tc.gitLab)
+			if err != nil || kind != tc.kind || owner != tc.owner || name != "app" {
+				t.Errorf("ParseRemoteURL(%q, %q) = %q, %q, %q, %v", tc.remote, tc.gitLab, kind, owner, name, err)
 			}
 		}
-	}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct{ remote, gitLab string }{
+			{"https://github.com/ada/tools/app", DefaultGitLabURL},
+			{"https://git.example.com/ada/app.git", selfHosted},
+			{"https://gitlab.com/ada/app.git", selfHosted},
+			{"https://git.example.com:8443/ada/app.git", DefaultGitLabURL},
+			{"https://gitlab.com.example.com/ada/app.git", DefaultGitLabURL},
+			{"ssh://gitlab.com/ada/app.git", DefaultGitLabURL},
+			{"https://gitlab.com/app.git", DefaultGitLabURL},
+			{"/srv/git/ada/app.git", DefaultGitLabURL},
+		} {
+			if kind, owner, name, err := ParseRemoteURL(tc.remote, tc.gitLab); err == nil {
+				t.Errorf("ParseRemoteURL(%q, %q) = %q, %q, %q, want an error", tc.remote, tc.gitLab, kind, owner, name)
+			}
+		}
+	})
 }
 
 func TestReadLog(t *testing.T) {

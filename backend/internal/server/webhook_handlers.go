@@ -188,7 +188,7 @@ func (h *WebhookHandlers) HandleGitLab(w http.ResponseWriter, r *http.Request) {
 		}
 
 		sha := ev.ObjectAttributes.SHA
-		owner, repoName, _ := strings.Cut(ev.Project.PathWithNamespace, "/")
+		owner, repoName := ev.Project.Split()
 		if owner != "" && repoName != "" && sha != "" {
 			h.workers.Go(func() { h.webhookOnCI(h.serverCtx, forge.KindGitLab, owner, repoName, sha) })
 		}
@@ -425,21 +425,15 @@ func (h *WebhookHandlers) handlePRReopenedEvent(ev *github.PullRequestEvent) {
 
 // handleGitLabMergeRequestEvent handles GitLab merge request state changes.
 func (h *WebhookHandlers) handleGitLabMergeRequestEvent(ev *gitlab.MergeRequestEvent) {
-	owner, repoName, _ := strings.Cut(ev.Project.PathWithNamespace, "/")
+	owner, repoName := ev.Project.Split()
 	if owner == "" || repoName == "" {
 		return
 	}
 	mrIID := ev.ObjectAttributes.IID
 
+	state := gitlab.PRState(ev.ObjectAttributes.State)
+
 	for _, entry := range h.taskMgr.FindTasksByPR(owner, repoName, mrIID) {
-		state := forge.PRStateOpen
-		if ev.ObjectAttributes.State == "closed" {
-			if ev.ObjectAttributes.Merged {
-				state = forge.PRStateMerged
-			} else {
-				state = forge.PRStateClosed
-			}
-		}
 		h.log.Info("GitLab merge request state", "task", entry.Task().ID, "repo", owner+"/"+repoName, "mr", mrIID, "state", state)
 		entry.Task().SetPRState(state)
 		h.taskMgr.NotifyTaskUpdate(entry.Task().ID)

@@ -248,7 +248,7 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 	} else {
 		// CI passed — attempt a squash merge.
 		snap := t.Snapshot()
-		if snap.ForgePR > 0 {
+		if snap.ForgePR > 0 && snap.ForgePRState == forge.PRStateOpen {
 			commitTitle := t.Title()
 			if commitTitle == "" {
 				if p := t.Primary(); p != nil {

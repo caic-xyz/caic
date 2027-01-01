@@ -82,6 +82,21 @@ describe("TaskDetailHeader", () => {
     expect(screen.queryByText(/^Disk /)).not.toBeInTheDocument();
   });
 
+  it("links a merge request on its own GitLab instance", async () => {
+    await renderHeader({
+      forge: "gitlab",
+      remoteURL: "https://git.example.com/group/sub/app",
+      forgeOwner: "group/sub",
+      forgeRepo: "app",
+      forgePR: 3,
+    });
+
+    expect(await screen.findByRole("link", { name: "MR #3" })).toHaveAttribute(
+      "href",
+      "https://git.example.com/group/sub/app/-/merge_requests/3",
+    );
+  });
+
   it("replaces the Diff link with a repository state marker", async () => {
     await renderHeader();
 

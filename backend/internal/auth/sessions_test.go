@@ -32,7 +32,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		if err := os.WriteFile(path+".sessions", []byte(released), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		store, err := Open(t.Context(), logtest.New(t), path, "")
+		store, err := Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("migrating sessions wrote the users file: %v", err)
 		}
-		again, err := Open(t.Context(), logtest.New(t), path, "")
+		again, err := Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // Restores the test directory for removal.
 		var logs bytes.Buffer
-		store, err := Open(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), path, "")
+		store, err := Open(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 	t.Run("independent cookie and bearer revocation survives restart", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")
-		store, err := Open(t.Context(), logtest.New(t), path, "")
+		store, err := Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		if err := store.RevokeSession(user.ID, firstClaims.SessionID); err != nil {
 			t.Fatal(err)
 		}
-		store, err = Open(t.Context(), logtest.New(t), path, "")
+		store, err = Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 	t.Run("expired missing and mismatched sessions fail closed", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")
-		store, err := Open(t.Context(), logtest.New(t), path, "")
+		store, err := Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		if err != nil {
 			t.Fatal(err)
 		}
-		store, err = Open(t.Context(), logtest.New(t), path, "")
+		store, err = Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,7 +227,7 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 	t.Run("persistence failure never returns a credential or publishes a session", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")
-		store, err := Open(t.Context(), logtest.New(t), path, "")
+		store, err := Open(t.Context(), logtest.New(t), path, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

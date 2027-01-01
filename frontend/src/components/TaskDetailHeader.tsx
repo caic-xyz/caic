@@ -73,8 +73,8 @@ function checkStatusLabel(c: ForgeCheck): string {
   return "queued";
 }
 
-function checkJobURL(c: ForgeCheck, forge?: string): string | undefined {
-  if (forge === "gitlab") return `https://gitlab.com/${c.owner}/${c.repo}/-/jobs/${c.jobID}`;
+function checkJobURL(c: ForgeCheck, remoteURL?: string, forge?: string): string | undefined {
+  if (forge === "gitlab") return remoteURL && `${remoteURL}/-/jobs/${c.jobID}`;
   if (c.runID && c.jobID) return `https://github.com/${c.owner}/${c.repo}/actions/runs/${c.runID}/job/${c.jobID}`;
   return undefined;
 }
@@ -243,7 +243,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
     const repo = props.forgeRepo;
     const pr = props.forgePR;
     if (!owner || !repo || !pr) return undefined;
-    if (props.forge === "gitlab") return `https://gitlab.com/${owner}/${repo}/-/merge_requests/${pr}`;
+    if (props.forge === "gitlab") return props.remoteURL && `${props.remoteURL}/-/merge_requests/${pr}`;
     return `https://github.com/${owner}/${repo}/pull/${pr}`;
   };
 
@@ -380,7 +380,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                                   : c().status === "in_progress"
                                     ? styles.ciCheckRunning
                                     : styles.ciCheckQueued;
-                              const jobURL = () => checkJobURL(c(), props.forge);
+                              const jobURL = () => checkJobURL(c(), props.remoteURL, props.forge);
                               return (
                                 <Show
                                   when={jobURL()}
