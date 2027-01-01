@@ -1,9 +1,10 @@
-// Modal dialog that adds a repository: clones a URL, or first creates it in the signed-in user's GitHub account.
+// Modal dialog that adds a repository: clones a URL, or first creates it on GitHub, in the signed-in user's account or an organization.
 
-import { createSignal, For, type JSX, Show, splitProps } from "solid-js";
+import { createSignal, createUniqueId, For, type JSX, Show, splitProps } from "solid-js";
 
 import type { RepoVisibility } from "@sdk/types.gen";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
+import { APIError } from "@sdk/api.gen";
 import { useAppState } from "../AppState";
 import { api } from "../api";
 import { errorMessage } from "../errors";
@@ -29,19 +30,32 @@ function normalizeName(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[^a-zA-Z0-9]+/, "");
 }
 
+function normalizeOwner(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]+/g, "").replace(/^[^a-zA-Z0-9]+/, "");
+}
+
 export default function AddRepoDialog() {
   const s = useAppState();
+  const ownersID = createUniqueId();
   let form!: HTMLFormElement;
   const [source, setSource] = createSignal<RepoSource>("clone");
   const [url, setURL] = createSignal("");
   const [path, setPath] = createSignal("");
   const [name, setName] = createSignal("");
+  const [owner, setOwner] = createSignal("");
   const [description, setDescription] = createSignal("");
   const [visibility, setVisibility] = createSignal<RepoVisibility>("private");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<ErrorMessage | null>(null);
   const creating = () => source() === "create";
   const title = () => (s.gitHubAccount() === null ? "Clone Repository" : "Add Repository");
+  // Listing the user's organizations needs a permission that the sign-in does not request, so suggest the owners of
+  // the GitHub repositories that caic already has.
+  const knownOwners = () => {
+    // remoteURL is the browse URL, https://github.com/<owner>/<name>.
+    const owners = s.repos().flatMap((repo) => (repo.forge === "github" ? [repo.remoteURL?.split("/")[3]] : []));
+    return [...new Set(owners)].filter((login) => login && login !== s.gitHubAccount()).sort();
+  };
   const canSubmit = () => !busy() && (creating() ? name() : url().trim()) !== "";
 
   function selectSource(value: RepoSource) {
@@ -65,6 +79,7 @@ export default function AddRepoDialog() {
         const created = await api.createGitHubRepo({
           name: name(),
           visibility: visibility(),
+          ...(owner() ? { owner: owner() } : {}),
           ...(text ? { description: text } : {}),
         });
         action = "clone the new GitHub repository";
@@ -76,8 +91,10 @@ export default function AddRepoDialog() {
     } catch (e: unknown) {
       setError(errorMessage(e, action));
       setBusy(false);
-      // Disabling the fields dropped the focus. The first one, the name or the URL, is the one to correct.
-      form.querySelector<HTMLInputElement>("input[type='text']")?.focus();
+      // Disabling the fields dropped the focus. Return it to the one to correct: the first, unless GitHub refused the
+      // owner.
+      const field = e instanceof APIError && e.code === "FORGE_OWNER_NOT_FOUND" ? "[name='owner']" : "[type='text']";
+      form.querySelector<HTMLInputElement>(`input${field}`)?.focus();
     }
   }
 
@@ -140,18 +157,38 @@ export default function AddRepoDialog() {
             </>
           }
         >
-          <Field
-            label={`Name in ${s.gitHubAccount()}'s account`}
-            value={name()}
-            onValue={setName}
-            normalize={normalizeName}
-            maxLength={100}
-            placeholder="my-project"
-            autocomplete="off"
-            autocapitalize="none"
-            spellcheck={false}
-            disabled={busy()}
-          />
+          <div class={styles.row}>
+            <Field
+              label="Name"
+              value={name()}
+              onValue={setName}
+              normalize={normalizeName}
+              maxLength={100}
+              placeholder="my-project"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck={false}
+              disabled={busy()}
+            />
+            <Field
+              label="Owner"
+              optional
+              name="owner"
+              value={owner()}
+              onValue={setOwner}
+              normalize={normalizeOwner}
+              maxLength={100}
+              placeholder={s.gitHubAccount() ?? ""}
+              list={ownersID}
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck={false}
+              disabled={busy()}
+            />
+            <datalist id={ownersID}>
+              <For each={knownOwners()}>{(login) => <option value={login} />}</For>
+            </datalist>
+          </div>
           <Field
             label="Description"
             optional

@@ -1,7 +1,7 @@
 // Pages and dialogs stay inside a phone screen and its margin, and every control uses the interface font.
 import type { Page } from "@playwright/test";
-import type { Repo, UserResp } from "../../sdk/caic/ts/v2/types.gen";
-import { apiRoute, createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
+import type { Repo } from "../../sdk/caic/ts/v2/types.gen";
+import { apiRoute, createTaskAPI, expect, resizeViewport, signInWithGitHub, test, waitForTaskState } from "../helpers";
 
 const phone = { width: 390, height: 844 };
 const margin = 8;
@@ -156,13 +156,7 @@ test("the fork and repository dialogs fit a phone screen", async ({ page, api, u
   await page.goto("/");
   await page.getByRole("button", { name: "Clone a repository" }).click();
   await expectInside();
-  // The fake server has no GitHub sign-in, so pin the identity that a server injects into the page.
-  const user = { id: "ada", sessionID: "fixture", provider: "github", username: "ada" } satisfies UserResp;
-  await page.route(apiRoute("/auth/me"), (route) => route.fulfill({ json: user }));
-  await page.addInitScript((user) => {
-    const value = { build: "", authProviders: ["github"], user };
-    Object.defineProperty(window, "__CAIC_BOOTSTRAP__", { value, writable: false });
-  }, user);
+  await signInWithGitHub(page, "ada");
   await page.goto("/");
   await page.getByRole("button", { name: "Clone or create a repository" }).click();
   await page.getByText("New on GitHub", { exact: true }).click();

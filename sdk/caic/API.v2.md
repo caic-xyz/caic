@@ -143,6 +143,7 @@ All errors return:
 | 403 | `LOGIN_ACCOUNT_DISABLED` |
 | 403 | `LOGIN_DECLINED` |
 | 403 | `LOGIN_NOT_ALLOWED` |
+| 404 | `FORGE_OWNER_NOT_FOUND` |
 | 404 | `NOT_FOUND` |
 | 404 | `OAUTH_GRANT_NOT_FOUND` |
 | 404 | `OAUTH_PROVIDER_UNAVAILABLE` |
@@ -163,6 +164,7 @@ All errors return:
 | 409 | `TASK_BUSY` |
 | 409 | `UNKNOWN_OWNER` |
 | 413 | `PAYLOAD_TOO_LARGE` |
+| 422 | `REPOSITORY_EMPTY` |
 | 422 | `REPOSITORY_REJECTED` |
 | 429 | `FORGE_RATE_LIMITED` |
 | 429 | `QUOTA_EXCEEDED` |
@@ -171,7 +173,10 @@ All errors return:
 | 500 | `UPDATE_UNAVAILABLE` |
 | 502 | `LOGIN_PROVIDER_FAILED` |
 | 502 | `MODEL_REFRESH_FAILED` |
+| 502 | `REMOTE_ACCESS_DENIED` |
 | 502 | `REMOTE_FAILED` |
+| 502 | `REMOTE_HOST_KEY_UNKNOWN` |
+| 502 | `REMOTE_UNREACHABLE` |
 | 502 | `RUNTIME_UNAVAILABLE` |
 | 503 | `FEATURE_UNAVAILABLE` |
 
@@ -257,6 +262,7 @@ ErrorCode is a machine-readable API error identifier.
 | `LOGIN_ACCOUNT_DISABLED` |  |
 | `LOGIN_DECLINED` |  |
 | `LOGIN_NOT_ALLOWED` |  |
+| `FORGE_OWNER_NOT_FOUND` |  |
 | `NOT_FOUND` |  |
 | `OAUTH_GRANT_NOT_FOUND` |  |
 | `OAUTH_PROVIDER_UNAVAILABLE` |  |
@@ -277,6 +283,7 @@ ErrorCode is a machine-readable API error identifier.
 | `TASK_BUSY` |  |
 | `UNKNOWN_OWNER` |  |
 | `PAYLOAD_TOO_LARGE` |  |
+| `REPOSITORY_EMPTY` |  |
 | `REPOSITORY_REJECTED` |  |
 | `FORGE_RATE_LIMITED` |  |
 | `QUOTA_EXCEEDED` |  |
@@ -285,7 +292,10 @@ ErrorCode is a machine-readable API error identifier.
 | `UPDATE_UNAVAILABLE` |  |
 | `LOGIN_PROVIDER_FAILED` |  |
 | `MODEL_REFRESH_FAILED` |  |
+| `REMOTE_ACCESS_DENIED` |  |
 | `REMOTE_FAILED` |  |
+| `REMOTE_HOST_KEY_UNKNOWN` |  |
+| `REMOTE_UNREACHABLE` |  |
 | `RUNTIME_UNAVAILABLE` |  |
 | `FEATURE_UNAVAILABLE` |  |
 
@@ -1219,6 +1229,7 @@ CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/githu
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
+| `owner` | `string` | Owner is the organization that gets the repository; defaults to the signed-in user's account. |  |
 | `name` | `string` |  | yes |
 | `description` | `string` |  |  |
 | `visibility` | `RepoVisibility` |  | yes |
@@ -1755,6 +1766,7 @@ SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 | `diffStat` | `DiffStat` |  |  |
 | `safetyIssues` | `SafetyIssue[]` |  |  |
 | `prNumber` | `int` | non-zero if a PR/MR was created |  |
+| `prRetryAt` | `time (seconds)` | PRRetryAt is set when the forge's rate limit prevented the creation of a PR/MR: a push from then on creates it. |  |
 
 ### ForkTaskReq
 

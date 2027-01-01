@@ -4394,7 +4394,7 @@ describe("App repo chip ordering", () => {
     await user.click(await screen.findByRole("button", { name: "Clone or create a repository" }));
     await user.click(screen.getByRole("radio", { name: "New on GitHub" }));
     expect(screen.getByRole("radio", { name: "Private" })).toBeChecked();
-    const name = screen.getByLabelText("Name in ada's account");
+    const name = screen.getByLabelText("Name");
     await user.type(name, "my app.git");
     await user.type(name, "-", { initialSelectionStart: 0, initialSelectionEnd: 0 });
     expect(name).toHaveValue("my-app.git");
@@ -4420,6 +4420,27 @@ describe("App repo chip ordering", () => {
       [{ name: "my-app", visibility: "private" }],
     ]);
     expect(vi.mocked(api.cloneRepo).mock.calls).toEqual([[{ url }], [{ url }]]);
+  });
+
+  it("creates a GitHub repository in an organization", async () => {
+    window.__CAIC_BOOTSTRAP__ = {
+      build: "test",
+      authProviders: ["github"],
+      user: { id: "a", sessionID: "session-a", provider: "github", username: "ada" },
+    };
+    vi.mocked(api.createGitHubRepo).mockRejectedValueOnce(new APIError(404, "FORGE_OWNER_NOT_FOUND"));
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Clone or create a repository" }));
+    await user.click(screen.getByRole("radio", { name: "New on GitHub" }));
+    await user.type(screen.getByLabelText("Name"), "app");
+    const owner = screen.getByLabelText("Owner (optional)");
+    await user.type(owner, "ac me");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/GitHub has no such organization/)).toBeVisible();
+    expect(owner).toHaveFocus();
+    expect(api.createGitHubRepo).toHaveBeenLastCalledWith({ name: "app", owner: "acme", visibility: "private" });
   });
 
   it("offers repository creation only to a GitHub sign-in", async () => {

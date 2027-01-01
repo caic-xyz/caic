@@ -17,7 +17,7 @@ import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
-import type { HistoryManifest, PreferencesResp, Task, TaskListEvent } from "../sdk/caic/ts/v2/types.gen";
+import type { HistoryManifest, PreferencesResp, Task, TaskListEvent, UserResp } from "../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../frontend/tests/wire";
 
 /** Shared versioned HTTP API prefix for browser route mocks and assertions. */
@@ -508,4 +508,17 @@ export function recentHistoryPage(manifest: HistoryManifest) {
     lastIndex,
     url: `${manifest.bootstrap.resourceBase}/slice/${first}/${firstIndex}/${last}/${lastIndex}`,
   };
+}
+
+/**
+ * Signs page in with GitHub as username from its next navigation. The fake server has no sign-in, and a server injects
+ * the identity into the page beside answering /auth/me, so both must name the user.
+ */
+export async function signInWithGitHub(page: Page, username: string): Promise<void> {
+  const user = { id: username, sessionID: "fixture", provider: "github", username } satisfies UserResp;
+  await page.route(apiRoute("/auth/me"), (route) => route.fulfill({ json: user }));
+  await page.addInitScript((user) => {
+    const value = { build: "", authProviders: ["github"], user };
+    Object.defineProperty(window, "__CAIC_BOOTSTRAP__", { value, writable: false });
+  }, user);
 }

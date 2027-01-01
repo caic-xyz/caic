@@ -22,6 +22,7 @@ import (
 	"github.com/gomodedev/gomode"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 
 	"github.com/caic-xyz/md"
@@ -1324,6 +1325,10 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 				prNumber, err := s.ciSvc.StartPRFlow(ctx, entry, f, &ciInfo, syncPrimaryBranch, s.taskMgr.EffectiveBaseBranch(t))
 				if err != nil {
 					s.log.WarnContext(ctx, "create PR", "task", t.ID, "repo", checkout.Repository.ForgeRepo, "branch", syncPrimaryBranch, "err", err)
+					// Without a PR yet, the user must push again to get one.
+					if limit, ok := errors.AsType[*forge.RateLimitError](err); ok && t.Snapshot().ForgePR == 0 {
+						resp.PRRetryAt = apidto.FromTime(limit.ResetAt)
+					}
 				} else {
 					resp.PRNumber = prNumber
 				}

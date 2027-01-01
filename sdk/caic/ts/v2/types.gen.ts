@@ -87,6 +87,7 @@ export type ErrorCode =
   | "LOGIN_ACCOUNT_DISABLED"
   | "LOGIN_DECLINED"
   | "LOGIN_NOT_ALLOWED"
+  | "FORGE_OWNER_NOT_FOUND"
   | "NOT_FOUND"
   | "OAUTH_GRANT_NOT_FOUND"
   | "OAUTH_PROVIDER_UNAVAILABLE"
@@ -107,6 +108,7 @@ export type ErrorCode =
   | "TASK_BUSY"
   | "UNKNOWN_OWNER"
   | "PAYLOAD_TOO_LARGE"
+  | "REPOSITORY_EMPTY"
   | "REPOSITORY_REJECTED"
   | "FORGE_RATE_LIMITED"
   | "QUOTA_EXCEEDED"
@@ -115,7 +117,10 @@ export type ErrorCode =
   | "UPDATE_UNAVAILABLE"
   | "LOGIN_PROVIDER_FAILED"
   | "MODEL_REFRESH_FAILED"
+  | "REMOTE_ACCESS_DENIED"
   | "REMOTE_FAILED"
+  | "REMOTE_HOST_KEY_UNKNOWN"
+  | "REMOTE_UNREACHABLE"
   | "RUNTIME_UNAVAILABLE"
   | "FEATURE_UNAVAILABLE"
   | (string & {});
@@ -139,6 +144,7 @@ export const ErrorCodeForgeLoginRejected = "FORGE_LOGIN_REJECTED";
 export const ErrorCodeLoginAccountDisabled = "LOGIN_ACCOUNT_DISABLED";
 export const ErrorCodeLoginDeclined = "LOGIN_DECLINED";
 export const ErrorCodeLoginNotAllowed = "LOGIN_NOT_ALLOWED";
+export const ErrorCodeForgeOwnerNotFound = "FORGE_OWNER_NOT_FOUND";
 export const ErrorCodeNotFound = "NOT_FOUND";
 export const ErrorCodeOauthGrantNotFound = "OAUTH_GRANT_NOT_FOUND";
 export const ErrorCodeOauthProviderUnavailable = "OAUTH_PROVIDER_UNAVAILABLE";
@@ -159,6 +165,7 @@ export const ErrorCodeSyncCancelled = "SYNC_CANCELLED";
 export const ErrorCodeTaskBusy = "TASK_BUSY";
 export const ErrorCodeUnknownOwner = "UNKNOWN_OWNER";
 export const ErrorCodePayloadTooLarge = "PAYLOAD_TOO_LARGE";
+export const ErrorCodeRepositoryEmpty = "REPOSITORY_EMPTY";
 export const ErrorCodeRepositoryRejected = "REPOSITORY_REJECTED";
 export const ErrorCodeForgeRateLimited = "FORGE_RATE_LIMITED";
 export const ErrorCodeQuotaExceeded = "QUOTA_EXCEEDED";
@@ -167,7 +174,10 @@ export const ErrorCodeUpdateCheckFailed = "UPDATE_CHECK_FAILED";
 export const ErrorCodeUpdateUnavailable = "UPDATE_UNAVAILABLE";
 export const ErrorCodeLoginProviderFailed = "LOGIN_PROVIDER_FAILED";
 export const ErrorCodeModelRefreshFailed = "MODEL_REFRESH_FAILED";
+export const ErrorCodeRemoteAccessDenied = "REMOTE_ACCESS_DENIED";
 export const ErrorCodeRemoteFailed = "REMOTE_FAILED";
+export const ErrorCodeRemoteHostKeyUnknown = "REMOTE_HOST_KEY_UNKNOWN";
+export const ErrorCodeRemoteUnreachable = "REMOTE_UNREACHABLE";
 export const ErrorCodeRuntimeUnavailable = "RUNTIME_UNAVAILABLE";
 export const ErrorCodeFeatureUnavailable = "FEATURE_UNAVAILABLE";
 
@@ -1204,6 +1214,11 @@ export interface CloneRepoReq {
 
 /** CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github. */
 export interface CreateGitHubRepoReq {
+  /**
+   * Owner is the organization that gets the repository; defaults to the
+   * signed-in user's account.
+   */
+  owner?: string;
   name: string;
   description?: string;
   visibility: RepoVisibility;
@@ -1717,6 +1732,11 @@ export interface SyncResp {
   safetyIssues?: SafetyIssue[];
   /** non-zero if a PR/MR was created */
   prNumber?: number /* int */;
+  /**
+   * PRRetryAt is set when the forge's rate limit prevented the creation of a
+   * PR/MR: a push from then on creates it.
+   */
+  prRetryAt?: Date;
 }
 
 /** ForkTaskReq is the request body for POST /api/caic/v2/tasks/{id}/fork. */

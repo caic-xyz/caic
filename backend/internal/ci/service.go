@@ -564,8 +564,7 @@ func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
 		err := r.svc.pollRepoCIOnce(rctx, info, f)
 		rcancel()
 		if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
-			// The client sent nothing, so check again in the next round. The
-			// other repos of this forge fail alike; report the limit once.
+			// Nothing was learned, so check again in the next round. The other repos of this forge fail alike; report the limit once.
 			if !r.rateLimited {
 				r.svc.log.WarnContext(ctx, "CI polling held back", "repo", info.RelPath, "err", err)
 				r.addFailure(info.RelPath, err, idle)

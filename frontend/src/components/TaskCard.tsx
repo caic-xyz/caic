@@ -60,7 +60,7 @@ import { canRevive, idleTaskStates, stopFailed } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
-import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import { errorMessage, syncProblem, syncFailed, type TaskActionError } from "../errors";
 import { moveMenuFocus } from "../menuFocus";
 import Alert from "./Alert";
 import { taskPerformancePath } from "../taskPath";
@@ -278,7 +278,8 @@ export default function TaskCard(props: TaskCardProps) {
     void runMenuAction(
       async () => {
         const response = await api.syncTask(taskId, { target });
-        if (response.status === "blocked") onError(syncBlocked(response, target));
+        const problem = syncProblem(response, target);
+        if (problem) onError(problem);
       },
       (error) => onError(syncFailed(error)),
     );

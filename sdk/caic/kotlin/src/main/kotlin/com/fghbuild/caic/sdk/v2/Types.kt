@@ -369,6 +369,10 @@ sealed interface ErrorCode {
         override val value = "LOGIN_NOT_ALLOWED"
     }
     @Serializable
+    data object ForgeOwnerNotFound : ErrorCode {
+        override val value = "FORGE_OWNER_NOT_FOUND"
+    }
+    @Serializable
     data object NotFound : ErrorCode {
         override val value = "NOT_FOUND"
     }
@@ -449,6 +453,10 @@ sealed interface ErrorCode {
         override val value = "PAYLOAD_TOO_LARGE"
     }
     @Serializable
+    data object RepositoryEmpty : ErrorCode {
+        override val value = "REPOSITORY_EMPTY"
+    }
+    @Serializable
     data object RepositoryRejected : ErrorCode {
         override val value = "REPOSITORY_REJECTED"
     }
@@ -481,8 +489,20 @@ sealed interface ErrorCode {
         override val value = "MODEL_REFRESH_FAILED"
     }
     @Serializable
+    data object RemoteAccessDenied : ErrorCode {
+        override val value = "REMOTE_ACCESS_DENIED"
+    }
+    @Serializable
     data object RemoteFailed : ErrorCode {
         override val value = "REMOTE_FAILED"
+    }
+    @Serializable
+    data object RemoteHostKeyUnknown : ErrorCode {
+        override val value = "REMOTE_HOST_KEY_UNKNOWN"
+    }
+    @Serializable
+    data object RemoteUnreachable : ErrorCode {
+        override val value = "REMOTE_UNREACHABLE"
     }
     @Serializable
     data object RuntimeUnavailable : ErrorCode {
@@ -519,6 +539,7 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "LOGIN_ACCOUNT_DISABLED" -> ErrorCode.LoginAccountDisabled
             "LOGIN_DECLINED" -> ErrorCode.LoginDeclined
             "LOGIN_NOT_ALLOWED" -> ErrorCode.LoginNotAllowed
+            "FORGE_OWNER_NOT_FOUND" -> ErrorCode.ForgeOwnerNotFound
             "NOT_FOUND" -> ErrorCode.NotFound
             "OAUTH_GRANT_NOT_FOUND" -> ErrorCode.OauthGrantNotFound
             "OAUTH_PROVIDER_UNAVAILABLE" -> ErrorCode.OauthProviderUnavailable
@@ -539,6 +560,7 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "TASK_BUSY" -> ErrorCode.TaskBusy
             "UNKNOWN_OWNER" -> ErrorCode.UnknownOwner
             "PAYLOAD_TOO_LARGE" -> ErrorCode.PayloadTooLarge
+            "REPOSITORY_EMPTY" -> ErrorCode.RepositoryEmpty
             "REPOSITORY_REJECTED" -> ErrorCode.RepositoryRejected
             "FORGE_RATE_LIMITED" -> ErrorCode.ForgeRateLimited
             "QUOTA_EXCEEDED" -> ErrorCode.QuotaExceeded
@@ -547,7 +569,10 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
             "UPDATE_UNAVAILABLE" -> ErrorCode.UpdateUnavailable
             "LOGIN_PROVIDER_FAILED" -> ErrorCode.LoginProviderFailed
             "MODEL_REFRESH_FAILED" -> ErrorCode.ModelRefreshFailed
+            "REMOTE_ACCESS_DENIED" -> ErrorCode.RemoteAccessDenied
             "REMOTE_FAILED" -> ErrorCode.RemoteFailed
+            "REMOTE_HOST_KEY_UNKNOWN" -> ErrorCode.RemoteHostKeyUnknown
+            "REMOTE_UNREACHABLE" -> ErrorCode.RemoteUnreachable
             "RUNTIME_UNAVAILABLE" -> ErrorCode.RuntimeUnavailable
             "FEATURE_UNAVAILABLE" -> ErrorCode.FeatureUnavailable
             else -> ErrorCode.Other(v)
@@ -2538,6 +2563,11 @@ data class CloneRepoReq(
 /** CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github. */
 @Serializable
 data class CreateGitHubRepoReq(
+    /**
+     * Owner is the organization that gets the repository; defaults to the
+     * signed-in user's account.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val owner: String? = null,
     val name: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val description: String? = null,
     val visibility: RepoVisibility,
@@ -3068,6 +3098,11 @@ data class SyncResp(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val safetyIssues: List<SafetyIssue>? = null,
     /** non-zero if a PR/MR was created */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prNumber: Int? = null,
+    /**
+     * PRRetryAt is set when the forge's rate limit prevented the creation of a
+     * PR/MR: a push from then on creates it.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prRetryAt: Instant? = null,
 )
 
 /** ForkTaskReq is the request body for POST /api/caic/v2/tasks/{id}/fork. */

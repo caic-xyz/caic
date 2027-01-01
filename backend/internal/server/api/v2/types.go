@@ -1038,6 +1038,9 @@ type SyncResp struct {
 	DiffStat     DiffStat      `json:"diffStat,omitzero"`
 	SafetyIssues []SafetyIssue `json:"safetyIssues,omitempty"`
 	PRNumber     int           `json:"prNumber,omitzero"` // non-zero if a PR/MR was created
+	// PRRetryAt is set when the forge's rate limit prevented the creation of a
+	// PR/MR: a push from then on creates it.
+	PRRetryAt apidto.Time `json:"prRetryAt,omitzero"`
 }
 
 // QuotaRateLimit is a single rate-limit window snapshot from any provider.
@@ -1788,14 +1791,20 @@ const (
 
 // CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.
 type CreateGitHubRepoReq struct {
+	// Owner is the organization that gets the repository; defaults to the
+	// signed-in user's account.
+	Owner       string         `json:"owner,omitempty"`
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitempty"`
 	Visibility  RepoVisibility `json:"visibility"`
 }
 
-// Validate checks the name and that the caller chose a visibility. GitHub
-// silently rewrites a name with other characters instead of rejecting it.
+// Validate checks the owner, the name, and that the caller chose a visibility.
+// GitHub silently rewrites a name with other characters instead of rejecting it.
 func (r *CreateGitHubRepoReq) Validate() error {
+	if r.Owner != "" && (len(r.Owner) > 100 || !pathSegmentRe.MatchString(r.Owner)) {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "owner must be a GitHub account name"}
+	}
 	if len(r.Name) > 100 || !pathSegmentRe.MatchString(r.Name) || strings.HasSuffix(r.Name, ".git") {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "name must be 1 to 100 letters, digits, '.', '-' or '_', start with a letter or digit, and not end with .git"}
 	}

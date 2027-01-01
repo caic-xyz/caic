@@ -27,12 +27,12 @@ type Client struct {
 }
 
 // NewClient returns a Client that authenticates with token and throttles/retries
-// via throttle. The transport chain is: Header → Retry → throttle.
+// via throttle. The transport chain is: Header → RateLimitReporter → Retry → throttle.
 func NewClient(token string, throttle http.RoundTripper) *Client {
 	return &Client{
 		HTTPClient: &http.Client{
 			Transport: &roundtrippers.Header{
-				Transport: &roundtrippers.Retry{Transport: throttle},
+				Transport: &forge.RateLimitReporter{Transport: &roundtrippers.Retry{Transport: throttle}},
 				Header: http.Header{
 					"PRIVATE-TOKEN": {token},
 					"Content-Type":  {"application/json"},

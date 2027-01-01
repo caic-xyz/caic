@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -96,6 +97,10 @@ func (h *ciHandlers) handleGetCILog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jobLog, logErr := f.GetJobLog(r.Context(), check.Owner, check.Repo, jobID, false)
+	if _, ok := errors.AsType[*forge.RateLimitError](logErr); ok {
+		writeError(r.Context(), w, logErr)
+		return
+	}
 	if logErr != nil {
 		httpLogger(r.Context()).WarnContext(r.Context(), "fetch CI job log", "task", t.ID, "job", jobID, "err", logErr)
 		jobLog = "(log unavailable)"

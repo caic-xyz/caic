@@ -5842,6 +5842,10 @@
           "name": {
             "type": "string"
           },
+          "owner": {
+            "type": "string",
+            "description": "Owner is the organization that gets the repository; defaults to the\nsigned-in user's account."
+          },
           "visibility": {
             "$ref": "#/components/schemas/RepoVisibility"
           }
@@ -6190,6 +6194,7 @@
           "LOGIN_ACCOUNT_DISABLED",
           "LOGIN_DECLINED",
           "LOGIN_NOT_ALLOWED",
+          "FORGE_OWNER_NOT_FOUND",
           "NOT_FOUND",
           "OAUTH_GRANT_NOT_FOUND",
           "OAUTH_PROVIDER_UNAVAILABLE",
@@ -6210,6 +6215,7 @@
           "TASK_BUSY",
           "UNKNOWN_OWNER",
           "PAYLOAD_TOO_LARGE",
+          "REPOSITORY_EMPTY",
           "REPOSITORY_REJECTED",
           "FORGE_RATE_LIMITED",
           "QUOTA_EXCEEDED",
@@ -6218,7 +6224,10 @@
           "UPDATE_UNAVAILABLE",
           "LOGIN_PROVIDER_FAILED",
           "MODEL_REFRESH_FAILED",
+          "REMOTE_ACCESS_DENIED",
           "REMOTE_FAILED",
+          "REMOTE_HOST_KEY_UNKNOWN",
+          "REMOTE_UNREACHABLE",
           "RUNTIME_UNAVAILABLE",
           "FEATURE_UNAVAILABLE"
         ],
@@ -10062,6 +10071,15 @@
             "format": "int64",
             "description": "non-zero if a PR/MR was created"
           },
+          "prRetryAt": {
+            "description": "PRRetryAt is set when the forge's rate limit prevented the creation of a\nPR/MR: a push from then on creates it.",
+            "allOf": [
+              {
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
+              }
+            ]
+          },
           "safetyIssues": {
             "type": "array",
             "items": {
@@ -12073,7 +12091,7 @@
         }
       },
       "error404": {
-        "description": "Error codes: `NOT_FOUND`, `OAUTH_GRANT_NOT_FOUND`, `OAUTH_PROVIDER_UNAVAILABLE`.",
+        "description": "Error codes: `FORGE_OWNER_NOT_FOUND`, `NOT_FOUND`, `OAUTH_GRANT_NOT_FOUND`, `OAUTH_PROVIDER_UNAVAILABLE`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12103,7 +12121,7 @@
         }
       },
       "error422": {
-        "description": "Error codes: `REPOSITORY_REJECTED`.",
+        "description": "Error codes: `REPOSITORY_EMPTY`, `REPOSITORY_REJECTED`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12133,7 +12151,7 @@
         }
       },
       "error502": {
-        "description": "Error codes: `LOGIN_PROVIDER_FAILED`, `MODEL_REFRESH_FAILED`, `REMOTE_FAILED`, `RUNTIME_UNAVAILABLE`.",
+        "description": "Error codes: `LOGIN_PROVIDER_FAILED`, `MODEL_REFRESH_FAILED`, `REMOTE_ACCESS_DENIED`, `REMOTE_FAILED`, `REMOTE_HOST_KEY_UNKNOWN`, `REMOTE_UNREACHABLE`, `RUNTIME_UNAVAILABLE`.",
         "content": {
           "application/json": {
             "schema": {

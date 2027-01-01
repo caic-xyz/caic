@@ -44,7 +44,7 @@ func TestClient(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			c, got := serve(t, http.StatusCreated, `{"clone_url":"https://github.com/ada/app.git","ssh_url":"git@github.com:ada/app.git"}`)
-			repo, err := c.CreateRepo(t.Context(), "app", "An app", true)
+			repo, err := c.CreateRepo(t.Context(), "", "app", "An app", true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +60,7 @@ func TestClient(t *testing.T) {
 			t.Run("rejected", func(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusUnprocessableEntity, `{"message":"Repository creation failed.","errors":[{"resource":"Repository","code":"custom","field":"name","message":"name already exists on this account"}]}`)
-				_, err := c.CreateRepo(t.Context(), "app", "", true)
+				_, err := c.CreateRepo(t.Context(), "", "app", "", true)
 				rejected, ok := errors.AsType[*RepoRejectedError](err)
 				if !ok || rejected.Reason != "name already exists on this account" {
 					t.Fatalf("error = %v, want the reason from GitHub", err)
@@ -69,23 +69,34 @@ func TestClient(t *testing.T) {
 			t.Run("token rejected", func(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusUnauthorized, `{"message":"Bad credentials"}`)
-				if _, err := c.CreateRepo(t.Context(), "app", "", true); !errors.Is(err, ErrTokenRejected) {
+				if _, err := c.CreateRepo(t.Context(), "", "app", "", true); !errors.Is(err, ErrTokenRejected) {
 					t.Fatalf("error = %v, want ErrTokenRejected", err)
 				}
 			})
 			t.Run("rate limited", func(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusForbidden, `{"message":"You have exceeded a secondary rate limit."}`)
-				_, err := c.CreateRepo(t.Context(), "app", "", true)
-				if _, ok := errors.AsType[*forge.RateLimitError](err); !ok || errors.Is(err, ErrAccessDenied) {
-					t.Fatalf("error = %v, want only a RateLimitError", err)
+				_, err := c.CreateRepo(t.Context(), "", "app", "", true)
+				if _, ok := errors.AsType[*forge.RateLimitError](err); !ok {
+					t.Fatalf("error = %v, want a RateLimitError", err)
 				}
 			})
 			t.Run("denied", func(t *testing.T) {
 				t.Parallel()
 				c, _ := serve(t, http.StatusForbidden, `{"message":"Resource not accessible by integration"}`)
-				if _, err := c.CreateRepo(t.Context(), "app", "", true); !errors.Is(err, ErrAccessDenied) {
-					t.Fatalf("error = %v, want ErrAccessDenied", err)
+				_, err := c.CreateRepo(t.Context(), "", "app", "", true)
+				if rejected, ok := errors.AsType[*RepoRejectedError](err); !ok || rejected.Reason != "Resource not accessible by integration" {
+					t.Fatalf("error = %v, want the reason from GitHub", err)
+				}
+			})
+			t.Run("unknown organization", func(t *testing.T) {
+				t.Parallel()
+				c, got := serve(t, http.StatusNotFound, `{"message":"Not Found"}`)
+				if _, err := c.CreateRepo(t.Context(), "acme", "app", "", true); !errors.Is(err, ErrOrgNotFound) {
+					t.Fatalf("error = %v, want ErrOrgNotFound", err)
+				}
+				if !strings.HasPrefix(*got, "POST /orgs/acme/repos ") {
+					t.Errorf("request = %s, want the organization's path", *got)
 				}
 			})
 		})

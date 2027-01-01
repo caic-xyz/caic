@@ -8,7 +8,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.test.tsx`: Tests toolbar action naming, keyboard activation, pressed state, disabled behavior, and safe form use.
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
 - `AddRepoDialog.module.css`: Styles for the AddRepoDialog modal: source choice, fields, and actions.
-- `AddRepoDialog.tsx`: Modal dialog that adds a repository: clones a URL, or first creates it in the signed-in user's GitHub account.
+- `AddRepoDialog.tsx`: Modal dialog that adds a repository: clones a URL, or first creates it on GitHub, in the signed-in user's account or an organization.
 - `AgentDetail.module.css`: Styles for one subagent's view: header summary, stepper, and scrolling transcript with a turn per run.
 - `AgentDetail.test.tsx`: Tests one subagent's view: a turn per run, live suffixes, cancellation, result echoes, and the revealed tool call.
 - `AgentDetail.tsx`: AgentDetail shows one subagent beside the conversation as a single transcript with a turn per run: its model, context size, and loaded skills, then each run's prompt, live output, and result, with past turns collapsed as in the conversation, with steps to the task's other subagents and a link to their list.

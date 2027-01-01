@@ -69,12 +69,12 @@ func NewAppClient(appID int64, privateKeyPEM []byte, transport http.RoundTripper
 		privateKey: key,
 		tokenCache: make(map[int64]cachedToken),
 	}
-	// Transport chain: static headers → retry → fresh JWT per attempt → throttle.
+	// Transport chain: static headers → rate-limit reporter → retry → fresh JWT per attempt → throttle.
 	a.jwtHTTPClient = &http.Client{
 		Transport: &roundtrippers.Header{
-			Transport: &roundtrippers.Retry{
+			Transport: &forge.RateLimitReporter{Transport: &roundtrippers.Retry{
 				Transport: &jwtTransport{app: a, next: transport},
-			},
+			}},
 			Header: http.Header{
 				"Accept":               {"application/vnd.github+json"},
 				"X-GitHub-Api-Version": {"2026-03-10"},

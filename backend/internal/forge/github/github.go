@@ -49,26 +49,31 @@ func NewClient(token string, throttle http.RoundTripper) *Client {
 	return &Client{
 		HTTPClient: &http.Client{
 			Transport: &roundtrippers.Header{
-				Transport: &roundtrippers.Retry{Transport: throttle},
+				Transport: &forge.RateLimitReporter{Transport: &roundtrippers.Retry{Transport: throttle}},
 				Header:    h,
 			},
 		},
 	}
 }
 
-// CreateRepo creates a repository in the account that owns the token. GitHub
-// commits a README, because caic starts every task branch from a commit.
+// CreateRepo creates a repository in org, or without one in the account that
+// owns the token. GitHub commits a README, because caic starts every task
+// branch from a commit.
 //
-// It returns a [*RepoRejectedError] when GitHub refuses the repository's
-// values, such as a name already in use, [ErrTokenRejected] when the token is
-// no longer valid, [ErrAccessDenied] when it cannot create repositories, and a
-// [*forge.RateLimitError] when the account must wait.
-func (c *Client) CreateRepo(ctx context.Context, name, description string, private bool) (CreatedRepo, error) {
+// It returns a [*RepoRejectedError] when GitHub refuses the repository, such as
+// for a name already in use or an organization that restricts who creates
+// repositories, [ErrOrgNotFound] when org is not an organization that the token
+// can see, and [ErrTokenRejected] when the token is no longer valid.
+func (c *Client) CreateRepo(ctx context.Context, org, name, description string, private bool) (CreatedRepo, error) {
 	payload, err := json.Marshal(createRepoRequest{Name: name, Description: description, Private: private, AutoInit: true})
 	if err != nil {
 		return CreatedRepo{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiBase()+"/user/repos", bytes.NewReader(payload))
+	path := "/user/repos"
+	if org != "" {
+		path = "/orgs/" + org + "/repos"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiBase()+path, bytes.NewReader(payload))
 	if err != nil {
 		return CreatedRepo{}, err
 	}
@@ -77,21 +82,17 @@ func (c *Client) CreateRepo(ctx context.Context, name, description string, priva
 		return CreatedRepo{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	// GitHub answers both a rate limit and a missing permission with 403.
-	if reset, ok := forge.RateLimitReset(resp); ok {
-		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, &forge.RateLimitError{ResetAt: reset})
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return CreatedRepo{}, err
 	}
-	switch resp.StatusCode {
-	case http.StatusCreated:
-	case http.StatusUnauthorized:
+	switch {
+	case resp.StatusCode == http.StatusCreated:
+	case resp.StatusCode == http.StatusUnauthorized:
 		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrTokenRejected, data)
-	case http.StatusForbidden:
-		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrAccessDenied, data)
-	case http.StatusUnprocessableEntity:
+	case resp.StatusCode == http.StatusNotFound && org != "":
+		return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w: %s", resp.StatusCode, ErrOrgNotFound, data)
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnprocessableEntity:
 		var r errorResponse
 		if err := json.Unmarshal(data, &r); err != nil {
 			return CreatedRepo{}, fmt.Errorf("github create repo: status %d: %w", resp.StatusCode, err)
@@ -438,8 +439,8 @@ func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, an
 	if ctx.Err() != nil || err == nil {
 		return next, err
 	}
-	if status, ok := errors.AsType[*checkPageStatusError](err); ok && !status.retryAt.IsZero() {
-		delay := time.Until(status.retryAt)
+	if limit, ok := errors.AsType[*forge.RateLimitError](err); ok {
+		delay := time.Until(limit.ResetAt)
 		if delay > timeout {
 			return false, err
 		}
@@ -471,7 +472,7 @@ func (c *Client) getCheckPage(ctx context.Context, url string, page int, dst any
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return false, newCheckPageStatusError(resp)
+		return false, &checkPageStatusError{code: resp.StatusCode}
 	}
 	// A check page includes summaries and text for every run, even
 	// though only their metadata is decoded here.
@@ -492,10 +493,10 @@ func (c *Client) apiBase() string {
 // ErrTokenRejected reports that the token is revoked, expired, or invalid.
 var ErrTokenRejected = errors.New("token rejected")
 
-// ErrAccessDenied reports that the token lacks the permission for a request.
-var ErrAccessDenied = errors.New("access denied")
+// ErrOrgNotFound reports that GitHub shows the token no such organization.
+var ErrOrgNotFound = errors.New("organization not found")
 
-// RepoRejectedError reports that GitHub refused a new repository's values.
+// RepoRejectedError reports that GitHub refused to create a repository.
 type RepoRejectedError struct {
 	// Reason is GitHub's explanation, such as "name already exists on this account".
 	Reason string
@@ -511,7 +512,7 @@ type CreatedRepo struct {
 
 var _ forge.Forge = (*Client)(nil)
 
-// createRepoRequest is the JSON body for POST /user/repos.
+// createRepoRequest is the JSON body for POST /user/repos and /orgs/{org}/repos.
 type createRepoRequest struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
@@ -525,7 +526,7 @@ type createRepoResponse struct {
 	SSHURL   string `json:"ssh_url"`
 }
 
-// errorResponse is the relevant subset of a GitHub validation failure.
+// errorResponse is the relevant subset of a GitHub failure.
 type errorResponse struct {
 	Message string        `json:"message"`
 	Errors  []errorDetail `json:"errors"`
@@ -600,16 +601,7 @@ type checkRunResponse struct {
 }
 
 type checkPageStatusError struct {
-	code    int
-	retryAt time.Time
-}
-
-func newCheckPageStatusError(resp *http.Response) *checkPageStatusError {
-	e := &checkPageStatusError{code: resp.StatusCode}
-	if retryAt, ok := forge.RateLimitReset(resp); ok {
-		e.retryAt = retryAt
-	}
-	return e
+	code int
 }
 
 func (e *checkPageStatusError) Error() string { return fmt.Sprintf("status %d", e.code) }

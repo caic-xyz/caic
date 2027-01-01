@@ -32,6 +32,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -50,6 +51,7 @@ func TestWriteError(t *testing.T) {
 		wantStatus int
 		wantCode   api.ErrorCode
 		wantMsg    string
+		wantDetail map[string]any
 	}{
 		{name: "bad request", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "invalid request"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeBadRequest, wantMsg: "invalid request"},
 		{name: "unknown repository", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "unknown repo: mistyped"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeUnknownRepository, wantMsg: "unknown repo: mistyped"},
@@ -59,6 +61,7 @@ func TestWriteError(t *testing.T) {
 		{name: "conflict", err: &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task is not waiting"}, wantStatus: http.StatusConflict, wantCode: api.CodeConflict, wantMsg: "task is not waiting"},
 		{name: "internal", err: &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "backend unavailable"}, wantStatus: http.StatusInternalServerError, wantCode: api.CodeInternalError, wantMsg: "backend unavailable"},
 		{name: "wrapped with cause", err: fmt.Errorf("sync task: %w", &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "push rejected", Cause: cause}), wantStatus: http.StatusConflict, wantCode: api.CodeConflict, wantMsg: "push rejected"},
+		{name: "rate limit prevails", err: &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed", Cause: &forge.RateLimitError{ResetAt: time.Unix(60, 0)}}, wantStatus: http.StatusTooManyRequests, wantCode: api.CodeForgeRateLimited, wantMsg: "the Git host refuses requests until 1970-01-01T00:01:00Z", wantDetail: map[string]any{"resetAt": 60.}},
 		{name: "not an API error", err: fmt.Errorf("read plan: %w", cause), wantStatus: http.StatusInternalServerError, wantCode: api.CodeInternalError, wantMsg: "internal server error"},
 	}
 	for _, tt := range tests {
@@ -75,7 +78,7 @@ func TestWriteError(t *testing.T) {
 			if err := json.UnmarshalRead(w.Body, &got); err != nil {
 				t.Fatalf("decode error response: %v", err)
 			}
-			want := api.ErrorResponse{Error: api.ErrorDetails{Code: tt.wantCode, Message: tt.wantMsg, RequestID: "rid-1"}}
+			want := api.ErrorResponse{Error: api.ErrorDetails{Code: tt.wantCode, Message: tt.wantMsg, RequestID: "rid-1"}, Details: tt.wantDetail}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("response = %+v, want %+v", got, want)
 			}

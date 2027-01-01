@@ -92,7 +92,7 @@ import Alert from "./Alert";
 import FailureBox from "./FailureBox";
 import type { AnswerControls } from "../answerDraft";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
-import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import { errorMessage, syncProblem, syncFailed, type TaskActionError } from "../errors";
 import { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
@@ -674,7 +674,8 @@ export default function TaskDetail(props: Props) {
     props.onActionError(null);
     try {
       const resp = await api.syncTask(props.taskId, { target, force });
-      if (resp.status === "blocked") props.onSyncError(syncBlocked(resp, target));
+      const problem = syncProblem(resp, target);
+      if (problem) props.onSyncError(problem);
     } catch (e) {
       props.onSyncError(syncFailed(e));
     } finally {

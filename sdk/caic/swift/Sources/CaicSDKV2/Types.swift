@@ -201,6 +201,7 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let LoginAccountDisabled = ErrorCode("LOGIN_ACCOUNT_DISABLED")
     public static let LoginDeclined = ErrorCode("LOGIN_DECLINED")
     public static let LoginNotAllowed = ErrorCode("LOGIN_NOT_ALLOWED")
+    public static let ForgeOwnerNotFound = ErrorCode("FORGE_OWNER_NOT_FOUND")
     public static let NotFound = ErrorCode("NOT_FOUND")
     public static let OauthGrantNotFound = ErrorCode("OAUTH_GRANT_NOT_FOUND")
     public static let OauthProviderUnavailable = ErrorCode("OAUTH_PROVIDER_UNAVAILABLE")
@@ -221,6 +222,7 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let TaskBusy = ErrorCode("TASK_BUSY")
     public static let UnknownOwner = ErrorCode("UNKNOWN_OWNER")
     public static let PayloadTooLarge = ErrorCode("PAYLOAD_TOO_LARGE")
+    public static let RepositoryEmpty = ErrorCode("REPOSITORY_EMPTY")
     public static let RepositoryRejected = ErrorCode("REPOSITORY_REJECTED")
     public static let ForgeRateLimited = ErrorCode("FORGE_RATE_LIMITED")
     public static let QuotaExceeded = ErrorCode("QUOTA_EXCEEDED")
@@ -229,7 +231,10 @@ public struct ErrorCode: Codable, Equatable, Hashable {
     public static let UpdateUnavailable = ErrorCode("UPDATE_UNAVAILABLE")
     public static let LoginProviderFailed = ErrorCode("LOGIN_PROVIDER_FAILED")
     public static let ModelRefreshFailed = ErrorCode("MODEL_REFRESH_FAILED")
+    public static let RemoteAccessDenied = ErrorCode("REMOTE_ACCESS_DENIED")
     public static let RemoteFailed = ErrorCode("REMOTE_FAILED")
+    public static let RemoteHostKeyUnknown = ErrorCode("REMOTE_HOST_KEY_UNKNOWN")
+    public static let RemoteUnreachable = ErrorCode("REMOTE_UNREACHABLE")
     public static let RuntimeUnavailable = ErrorCode("RUNTIME_UNAVAILABLE")
     public static let FeatureUnavailable = ErrorCode("FEATURE_UNAVAILABLE")
 
@@ -2158,11 +2163,15 @@ public struct CloneRepoReq: Codable {
 
 /// CreateGitHubRepoReq is the request body for POST /api/caic/v2/server/repos/github.
 public struct CreateGitHubRepoReq: Codable {
+    /// Owner is the organization that gets the repository; defaults to the
+    /// signed-in user's account.
+    public let owner: String?
     public let name: String
     public let description: String?
     public let visibility: RepoVisibility
 
-    public init(name: String, description: String? = nil, visibility: RepoVisibility) {
+    public init(owner: String? = nil, name: String, description: String? = nil, visibility: RepoVisibility) {
+        self.owner = owner
         self.name = name
         self.description = description
         self.visibility = visibility
@@ -3389,14 +3398,50 @@ public struct SyncResp: Codable {
     public let safetyIssues: [SafetyIssue]?
     /// non-zero if a PR/MR was created
     public let prNumber: Int?
+    /// PRRetryAt is set when the forge's rate limit prevented the creation of a
+    /// PR/MR: a push from then on creates it.
+    public let prRetryAt: Date?
 
-    public init(syncID: String, status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil) {
+    private enum CodingKeys: String, CodingKey {
+        case syncID
+        case status
+        case branch
+        case diffStat
+        case safetyIssues
+        case prNumber
+        case prRetryAt
+    }
+
+    public init(syncID: String, status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil, prRetryAt: Date? = nil) {
         self.syncID = syncID
         self.status = status
         self.branch = branch
         self.diffStat = diffStat
         self.safetyIssues = safetyIssues
         self.prNumber = prNumber
+        self.prRetryAt = prRetryAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.syncID = try c.decode(String.self, forKey: .syncID)
+        self.status = try c.decode(String.self, forKey: .status)
+        self.branch = try c.decodeIfPresent(String.self, forKey: .branch)
+        self.diffStat = try c.decodeIfPresent(DiffStat.self, forKey: .diffStat)
+        self.safetyIssues = try c.decodeIfPresent([SafetyIssue].self, forKey: .safetyIssues)
+        self.prNumber = try c.decodeIfPresent(Int.self, forKey: .prNumber)
+        self.prRetryAt = try c.decodeIfPresent(Double.self, forKey: .prRetryAt).map { Date(apiSeconds: $0) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.syncID, forKey: .syncID)
+        try c.encode(self.status, forKey: .status)
+        try c.encodeIfPresent(self.branch, forKey: .branch)
+        try c.encodeIfPresent(self.diffStat, forKey: .diffStat)
+        try c.encodeIfPresent(self.safetyIssues, forKey: .safetyIssues)
+        try c.encodeIfPresent(self.prNumber, forKey: .prNumber)
+        try c.encodeIfPresent(self.prRetryAt.map { $0.apiSeconds }, forKey: .prRetryAt)
     }
 }
 

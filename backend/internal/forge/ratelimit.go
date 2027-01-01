@@ -1,4 +1,4 @@
-// Rate-limit gate: reads a forge's reset time and holds back requests until then.
+// Rate limits of a forge: holds back requests until the reset time and reports it to callers.
 
 package forge
 
@@ -29,13 +29,13 @@ func (e *RateLimitError) Error() string {
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
 const unstatedWait = time.Minute
 
-// RateLimitReset returns when requests may resume after resp, or false when
+// rateLimitReset returns when requests may resume after resp, or false when
 // resp does not state that the credential is rate limited.
 //
 // GitHub answers both a permission error and a secondary rate limit with 403.
 // When no header states a wait, only the message tells them apart, so call
-// RateLimitReset before reading resp.Body. The body stays readable in full.
-func RateLimitReset(resp *http.Response) (time.Time, bool) {
+// rateLimitReset before reading resp.Body. The body stays readable in full.
+func rateLimitReset(resp *http.Response) (time.Time, bool) {
 	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 		return time.Time{}, false
 	}
@@ -102,7 +102,7 @@ func (t *RateLimitTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if err != nil {
 		return nil, err
 	}
-	if reset, ok := RateLimitReset(resp); ok {
+	if reset, ok := rateLimitReset(resp); ok {
 		now := time.Now()
 		t.mu.Lock()
 		if t.until == nil {
@@ -122,3 +122,25 @@ func (t *RateLimitTransport) RoundTrip(req *http.Request) (*http.Response, error
 
 // Unwrap lets the roundtrippers above reach the idle connections.
 func (t *RateLimitTransport) Unwrap() http.RoundTripper { return t.Transport }
+
+// RateLimitReporter replaces a response that states a rate limit with a
+// [RateLimitError]. Place it above the retries, which wait out a short limit.
+type RateLimitReporter struct {
+	Transport http.RoundTripper // Immutable.
+}
+
+// RoundTrip implements [http.RoundTripper].
+func (t *RateLimitReporter) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.Transport.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if reset, ok := rateLimitReset(resp); ok {
+		_ = resp.Body.Close()
+		return nil, &RateLimitError{ResetAt: reset}
+	}
+	return resp, nil
+}
+
+// Unwrap lets the roundtrippers above reach the idle connections.
+func (t *RateLimitReporter) Unwrap() http.RoundTripper { return t.Transport }

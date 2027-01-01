@@ -23,5 +23,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `gitlab/webhook.go`: Payload types for GitLab webhook events.
 - `log_excerpt.go`: Bounded CI log excerpts retain failing-step diagnostics and head/tail context while streaming downloads.
 - `log_excerpt_test.go`: Tests bounded streamed CI excerpts, diagnostic selection, UTF-8 and source failures.
-- `ratelimit.go`: Rate-limit gate: reads a forge's reset time and holds back requests until then.
+- `ratelimit.go`: Rate limits of a forge: holds back requests until the reset time and reports it to callers.
 - `ratelimit_test.go`: Tests that a rate-limited credential sends no request until its reset time.

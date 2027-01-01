@@ -1075,6 +1075,7 @@ export function validateSyncResp(raw: ValidatorInput): SyncResp {
     ...(Object.prototype.hasOwnProperty.call(obj, "diffStat") ? { diffStat: validateArray(obj["diffStat"], "SyncResp.diffStat", (v) => validateDiffFileStat(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "safetyIssues") ? { safetyIssues: validateArray(obj["safetyIssues"], "SyncResp.safetyIssues", (v) => validateSafetyIssue(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "prNumber") ? { prNumber: asNumber(obj["prNumber"], "SyncResp.prNumber") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "prRetryAt") ? { prRetryAt: asTime(obj["prRetryAt"], "SyncResp.prRetryAt") } : {}),
   };
 }
 

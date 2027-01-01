@@ -21,6 +21,7 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -275,13 +276,28 @@ func populatePathParams(r *http.Request, input any) {
 	}
 }
 
+// asAPIError returns the API error that reports err, or false without one in its
+// chain. A rate limit of the forge prevails over the error that wraps it, so
+// every operation reports it alike.
+func asAPIError(err error) (*api.Error, bool) {
+	if limit, ok := errors.AsType[*forge.RateLimitError](err); ok {
+		return &api.Error{
+			Status:  http.StatusTooManyRequests,
+			Code:    api.CodeForgeRateLimited,
+			Message: "the Git host refuses requests until " + limit.ResetAt.UTC().Format(time.RFC3339),
+			Details: map[string]any{"resetAt": apidto.FromTime(limit.ResetAt)},
+		}, true
+	}
+	return errors.AsType[*api.Error](err)
+}
+
 // writeError writes err as a structured JSON error response. The status, code,
-// message and details come from the *api.Error in its chain; without one, it
+// message and details come from asAPIError; without an API error, it
 // is a 500 with a generic message. The body never holds the text of err: the
 // request logger records it with the request ID, which the body carries from
 // the response header that apidto.RequestIDHandler set.
 func writeError(ctx context.Context, w http.ResponseWriter, err error) {
-	e, ok := errors.AsType[*api.Error](err)
+	e, ok := asAPIError(err)
 	if !ok {
 		e = &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "internal server error"}
 	}

@@ -733,6 +733,8 @@ func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolRe
 	case resp.Status == "blocked":
 		head = fmt.Sprintf("Did not push task #%d to %s: blocked by safety issues:", num, dest)
 		tail = "Retry with force to push anyway."
+	case !resp.PRRetryAt.IsZero():
+		return mcp.TextToolResult(fmt.Sprintf("Pushed task #%d to %s, but did not create its pull request: the Git host refuses requests until %s. Push again then.", num, dest, resp.PRRetryAt.AsTime().Format(time.RFC3339)))
 	case len(resp.SafetyIssues) == 0:
 		return mcp.TextToolResult(fmt.Sprintf("Pushed task #%d to %s.", num, dest))
 	default:
@@ -1291,7 +1293,7 @@ func domainToolError[T any](err error) mcp.ToolResult[T] {
 	if err == nil {
 		return mcp.ToolResult[T]{}
 	}
-	if apiErr, ok := errors.AsType[*api.Error](err); ok {
+	if apiErr, ok := asAPIError(err); ok {
 		return mcp.ToolErrorWithMeta[T](apiErr.Error(), mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(apiErr.Code)})
 	}
 	return mcp.ToolErrorWithMeta[T](err.Error(), mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeInternalError)})

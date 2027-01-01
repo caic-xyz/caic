@@ -11,7 +11,7 @@ import {
 } from "@gomodedev/gomode/web/Errors";
 import { APIError } from "@sdk/api.gen";
 import type { SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
-import { formatBytes } from "./formatting";
+import { formatBytes, formatRetryTime } from "./formatting";
 import { ModelError, type ModelFailure } from "./modelError";
 
 /** PushRefusal is a push that the safety checks refused. */
@@ -40,7 +40,8 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   FORBIDDEN: "Your account is not allowed to do this.",
   FORGE_LOGIN_REJECTED: "GitHub no longer accepts your sign-in. Sign out of caic, then sign in again.",
   FORGE_NOT_CONFIGURED: "The server has no forge token for this repository.",
-  FORGE_RATE_LIMITED: "GitHub is limiting requests from your account. Try again later.",
+  FORGE_OWNER_NOT_FOUND: "GitHub has no such organization, or your sign-in cannot see it.",
+  FORGE_RATE_LIMITED: "The Git host is limiting requests. Try again later.",
   HISTORY_EXPIRED: "The history changed on the server.",
   INTERNAL_ERROR: "Something went wrong on the server.",
   INVALID_MOUNT: "A custom cache or mount has an invalid path.",
@@ -63,7 +64,11 @@ const codeCauses: Readonly<Partial<Record<string, string>>> = {
   PAYLOAD_TOO_LARGE: "The request is too large for the server.",
   QUEUED_INPUT_GONE: "The queued message was already sent or removed.",
   QUOTA_EXCEEDED: "It would exceed a limit of the server.",
+  REMOTE_ACCESS_DENIED: "The repository does not exist, or the server's Git credentials cannot read it.",
   REMOTE_FAILED: "The Git remote refused the request or could not be reached.",
+  REMOTE_HOST_KEY_UNKNOWN: "The server does not trust the SSH key of the Git host. Add it to the server's known_hosts.",
+  REMOTE_UNREACHABLE: "The server could not reach the Git host.",
+  REPOSITORY_EMPTY: "The repository is empty. Push a first commit, then clone it.",
   REPOSITORY_PATH_CONFLICT: "A directory or repository already uses this path or name.",
   REPOSITORY_REJECTED: "GitHub does not accept the repository.",
   RUNTIME_UNAVAILABLE: "The task's container did not respond.",
@@ -104,12 +109,16 @@ function classify(err: unknown): ErrorDescription | null {
   return null;
 }
 
-// Reads the limit of PAYLOAD_TOO_LARGE, GitHub's reason for REPOSITORY_REJECTED, and the entry of INVALID_MOUNT from
-// the details.
+// Reads the limit of PAYLOAD_TOO_LARGE, the end of FORGE_RATE_LIMITED, GitHub's reason for REPOSITORY_REJECTED, and the
+// entry of INVALID_MOUNT from the details.
 const codeCause: CodeCause = (failure) => {
   const maxBytes = failure.details?.["maxBytes"];
   if (failure.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
     return `The request is larger than the server's ${formatBytes(maxBytes)} limit.`;
+  }
+  const resetAt = failure.details?.["resetAt"];
+  if (failure.code === "FORGE_RATE_LIMITED" && typeof resetAt === "number") {
+    return `The Git host is limiting requests. Try again at ${formatRetryTime(new Date(resetAt * 1000))}.`;
   }
   const reason = failure.details?.["reason"];
   if (failure.code === "REPOSITORY_REJECTED" && typeof reason === "string" && reason) return sentence(reason);
@@ -149,8 +158,13 @@ export function syncFailed(error: unknown): TaskActionError | null {
   return { ...errorMessage(error, "sync"), syncID: typeof syncID === "string" ? syncID : null, refusal: null };
 }
 
-/** syncBlocked describes a sync to target that the safety checks refused. */
-export function syncBlocked(response: SyncResp, target: SyncTarget): TaskActionError {
+/** syncProblem describes what a finished sync to target left undone, or returns null when nothing is. */
+export function syncProblem(response: SyncResp, target: SyncTarget): TaskActionError | null {
+  if (response.prRetryAt) {
+    const cause = `The Git host is limiting requests. Push again at ${formatRetryTime(response.prRetryAt)}.`;
+    return { ...errorMessage(cause, "create the pull request"), syncID: null, refusal: null };
+  }
+  if (response.status !== "blocked") return null;
   const issues = response.safetyIssues ?? [];
   const reasons = issues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
   return {

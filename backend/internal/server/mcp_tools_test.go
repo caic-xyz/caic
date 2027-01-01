@@ -2927,6 +2927,10 @@ func TestPushToolResult(t *testing.T) {
 		{name: "main", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to main."},
 		{name: "branch", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to the task branch."},
 		{
+			name: "branch without a PR", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", PRRetryAt: apidto.UnixMilli(60_000)},
+			want: "Pushed task #3 to the task branch, but did not create its pull request: the Git host refuses requests until 1970-01-01T00:01:00Z. Push again then.",
+		},
+		{
 			// Regression: a blocked push to main was reported as pushed.
 			name: "main blocked", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "blocked", SafetyIssues: issues},
 			want: "Did not push task #3 to main: blocked by safety issues:\n- **secret** key.env: API secret key\nRetry with force to push anyway.",

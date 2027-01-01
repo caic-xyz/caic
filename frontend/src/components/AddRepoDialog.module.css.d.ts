@@ -9,6 +9,7 @@ declare const classes: {
   readonly "legend": string;
   readonly "option": string;
   readonly "optional": string;
+  readonly "row": string;
   readonly "source": string;
   readonly "sources": string;
   readonly "title": string;

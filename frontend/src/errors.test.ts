@@ -4,7 +4,7 @@ import { APIError } from "@sdk/api.gen";
 import { ModelError } from "./modelError";
 import { expect } from "@tests/expect";
 import * as types from "@sdk/types.gen";
-import { errorMessage, syncBlocked, syncFailed } from "./errors";
+import { errorMessage, syncProblem, syncFailed } from "./errors";
 
 function apiError(status: number, code: string, message: string): APIError {
   const e = new APIError(status, code);
@@ -44,6 +44,13 @@ describe("errorMessage", () => {
     const tooLarge = new APIError(413, "PAYLOAD_TOO_LARGE", { maxBytes: 32 << 20 });
     expect(errorMessage(tooLarge, "send the message").text).toBe(
       "Could not send the message. The request is larger than the server's 32 MiB limit.",
+    );
+    // Rounded up, so that a retry at the stated minute works.
+    const limited = new APIError(429, "FORGE_RATE_LIMITED", {
+      resetAt: new Date(2027, 0, 1, 15, 41, 5).getTime() / 1000,
+    });
+    expect(errorMessage(limited, "fix the pull request").text).toMatch(
+      /^Could not fix the pull request\. The Git host is limiting requests\. Try again at 0?3:42\sPM\.$/,
     );
     const mount = new APIError(400, "INVALID_MOUNT", { setting: "cacheMappings", index: 0 });
     expect(errorMessage(mount, "save the settings").text).toBe(
@@ -113,7 +120,7 @@ describe("failed sync", () => {
 
   it("names each file that the safety checks flagged", () => {
     const issue = { file: ".env", kind: "secret", detail: "holds a token" };
-    expect(syncBlocked({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch").text).toBe(
+    expect(syncProblem({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch")?.text).toBe(
       "Could not sync. The safety checks flagged .env: holds a token.",
     );
   });

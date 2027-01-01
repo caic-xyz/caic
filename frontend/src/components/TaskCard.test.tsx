@@ -1122,6 +1122,22 @@ describe("TaskCard", () => {
     );
   });
 
+  it("tells when to push again after a rate limit prevented the pull request", async () => {
+    const prRetryAt = new Date(2027, 0, 1, 15, 42);
+    vi.spyOn(api, "syncTask").mockResolvedValue({ syncID: "s1", status: "synced", prRetryAt });
+    const onSyncError = vi.fn();
+    const { container } = renderCard(() => <TaskCard {...props({ onSyncError })} />);
+    const card = container.querySelector("[data-task-id='1']");
+    if (!card) throw new Error("task card not rendered");
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+    await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
+    await waitFor(() => expect(onSyncError).toHaveBeenCalledTimes(1));
+    expect(onSyncError.mock.calls[0]?.[0]).toMatchObject({
+      text: expect.stringMatching(/^Could not create the pull request\. .* Push again at 0?3:42\sPM\.$/),
+      syncID: null,
+    });
+  });
+
   it("shows a failed menu sync on the card until dismissed, unless the open task shows it", async () => {
     vi.spyOn(api, "syncTask").mockRejectedValue(new APIError(502, "REMOTE_FAILED", undefined, null, "r1"));
     const onClick = vi.fn();

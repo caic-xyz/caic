@@ -78,12 +78,21 @@
   color: var(--color-text-secondary);
 }
 
+/* Stacks the fields when the dialog is narrow. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 1rem;
+}
+
 .optional {
   font-weight: 400;
   color: var(--color-text-faint);
 }
 
 .input {
+  box-sizing: border-box;
+  width: 100%;
   padding: 0.5rem 0.6rem;
   font: inherit;
   font-size: 0.9rem;

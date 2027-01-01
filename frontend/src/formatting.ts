@@ -156,6 +156,15 @@ export function formatByteRatio(used: number, total: number): string {
   return `${used <= 0 ? "0" : formatScaled(used, unit)} / ${formatScaled(total, unit)} ${byteUnits[unit]}`;
 }
 
+// Formats the time of day from which a retry works, rounded up to the minute so that it is never too early.
+export function formatRetryTime(date: Date): string {
+  const minute = 60_000;
+  return new Date(Math.ceil(date.getTime() / minute) * minute).toLocaleTimeString(navigator.language, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function formatTime(date: Date): string {
   return date.toLocaleString(navigator.language);
 }

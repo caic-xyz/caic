@@ -103,6 +103,7 @@ func TestValidate(t *testing.T) {
 			for _, name := range []string{"", ".hidden", "a b", "a/b", "app.git", strings.Repeat("a", 101)} {
 				assertBadRequest(t, (&CreateGitHubRepoReq{Name: name, Visibility: RepoVisibilityPublic}).Validate(), "name must be 1 to 100 letters, digits, '.', '-' or '_', start with a letter or digit, and not end with .git")
 			}
+			assertBadRequest(t, (&CreateGitHubRepoReq{Owner: "a/b", Name: "app", Visibility: RepoVisibilityPrivate}).Validate(), "owner must be a GitHub account name")
 			// An omitted visibility must not fall back to GitHub's public default.
 			assertBadRequest(t, (&CreateGitHubRepoReq{Name: "app"}).Validate(), "visibility must be private or public")
 		})

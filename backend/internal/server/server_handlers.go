@@ -675,7 +675,20 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	}
 	info, err := repo.Clone(ctx, h.log.With("repo", target.relPath), req.URL, target.dir, req.Depth)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to clone the repository", Cause: err}
+		e := &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to clone the repository", Cause: err}
+		if failed, ok := errors.AsType[*repo.CloneError](err); ok {
+			switch failed.Failure {
+			case repo.CloneAccessDenied:
+				e.Code = api.CodeRemoteAccessDenied
+			case repo.CloneEmpty:
+				e.Status, e.Code = http.StatusUnprocessableEntity, api.CodeRepositoryEmpty
+			case repo.CloneHostKey:
+				e.Code = api.CodeRemoteHostKeyUnknown
+			case repo.CloneUnreachable:
+				e.Code = api.CodeRemoteUnreachable
+			}
+		}
+		return nil, e
 	}
 	info.RelPath = target.relPath
 	if err := h.checkouts.RegisterCheckout(info); err != nil {
@@ -705,7 +718,7 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 }
 
 // createGitHubRepo creates a repository in the GitHub account of the request's
-// user. Cloning is a separate call, so a failed clone can be retried after the
+// user, or in an organization. Cloning is a separate call, so a failed clone can be retried after the
 // repository exists.
 func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGitHubRepoReq) (*v2.CreateGitHubRepoResp, error) {
 	client, ok := h.forgeMgr.GitHubUserClient(ctx)
@@ -716,7 +729,11 @@ func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGit
 	if _, err := cloneTarget(h.checkoutRoot, req.Name, "", h.checkouts); err != nil {
 		return nil, err
 	}
-	created, err := client.CreateRepo(ctx, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
+	org := req.Owner
+	if u, ok := auth.UserFromContext(ctx); ok && strings.EqualFold(org, u.Username) {
+		org = ""
+	}
+	created, err := client.CreateRepo(ctx, org, req.Name, req.Description, req.Visibility == v2.RepoVisibilityPrivate)
 	if err != nil {
 		if rejected, ok := errors.AsType[*github.RepoRejectedError](err); ok {
 			return nil, &api.Error{Status: http.StatusUnprocessableEntity, Code: api.CodeRepositoryRejected, Message: "GitHub rejected the repository", Details: map[string]any{"reason": rejected.Reason}, Cause: err}
@@ -725,11 +742,8 @@ func (h *serverHandlers) createGitHubRepo(ctx context.Context, req *v2.CreateGit
 		if errors.Is(err, github.ErrTokenRejected) {
 			return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForgeLoginRejected, Message: "GitHub rejected the token of this sign-in", Cause: err}
 		}
-		if errors.Is(err, github.ErrAccessDenied) {
-			return nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "GitHub does not let this sign-in create repositories", Cause: err}
-		}
-		if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
-			return nil, &api.Error{Status: http.StatusTooManyRequests, Code: api.CodeForgeRateLimited, Message: "GitHub limits the requests of this sign-in", Cause: err}
+		if errors.Is(err, github.ErrOrgNotFound) {
+			return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeForgeOwnerNotFound, Message: "GitHub has no organization " + org + " for this sign-in", Cause: err}
 		}
 		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to create the GitHub repository", Cause: err}
 	}

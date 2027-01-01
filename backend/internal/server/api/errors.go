@@ -31,9 +31,14 @@ const (
 	// token of the user's sign-in. The caic session is still valid.
 	CodeForgeLoginRejected ErrorCode = "FORGE_LOGIN_REJECTED"
 	CodeForgeNotConfigured ErrorCode = "FORGE_NOT_CONFIGURED"
-	CodeForgeRateLimited   ErrorCode = "FORGE_RATE_LIMITED"
-	CodeHistoryExpired     ErrorCode = "HISTORY_EXPIRED"
-	CodeInternalError      ErrorCode = "INTERNAL_ERROR"
+	// CodeForgeOwnerNotFound reports that the forge has no such organization,
+	// or hides it from the user's sign-in.
+	CodeForgeOwnerNotFound ErrorCode = "FORGE_OWNER_NOT_FOUND"
+	// CodeForgeRateLimited details carry resetAt, when the forge accepts
+	// requests again, in seconds since the Unix epoch.
+	CodeForgeRateLimited ErrorCode = "FORGE_RATE_LIMITED"
+	CodeHistoryExpired   ErrorCode = "HISTORY_EXPIRED"
+	CodeInternalError    ErrorCode = "INTERNAL_ERROR"
 	// CodeInvalidMount details carry the setting, cacheMappings or
 	// customMounts, and the index of its entry whose path md refuses.
 	CodeInvalidMount         ErrorCode = "INVALID_MOUNT"
@@ -61,8 +66,14 @@ const (
 	CodeQueuedInputGone ErrorCode = "QUEUED_INPUT_GONE"
 	// CodeQuotaExceeded details carry limit, the most delegated tasks that a
 	// task may have.
-	CodeQuotaExceeded          ErrorCode = "QUOTA_EXCEEDED"
+	CodeQuotaExceeded ErrorCode = "QUOTA_EXCEEDED"
+	// CodeRemoteAccessDenied also covers a repository that does not exist: Git
+	// hosts do not tell it apart from a private one.
+	CodeRemoteAccessDenied     ErrorCode = "REMOTE_ACCESS_DENIED"
 	CodeRemoteFailed           ErrorCode = "REMOTE_FAILED"
+	CodeRemoteHostKeyUnknown   ErrorCode = "REMOTE_HOST_KEY_UNKNOWN"
+	CodeRemoteUnreachable      ErrorCode = "REMOTE_UNREACHABLE"
+	CodeRepositoryEmpty        ErrorCode = "REPOSITORY_EMPTY"
 	CodeRepositoryPathConflict ErrorCode = "REPOSITORY_PATH_CONFLICT"
 	// CodeRepositoryRejected details carry reason, the forge's explanation.
 	CodeRepositoryRejected     ErrorCode = "REPOSITORY_REJECTED"
