@@ -174,6 +174,10 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				Detail:  detail,
 			}}, decodedItem{}, nil
 		}
+		// TODO: Emit one result for a failed turn. Codex sends a failed
+		// turn/completed after this notification, which becomes a second result,
+		// so the turn counts twice. Only turn/completed reports the duration, and
+		// rejectQuota places the quota block before this result.
 		return []agent.Message{&agent.ResultMessage{
 			Source:  v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
 			IsError: true,
