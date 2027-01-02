@@ -230,15 +230,6 @@ var Routes = []apispec.Route{
 		QueryParams: []string{"repo"},
 	},
 	{
-		Name:     "botFixCI",
-		Doc:      "Creates a task to fix a failing CI pipeline.",
-		Method:   "POST",
-		Category: "Ci",
-		Path:     "/api/caic/v2/ci/fix-ci",
-		Req:      reflect.TypeFor[BotFixCIReq](),
-		Resp:     reflect.TypeFor[Task](),
-	},
-	{
 		Name:     "botFixPR",
 		Doc:      "Injects a CI fix command into an existing task's PR.",
 		Method:   "POST",

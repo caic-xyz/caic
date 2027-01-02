@@ -2208,13 +2208,13 @@ public struct RepoBranchesResp: Codable {
     }
 }
 
-/// BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.
-/// The server fetches CI logs, builds a prompt, and creates a fix task.
-public struct BotFixCIReq: Codable {
-    public let repo: String
+/// BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.
+/// The server fetches CI logs for the task's PR and injects a fix command.
+public struct BotFixPRReq: Codable {
+    public let taskId: String
 
-    public init(repo: String) {
-        self.repo = repo
+    public init(taskId: String) {
+        self.taskId = taskId
     }
 }
 
@@ -3005,16 +3005,6 @@ public struct Task: Codable {
         try c.encodeIfPresent(self.background, forKey: .background)
         try c.encodeIfPresent(self.backgroundItems, forKey: .backgroundItems)
         try c.encodeIfPresent(self.gitHubToken, forKey: .gitHubToken)
-    }
-}
-
-/// BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.
-/// The server fetches CI logs for the task's PR and injects a fix command.
-public struct BotFixPRReq: Codable {
-    public let taskId: String
-
-    public init(taskId: String) {
-        self.taskId = taskId
     }
 }
 

@@ -272,11 +272,6 @@ type TaskFixPRArgs struct {
 	TaskNumber TaskReference `json:"task_number" jsonschema:"oneof_type=integer;string" jsonschema_description:"Task number or stable task ID whose PR CI should be fixed"`
 }
 
-// BotFixCIArgs identifies the repository whose CI needs repair.
-type BotFixCIArgs struct {
-	Repo string `json:"repo" jsonschema_description:"Repository to fix CI for"`
-}
-
 // TaskNumberArgs identifies a task for tools that need only a reference.
 type TaskNumberArgs struct {
 	TaskNumber TaskReference `json:"task_number" jsonschema:"oneof_type=integer;string" jsonschema_description:"Task number (for example 1 or \"#1\") or stable task ID"`

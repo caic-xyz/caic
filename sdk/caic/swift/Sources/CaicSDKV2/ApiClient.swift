@@ -497,10 +497,6 @@ public final class ApiClient {
     public func listRepoBranches(repo: String) async throws -> RepoBranchesResp {
         try await request("GET", path: "/api/caic/v2/server/repos/branches?repo=\(repo.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
     }
-    /// Creates a task to fix a failing CI pipeline.
-    public func botFixCI(req: BotFixCIReq) async throws -> Task {
-        try await request("POST", path: "/api/caic/v2/ci/fix-ci", body: try encoder.encode(req))
-    }
     /// Injects a CI fix command into an existing task's PR.
     public func botFixPR(req: BotFixPRReq) async throws -> StatusResp {
         try await request("POST", path: "/api/caic/v2/ci/fix-pr", body: try encoder.encode(req))

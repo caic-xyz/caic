@@ -426,7 +426,6 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		TrustedProxies:             trustedProxies,
 		Bot:                        botService,
 		CIService:                  ciService,
-		TaskClient:                 botClient,
 		Warnings:                   warnings,
 		Caches:                     caches,
 		Metrics:                    metricsStore,

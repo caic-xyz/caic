@@ -2597,11 +2597,11 @@ data class GitHubOrgsResp(
 data class RepoBranchesResp(val branches: List<BranchInfo>)
 
 /**
- * BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.
- * The server fetches CI logs, builds a prompt, and creates a fix task.
+ * BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.
+ * The server fetches CI logs for the task's PR and injects a fix command.
  */
 @Serializable
-data class BotFixCIReq(val repo: String)
+data class BotFixPRReq(val taskId: String)
 
 /**
  * InputImage identifies a prompt attachment's original, thumbnail, and preview.
@@ -2918,13 +2918,6 @@ data class Task(
     /** Per-task feature flags. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val gitHubToken: Boolean? = null,
 )
-
-/**
- * BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.
- * The server fetches CI logs for the task's PR and injects a fix command.
- */
-@Serializable
-data class BotFixPRReq(val taskId: String)
 
 /** TaskInfoCapability describes recorded runtime capabilities and injected-token presence. */
 @Serializable

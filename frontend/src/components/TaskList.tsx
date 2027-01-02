@@ -381,7 +381,7 @@ export default function TaskList(props: TaskListProps) {
                         {(status) => (
                           <>
                             <CIDot status={status} checks={meta.ciChecks} href={ciDotURL(meta)} />
-                            <Show when={status === "failure" && props.onFixCI}>
+                            <Show when={status === "failure" && meta.forge === "github" && props.onFixCI}>
                               <button
                                 class={styles.fixCIBtn}
                                 title="Fix CI"

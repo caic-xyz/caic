@@ -1842,12 +1842,28 @@ function createAppStore() {
   const fixCI = (repoPath: string) => {
     setStartingCIFixes((prev) => new Set(prev).add(repoPath));
     setFixCIErrors(({ [repoPath]: _, ...rest }) => rest);
+    const model = selectedModel();
+    const effort = selectedEffort();
+    const harness = selectedHarness();
+    const runtimeName = selectedRuntimeName();
     void api
-      .botFixCI({ repo: repoPath })
+      .createTask(
+        {
+          initialPrompt: { text: "Fix CI" },
+          repos: [{ name: repoPath }],
+          harness: harness as Harness,
+          ...(runtimeName ? { runtimeName } : {}),
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+          gitHubToken: true,
+        },
+        { images: [], signal: accountController.signal },
+      )
       .then((data) => {
         if (!accountController.signal.aborted) navigate(taskPathForTask(data));
       })
       .catch((err: unknown) => {
+        if (accountController.signal.aborted) return;
         setFixCIErrors((prev) => ({ ...prev, [repoPath]: errorMessage(err, "start a task to fix CI") }));
       })
       .finally(() => {

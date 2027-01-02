@@ -1,4 +1,4 @@
-// HTTP handlers for CI repair tasks and CI log retrieval.
+// HTTP handlers for PR CI repair and CI log retrieval.
 
 package server
 
@@ -14,7 +14,6 @@ import (
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
@@ -22,28 +21,20 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
-	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
 
 // ciHandlers owns HTTP routes for manual CI repair actions and CI log access.
 //
 // It is an HTTP concern object: it translates API requests into repository,
-// forge, bot task, and agent-session operations without retaining a back-reference
+// forge, and agent-session operations without retaining a back-reference
 // to Router.
-type taskCreator interface {
-	CreateTask(ctx context.Context, req task.CreateRequest) (ksid.ID, error)
-}
-
 type ciHandlers struct {
-	log        *slog.Logger
-	taskMgr    *taskmgr.Manager
-	checkouts  *repo.Registry
-	repoStatus *ci.RepoStatusStore
-	forgeMgr   *forgemgr.Manager
-	provider   genai.Provider
-	taskClient taskCreator
-	authStore  *auth.Store
+	log       *slog.Logger
+	taskMgr   *taskmgr.Manager
+	checkouts *repo.Registry
+	forgeMgr  *forgemgr.Manager
+	provider  genai.Provider
 }
 
 // handleGetCILog fetches the log for a specific CI job by jobID.
@@ -112,66 +103,6 @@ func (h *ciHandlers) handleGetCILog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONResponse(r.Context(), w, &v2.CILogResp{StepName: check.Name, Log: jobLog}, nil)
-}
-
-// fixCI creates a task to fix failing CI on a repo's default branch.
-// It fetches CI logs via the forge, builds a rich prompt using ci.FailureSummary,
-// and creates a new agent task — the same path as the automated maybeAutoFix.
-func (h *ciHandlers) fixCI(ctx context.Context, req *v2.BotFixCIReq) (*v2.Task, error) {
-	checkout, ok := h.checkouts.Checkout(req.Repo)
-	if !ok {
-		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "unknown repository: " + req.Repo}
-	}
-	if checkout.Repository == nil {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeForgeNotConfigured, Message: "no repository metadata configured for this path"}
-	}
-	f, err := h.forgeFor(ctx, checkout.Repository)
-	if err != nil {
-		return nil, err
-	}
-
-	state, ok := h.repoStatus.StateFor(req.Repo)
-	if !ok || state.Status != forge.CIStatusFailure {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoCIFailure, Message: "no CI failure on default branch"}
-	}
-
-	// Convert stored DTO checks back to forge.Check for ci.FailureSummary.
-	checks := make([]forge.Check, len(state.Checks))
-	for i := range state.Checks {
-		c := &state.Checks[i]
-		checks[i] = forge.Check{
-			Name:        c.Name,
-			Owner:       c.Owner,
-			Repo:        c.Repo,
-			RunID:       c.RunID,
-			JobID:       c.JobID,
-			Status:      c.Status,
-			Conclusion:  c.Conclusion,
-			QueuedAt:    c.QueuedAt,
-			StartedAt:   c.StartedAt,
-			CompletedAt: c.CompletedAt,
-		}
-	}
-	result := forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
-	// Do not start an agent turn without the logs that it needs.
-	summary, err := ci.FailureSummary(ctx, h.log, f, h.provider, result)
-	if err != nil {
-		return nil, fmt.Errorf("get CI logs: %w", err)
-	}
-
-	taskID, err := h.taskClient.CreateTask(ctx, task.CreateRequest{Repo: checkout.RelPath, Prompt: summary.String(), OwnerID: requestOwnerID(ctx)})
-	if err != nil {
-		return nil, fmt.Errorf("create task: %w", err)
-	}
-	entry, ok := h.taskMgr.GetEntry(taskID)
-	if !ok {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "created task not found"}
-	}
-	dto, err := taskDTO(ctx, entry, h.taskMgr, h.checkouts, h.authStore)
-	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
-	}
-	return &dto, nil
 }
 
 // fixPR injects a fix-PR command into an existing task's agent session.
@@ -260,7 +191,6 @@ func (h *ciHandlers) forgeFor(ctx context.Context, r *repo.Repository) (forge.Fo
 // {id} is the task ID.
 func (h *ciHandlers) routes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("POST /ci/fix-ci", handle(h.fixCI))
 	m.HandleFunc("POST /ci/fix-pr", handle(h.fixPR))
 	m.HandleFunc("GET /ci/log/{id}", h.handleGetCILog)
 	return m

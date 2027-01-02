@@ -162,8 +162,6 @@ class ApiClient(
     suspend fun listGitHubOrgs(): GitHubOrgsResp = request("GET", "/api/caic/v2/server/repos/github/orgs")
     /** Lists branches for a repository. */
     suspend fun listRepoBranches(repo: String): RepoBranchesResp = request("GET", "/api/caic/v2/server/repos/branches?repo=${java.net.URLEncoder.encode(repo, "UTF-8")}")
-    /** Creates a task to fix a failing CI pipeline. */
-    suspend fun botFixCI(req: BotFixCIReq): Task = request("POST", "/api/caic/v2/ci/fix-ci", json.encodeToString(req))
     /** Injects a CI fix command into an existing task's PR. */
     suspend fun botFixPR(req: BotFixPRReq): StatusResp = request("POST", "/api/caic/v2/ci/fix-pr", json.encodeToString(req))
     /** Returns all tasks. */

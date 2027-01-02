@@ -945,7 +945,6 @@ func TestMCPTools(t *testing.T) {
 			"task_fix_pr":                {"task_number": "Task-Number"},
 			"agent_last_message":         {"task_number": "Task-Number"},
 			"task_show_on_glasses":       {"task_number": "Task-Number"},
-			"bot_fix_ci":                 {"repo": "Repo"},
 		}
 		for _, spec := range registry.specs() {
 			t.Run(spec.Name, func(t *testing.T) {
@@ -1580,51 +1579,6 @@ func TestMCPTools(t *testing.T) {
 				result := c.handleTaskCreate(ctx, &mcp.ToolRequest[mcpschema.TaskCreateArgs]{Arguments: mcpschema.TaskCreateArgs{Prompt: "do the task", Repos: []string{"mistyped"}}})
 				if !result.IsError {
 					t.Fatal("handleTaskCreate() did not return a tool error")
-				}
-				output, ok := result.Structured.(mcp.ErrorOutput)
-				if !ok {
-					t.Fatalf("result type = %T, want mcp.ErrorOutput", result.Structured)
-				}
-				if output.Error != tt.want {
-					t.Errorf("error = %q, want %q", output.Error, tt.want)
-				}
-				if got := result.Meta[mcp.ToolErrorCodeMetaKey]; got != string(api.CodeUnknownRepository) {
-					t.Errorf("error code metadata = %q, want %q", got, api.CodeUnknownRepository)
-				}
-			})
-		}
-	})
-	t.Run("handleBotFixCI/unknownRepository", func(t *testing.T) {
-		t.Parallel()
-
-		tests := []struct {
-			name   string
-			scopes []string
-			want   string
-		}{
-			{
-				name:   "with repository read access",
-				scopes: []string{mcpScopeRead, mcpScopeReposWrite},
-				want:   "unknown repository: mistyped. Call repos_list, use an exact returned path, then retry bot_fix_ci.",
-			},
-			{
-				name:   "without repository read access",
-				scopes: []string{mcpScopeReposWrite},
-				want:   "unknown repository: mistyped. The path must exactly match a configured repository.",
-			},
-		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				t.Parallel()
-
-				s := newTestRouter(t, nil)
-				c := &mcpTools{ci: s.ciHandlers}
-				ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Scopes: tt.scopes, Remote: true})
-				ctx = auth.NewContext(ctx, &auth.User{ID: "user-1"})
-
-				result := c.handleBotFixCI(ctx, &mcp.ToolRequest[mcpschema.BotFixCIArgs]{Arguments: mcpschema.BotFixCIArgs{Repo: "mistyped"}})
-				if !result.IsError {
-					t.Fatal("handleBotFixCI() did not return a tool error")
 				}
 				output, ok := result.Structured.(mcp.ErrorOutput)
 				if !ok {
@@ -3054,7 +3008,6 @@ func TestMCPToolTypesAvoidAPIDTOs(t *testing.T) {
 	handlers := map[string]any{
 		"task_create":                m.handleTaskCreate,
 		"task_fork":                  m.handleTaskFork,
-		"bot_fix_ci":                 m.handleBotFixCI,
 		"tasks_list":                 m.handleTasksList,
 		"tasks_show_on_glasses":      m.handleTasksShowOnGlasses,
 		"task_show_on_glasses":       m.handleTaskShowOnGlasses,

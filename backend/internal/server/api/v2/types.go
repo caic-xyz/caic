@@ -911,21 +911,7 @@ type TaskHandoffResp struct {
 	Prompt string `json:"prompt"`
 }
 
-// BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.
-// The server fetches CI logs, builds a prompt, and creates a fix task.
-type BotFixCIReq struct {
-	Repo string `json:"repo"`
-}
-
-// Validate checks that the repo field is provided.
-func (r *BotFixCIReq) Validate() error {
-	if r.Repo == "" {
-		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repo is required"}
-	}
-	return nil
-}
-
-// BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.
+// BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.
 // The server fetches CI logs for the task's PR and injects a fix command.
 type BotFixPRReq struct {
 	TaskID string `json:"taskId"`

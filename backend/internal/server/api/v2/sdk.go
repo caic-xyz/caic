@@ -102,4 +102,11 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 		{Code: api.CodeRuntimeUnavailable, Status: 502},
 		{Code: api.CodeFeatureUnavailable, Status: 503},
 	},
+	AcceptBreaks: apispec.AcceptedBreaks{
+		Tag: "v0.17.0",
+		Breaks: []string{
+			"route POST /api/caic/v2/ci/fix-ci botFixCI: removed",
+			"type BotFixCIReq: removed",
+		},
+	},
 }

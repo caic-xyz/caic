@@ -204,10 +204,6 @@ func (m *mcpTools) specs() []mcp.ToolSpec {
 	forkSpec.InputSchema = buildTaskForkSchema()
 	forkSpec.Annotations = &mcp.ToolAnnotations{Title: "Fork task", DestructiveHint: new(true), OpenWorldHint: new(false)}
 
-	botFixCISpec := mcp.NewToolSpec("bot_fix_ci", "Fix repository CI", "Create a task to investigate and fix a failing CI on a repository's default branch.", m.handleBotFixCI)
-	botFixCISpec.InputSchema = buildBotFixCISchema()
-	botFixCISpec.Annotations = &mcp.ToolAnnotations{Title: "Fix repository CI", DestructiveHint: new(true), OpenWorldHint: new(false)}
-
 	specs := []mcp.ToolSpec{
 		annotateTool(mcp.NewToolSpec("tasks_list", "List tasks", "List coding tasks in stable active-first order. A task-scoped agent lists only the tasks it created; task_get_detail accepts any stable task ID. A response-size limit may return fewer tasks than limit; pass nextCursor as cursor until it is absent.", m.handleTasksList), mcp.ToolAnnotations{Title: "List tasks", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}),
 		annotateTool(mcp.NewToolSpec("tasks_show_on_glasses", "Show tasks on glasses", "Show the user's tasks on their connected glasses: number, state, and title, beginning with the first tasks in tasks_list order. Call when the user asks to see their tasks. Returns which tasks the glasses show; do not read them out.", m.handleTasksShowOnGlasses), mcp.ToolAnnotations{Title: "Show tasks on glasses", IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)}),
@@ -229,7 +225,6 @@ func (m *mcpTools) specs() []mcp.ToolSpec {
 		annotateTool(mcp.NewToolSpec("clone_repo", "Clone repository", "Clone a git repository by URL. Optionally specify a local path.", m.handleCloneRepo), mcp.ToolAnnotations{Title: "Clone repository", DestructiveHint: new(true), OpenWorldHint: new(true)}),
 		annotateTool(mcp.NewToolSpec("agent_last_message", "Get last agent message", "Get latest agent message, question, or result. Call to check what the agent needs or relay to user.", m.handleAgentLastMessage), mcp.ToolAnnotations{Title: "Get last agent message", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}),
 		annotateTool(mcp.NewToolSpec("task_fix_pr", "Fix task PR", "Inject a fix-PR command into an existing task to fix its failing PR CI in auto mode.", m.handleTaskFixPR), mcp.ToolAnnotations{Title: "Fix task PR", DestructiveHint: new(true), OpenWorldHint: new(true)}),
-		botFixCISpec,
 	}
 	if m.accounts != nil {
 		specs = append(specs,
@@ -434,7 +429,7 @@ func (m *mcpTools) taskCreateToolError(ctx context.Context, args mcpschema.TaskC
 		if !m.taskCreateConfigurationValid(ctx, args) {
 			return domainToolError[mcpschema.TaskCreatedOutput](err)
 		}
-		message = repositoryRecoveryMessage(ctx, message, "task_create")
+		message = repositoryRecoveryMessage(ctx, message)
 	case api.CodeUnknownHarness:
 		if args.Harness == "" {
 			return mcp.ToolErrorWithMeta[mcpschema.TaskCreatedOutput](apiErr.Error(), mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeConflict)})
@@ -1103,26 +1098,6 @@ func (m *mcpTools) handleTaskFixPR(ctx context.Context, call *mcp.ToolRequest[mc
 	return mcp.TextToolResult(fmt.Sprintf("Injected fix-PR command into task #%d.", num))
 }
 
-func (m *mcpTools) handleBotFixCI(ctx context.Context, call *mcp.ToolRequest[mcpschema.BotFixCIArgs]) mcp.ToolResult[mcpschema.TaskCreatedOutput] {
-	if call.Arguments.Repo == "" {
-		return domainToolError[mcpschema.TaskCreatedOutput](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "Missing required parameter: repo"})
-	}
-	resp, err := m.ci.fixCI(ctx, &v2.BotFixCIReq{Repo: call.Arguments.Repo})
-	if err != nil {
-		if apiErr, ok := errors.AsType[*api.Error](err); ok && apiErr.Code == api.CodeUnknownRepository {
-			message := repositoryRecoveryMessage(ctx, apiErr.Error(), "bot_fix_ci")
-			return mcp.ToolErrorWithMeta[mcpschema.TaskCreatedOutput](message, mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(apiErr.Code)})
-		}
-		return domainToolError[mcpschema.TaskCreatedOutput](err)
-	}
-	taskList := m.taskSvc.taskListSnapshot(ctx)
-	num := taskNumberForID(taskList, resp.ID.String())
-	if num > 0 {
-		return mcp.TypedToolResult(mcpschema.TaskCreatedOutput{Result: fmt.Sprintf("Created fix-CI task #%d for %s.", num, call.Arguments.Repo), TaskNumber: num, TaskID: resp.ID.String()})
-	}
-	return mcp.TypedToolResult(mcpschema.TaskCreatedOutput{Result: fmt.Sprintf("Created fix-CI task for %s.", call.Arguments.Repo), TaskID: resp.ID.String()})
-}
-
 func (m *mcpTools) sendTaskInput(ctx context.Context, args mcpTaskInputArgs, field, format string) mcp.ToolResult[mcp.TextOutput] {
 	num, entry, err := m.entryByTaskRef(ctx, args.TaskNumber, false)
 	if err != nil {
@@ -1306,9 +1281,9 @@ func domainToolError[T any](err error) mcp.ToolResult[T] {
 
 // repositoryRecoveryMessage adds a safe retry instruction for a rejected
 // repository path. It only refers to repos_list when the caller can use it.
-func repositoryRecoveryMessage(ctx context.Context, message, operation string) string {
+func repositoryRecoveryMessage(ctx context.Context, message string) string {
 	if mcpHasScope(ctx, mcpScopeRead) {
-		return message + ". Call repos_list, use an exact returned path, then retry " + operation + "."
+		return message + ". Call repos_list, use an exact returned path, then retry task_create."
 	}
 	return message + ". The path must exactly match a configured repository."
 }
@@ -1396,14 +1371,6 @@ func taskReferenceProperty(description string) *jsonschema.Schema {
 		OneOf:       []*jsonschema.Schema{{Type: "integer"}, {Type: "string"}},
 		Description: description,
 	}
-}
-
-func buildBotFixCISchema() *jsonschema.Schema {
-	props := orderedmap.New[string, *jsonschema.Schema]()
-	props.Set("repo", &jsonschema.Schema{Type: "string", Description: "Repository path to fix CI for. Call repos_list first if you need the current repository list."})
-	schema := &jsonschema.Schema{Type: "object", Properties: props, Required: []string{"repo"}}
-	mcp.AddHeaderToProperty(schema, "repo", "Repo")
-	return schema
 }
 
 var errNotTaskNumber = errors.New("not a task number")

@@ -232,90 +232,6 @@
         }
       }
     },
-    "/api/caic/v2/ci/fix-ci": {
-      "post": {
-        "operationId": "botFixCI",
-        "tags": [
-          "Ci"
-        ],
-        "description": "Creates a task to fix a failing CI pipeline.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BotFixCIReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "406": {
-            "description": "No offered success media type is acceptable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "413": {
-            "$ref": "#/components/responses/error413"
-          },
-          "415": {
-            "description": "The request body media type is unsupported.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "$ref": "#/components/responses/error422"
-          },
-          "429": {
-            "$ref": "#/components/responses/error429"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          },
-          "502": {
-            "$ref": "#/components/responses/error502"
-          },
-          "503": {
-            "$ref": "#/components/responses/error503"
-          }
-        }
-      }
-    },
     "/api/caic/v2/ci/fix-pr": {
       "post": {
         "operationId": "botFixPR",
@@ -5641,21 +5557,9 @@
           "build"
         ]
       },
-      "BotFixCIReq": {
-        "type": "object",
-        "description": "BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.\nThe server fetches CI logs, builds a prompt, and creates a fix task.",
-        "properties": {
-          "repo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "repo"
-        ]
-      },
       "BotFixPRReq": {
         "type": "object",
-        "description": "BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.\nThe server fetches CI logs for the task's PR and injects a fix command.",
+        "description": "BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.\nThe server fetches CI logs for the task's PR and injects a fix command.",
         "properties": {
           "taskId": {
             "type": "string"

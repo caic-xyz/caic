@@ -233,14 +233,11 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			googleAllowedUsers: d.GoogleAllowedUsers,
 		},
 		ciHandlers: &ciHandlers{
-			log:        log.With("handler", "ci"),
-			taskMgr:    d.TaskMgr,
-			checkouts:  d.Checkouts,
-			repoStatus: d.RepoStatus,
-			forgeMgr:   d.ForgeMgr,
-			provider:   d.Provider,
-			taskClient: d.TaskClient,
-			authStore:  d.AuthStore,
+			log:       log.With("handler", "ci"),
+			taskMgr:   d.TaskMgr,
+			checkouts: d.Checkouts,
+			forgeMgr:  d.ForgeMgr,
+			provider:  d.Provider,
 		},
 		goModeHandler: goModeHandler,
 		runtimeProcesses: &runtimeProcessHandlers{
@@ -755,11 +752,10 @@ type Dependencies struct {
 	TrustedProxies  []netip.Prefix
 
 	// App-owned automation services, routed to by HTTP handlers and webhooks.
-	Bot        *bot.Bot
-	CIService  *ci.Service
-	TaskClient taskCreator // creates tasks for manual CI repair
-	Warnings   *WarningStore
-	Caches     *CacheStore
+	Bot       *bot.Bot
+	CIService *ci.Service
+	Warnings  *WarningStore
+	Caches    *CacheStore
 	// Metrics aggregates operation duration observations.
 	Metrics *metrics.Store
 	// HarnessModels refreshes coding-agent model inventories.

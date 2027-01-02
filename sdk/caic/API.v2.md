@@ -55,7 +55,6 @@ Type notation: `JSONValue` means any valid JSON value.
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| POST | `/api/caic/v2/ci/fix-ci` | Creates a task to fix a failing CI pipeline. | `BotFixCIReq` | `Task` |
 | POST | `/api/caic/v2/ci/fix-pr` | Injects a CI fix command into an existing task's PR. | `BotFixPRReq` | `StatusResp` |
 | GET | `/api/caic/v2/ci/log/{id}` | Returns the log tail of a failed CI check run. |  | `CILogResp` |
 
@@ -1262,14 +1261,14 @@ RepoBranchesResp is the response for GET /api/caic/v2/server/repos/branches.
 |-------|------|-------------|----------|
 | `branches` | `BranchInfo[]` |  | yes |
 
-### BotFixCIReq
+### BotFixPRReq
 
-BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.
-The server fetches CI logs, builds a prompt, and creates a fix task.
+BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.
+The server fetches CI logs for the task's PR and injects a fix command.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repo` | `string` |  | yes |
+| `taskId` | `string` |  | yes |
 
 ### InputImage
 
@@ -1549,15 +1548,6 @@ Task is the JSON representation sent to the frontend.
 | `background` | `TaskBackground` | Running background work; absent when none runs. |  |
 | `backgroundItems` | `TaskBackgroundItem[]` | Short preview of running work; Background has the full counts. |  |
 | `gitHubToken` | `boolean` | Per-task feature flags. |  |
-
-### BotFixPRReq
-
-BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.
-The server fetches CI logs for the task's PR and injects a fix command.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `taskId` | `string` |  | yes |
 
 ### TaskInfoCapability
 

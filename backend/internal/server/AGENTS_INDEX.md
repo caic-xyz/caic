@@ -12,7 +12,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `auth_handlers_test.go`: Tests the provider login flow and its refusals, login eligibility, current account roles, session cookies, and browser metadata bounds.
 - `cache_store.go`: Well-known build-tool cache locations resolved from the host toolchains, and their periodic size snapshots.
 - `cache_store_test.go`: Tests for the shared well-known cache table and its size snapshots.
-- `ci_handlers.go`: HTTP handlers for CI repair tasks and CI log retrieval.
+- `ci_handlers.go`: HTTP handlers for PR CI repair and CI log retrieval.
 - `ci_handlers_test.go`: Tests CI repair handler error contracts.
 - `config.go`: Server startup configuration and validation.
 - `config_test.go`: Tests for server startup configuration validation.

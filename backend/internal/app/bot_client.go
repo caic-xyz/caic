@@ -98,7 +98,7 @@ func (c *botClient) CreateTask(ctx context.Context, req task.CreateRequest) (ksi
 	// Bot tasks always get the GitHub token if available (needed for pushing CI
 	// fixes). Resolve it in the request ctx so multi-user deployments use the
 	// caller's OAuth token rather than the server PAT.
-	ghToken := c.resolveGitHubContainerToken(ctx, true)
+	ghToken := c.resolveGitHubContainerToken(ctx)
 
 	preferenceKey := req.OwnerID
 	if preferenceKey == "" {
@@ -160,10 +160,7 @@ func (c *botClient) ResolveCommenter(ctx context.Context, owner string) forge.Co
 	return c.forgeMgr.CommenterFor(installID)
 }
 
-func (c *botClient) resolveGitHubContainerToken(ctx context.Context, enabled bool) string {
-	if !enabled {
-		return ""
-	}
+func (c *botClient) resolveGitHubContainerToken(ctx context.Context) string {
 	if u, ok := auth.UserFromContext(ctx); ok && u.Provider == auth.ProviderGitHub && u.AccessToken != "" {
 		return u.AccessToken
 	}

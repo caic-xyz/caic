@@ -5,7 +5,7 @@ import { validatedClient } from "@gomodedev/gomode/web/Errors";
 import { fetchCaic } from "./newBuild";
 import type { CreateTaskReq, ForkTaskReq, InputReq, Prompt, RestartReq, StreamHeartbeat } from "@sdk/types.gen";
 
-export const csrfFetch: typeof fetch = (input, init) => {
+const csrfFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
   headers.set("X-Caic-CSRF", "1");
   return fetchCaic(input, { ...init, headers });
@@ -71,49 +71,3 @@ export const api = {
       return csrfFetch(input, { ...init, headers });
     }).logout(),
 };
-
-export const {
-  getConfig,
-  getVersion,
-  triggerUpdate,
-  getMe,
-  logout,
-  getPreferences,
-  updatePreferences,
-  listOAuthGrants,
-  revokeOAuthGrant,
-  listHarnesses,
-  refreshHarness,
-  listCaches,
-  getCacheSizes,
-  listRepos,
-  cloneRepo,
-  createGitHubRepo,
-  listGitHubOrgs,
-  listRepoBranches,
-  botFixCI,
-  botFixPR,
-  listTasks,
-  createTask,
-  sendInput,
-  restartTask,
-  clearContext,
-  compactContext,
-  getTaskHandoff,
-  forkTask,
-  stopTask,
-  purgeTask,
-  reviveTask,
-  getTask,
-  getTaskInfo,
-  getTaskCILog,
-  syncTask,
-  getTaskDiffIndex,
-  getTaskFileDiff,
-  getTaskProcesses,
-  signalProcess,
-  getTaskToolInput,
-  globalTaskEvents,
-  getUsageDashboard,
-  webFetch,
-} = api;

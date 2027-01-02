@@ -251,7 +251,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             harnessLogoUrl={harnessLogoURL}
             actionPending={s.actionPending}
             autoFixPR={s.autoFixPR}
-            onFixCI={s.fixCI}
+            onFixCI={s.gitHubTokenAvailable() ? s.fixCI : undefined}
             fixCIError={s.fixCIError}
             fixCIPending={s.fixCIPending}
             voiceConnected={voiceConnected}

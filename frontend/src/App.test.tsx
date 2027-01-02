@@ -158,7 +158,6 @@ const apiSpyNames = [
   "getTaskHandoff",
   "forkTask",
   "getTask",
-  "botFixCI",
   "stopTask",
   "purgeTask",
   "reviveTask",
@@ -3126,9 +3125,23 @@ describe("App repo chips: No repository", () => {
   });
 
   it("starts one CI repair until the server answers", async () => {
-    vi.mocked(api.listRepos).mockResolvedValue([{ ...repoA, ci: "failure" }]);
+    vi.mocked(api.getConfig).mockResolvedValue({
+      imageConstraints: {
+        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        maxImageBytes: 10485760,
+        maxPromptImageBytes: 20971520,
+      },
+      displayName: "test",
+      tailscaleAvailable: false,
+      usbAvailable: false,
+      displayAvailable: false,
+      sudoAvailable: false,
+      gitHubTokenAvailable: true,
+      mcpOAuthAvailable: false,
+    });
+    vi.mocked(api.listRepos).mockResolvedValue([{ ...repoA, forge: "github", ci: "failure" }]);
     let reject: (reason: Error) => void = () => undefined;
-    vi.mocked(api.botFixCI).mockReturnValue(new Promise((_, fail) => (reject = fail)));
+    vi.mocked(api.createTask).mockReturnValue(new Promise((_, fail) => (reject = fail)));
     renderApp();
     await waitForTaskEventsSubscription();
     await waitFor(() => expect(api.listRepos).toHaveBeenCalledOnce());
@@ -3144,7 +3157,79 @@ describe("App repo chips: No repository", () => {
     reject(new Error("no harness"));
     expect(await screen.findByRole("button", { name: "Fix CI" })).toBeEnabled();
     expect(screen.getByText(/Could not start a task to fix CI/)).toBeInTheDocument();
-    expect(api.botFixCI).toHaveBeenCalledOnce();
+    expect(api.createTask).toHaveBeenCalledOnce();
+    expect(api.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialPrompt: { text: "Fix CI" },
+        repos: [{ name: repoA.path }],
+        gitHubToken: true,
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("hides Fix CI without a GitHub token or for non-GitHub repositories", async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({
+      imageConstraints: {
+        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        maxImageBytes: 10485760,
+        maxPromptImageBytes: 20971520,
+      },
+      displayName: "test",
+      tailscaleAvailable: false,
+      usbAvailable: false,
+      displayAvailable: false,
+      sudoAvailable: false,
+      gitHubTokenAvailable: false,
+      mcpOAuthAvailable: false,
+    });
+    vi.mocked(api.listRepos).mockResolvedValue([
+      { ...repoA, forge: "github", ci: "failure" },
+      { ...repoB, forge: "gitlab", ci: "failure" },
+    ]);
+    const first = renderApp();
+    await waitForTaskEventsSubscription();
+    await waitFor(() => expect(api.listRepos).toHaveBeenCalledOnce());
+    dispatchSSE({
+      kind: "snapshot",
+      snapshot: [
+        makeTask({ id: "t-a", repos: [{ name: repoA.path, branch: "b" }] }),
+        makeTask({ id: "t-b", repos: [{ name: repoB.path, branch: "b" }] }),
+      ],
+      complete: true,
+    });
+    await screen.findByRole("group", { name: repoA.path });
+    expect(screen.queryByRole("button", { name: "Fix CI" })).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(api.getConfig).mockResolvedValue({
+      imageConstraints: {
+        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        maxImageBytes: 10485760,
+        maxPromptImageBytes: 20971520,
+      },
+      displayName: "test",
+      tailscaleAvailable: false,
+      usbAvailable: false,
+      displayAvailable: false,
+      sudoAvailable: false,
+      gitHubTokenAvailable: true,
+      mcpOAuthAvailable: false,
+    });
+    renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({
+      kind: "snapshot",
+      snapshot: [
+        makeTask({ id: "t-a", repos: [{ name: repoA.path, branch: "b" }] }),
+        makeTask({ id: "t-b", repos: [{ name: repoB.path, branch: "b" }] }),
+      ],
+      complete: true,
+    });
+    const githubGroup = await screen.findByRole("group", { name: repoA.path });
+    const gitlabGroup = await screen.findByRole("group", { name: repoB.path });
+    expect(await within(githubGroup).findByRole("button", { name: "Fix CI" })).toBeInTheDocument();
+    expect(within(gitlabGroup).queryByRole("button", { name: "Fix CI" })).not.toBeInTheDocument();
   });
 
   it("follows a server update to its failure, and to the version that runs after the restart", async () => {

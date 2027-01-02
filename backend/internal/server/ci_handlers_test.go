@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/maruel/ksid"
@@ -22,71 +21,6 @@ import (
 
 func TestCIHandlers(t *testing.T) {
 	t.Parallel()
-
-	t.Run("fix CI", func(t *testing.T) {
-		t.Parallel()
-
-		t.Run("unknown repository", func(t *testing.T) {
-			t.Parallel()
-
-			s := newTestRouter(t, nil)
-			w := httptest.NewRecorder()
-			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/ci/fix-ci", strings.NewReader(`{"repo":"mistyped"}`))
-			s.ciHandlers.routes().ServeHTTP(w, r)
-
-			if w.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
-			}
-			err := decodeError(t, w)
-			if err.Code != api.CodeUnknownRepository {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeUnknownRepository)
-			}
-		})
-
-		t.Run("checkout without repository metadata", func(t *testing.T) {
-			t.Parallel()
-
-			s := newTestRouter(t, nil)
-			registerRouterCheckout(t, s.checkouts, "local", newRouterTestCheckout(t.TempDir()))
-			w := httptest.NewRecorder()
-			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/ci/fix-ci", strings.NewReader(`{"repo":"local"}`))
-			s.ciHandlers.routes().ServeHTTP(w, r)
-
-			if w.Code != http.StatusConflict {
-				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
-			}
-			err := decodeError(t, w)
-			if err.Code != api.CodeForgeNotConfigured {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
-			}
-			if err.Message != "no repository metadata configured for this path" {
-				t.Errorf("message = %q, want repository metadata guidance", err.Message)
-			}
-		})
-
-		t.Run("checkout without forge access", func(t *testing.T) {
-			t.Parallel()
-
-			s := newTestRouter(t, nil)
-			checkout := newRouterTestCheckout(t.TempDir())
-			checkout.Repository = &repo.Repository{Remote: "https://example.com/acme/project.git"}
-			registerRouterCheckout(t, s.checkouts, "project", checkout)
-			w := httptest.NewRecorder()
-			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/ci/fix-ci", strings.NewReader(`{"repo":"project"}`))
-			s.ciHandlers.routes().ServeHTTP(w, r)
-
-			if w.Code != http.StatusConflict {
-				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
-			}
-			err := decodeError(t, w)
-			if err.Code != api.CodeForgeNotConfigured {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
-			}
-			if err.Message != "no forge token configured for this repo" {
-				t.Errorf("message = %q, want forge access guidance", err.Message)
-			}
-		})
-	})
 
 	t.Run("fix PR", func(t *testing.T) {
 		t.Parallel()

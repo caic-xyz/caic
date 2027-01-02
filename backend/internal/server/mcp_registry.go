@@ -127,13 +127,11 @@ var mcpToolScopes = map[string]string{
 	"clone_repo":                 mcpScopeReposWrite,
 	"task_push_branch_to_remote": mcpScopeReposWrite,
 	"task_fix_pr":                mcpScopeReposWrite,
-	"bot_fix_ci":                 mcpScopeReposWrite,
 }
 
 var mcpForgeTools = map[string]struct{}{
 	"task_push_branch_to_remote": {},
 	"task_fix_pr":                {},
-	"bot_fix_ci":                 {},
 }
 
 // scopedMCPRegistry binds a server-owned task principal to an MCP registry.

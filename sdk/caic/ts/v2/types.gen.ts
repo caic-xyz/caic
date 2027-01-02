@@ -1244,11 +1244,11 @@ export interface RepoBranchesResp {
 }
 
 /**
- * BotFixCIReq is the request body for POST /api/caic/v2/bot/fix-ci.
- * The server fetches CI logs, builds a prompt, and creates a fix task.
+ * BotFixPRReq is the request body for POST /api/caic/v2/ci/fix-pr.
+ * The server fetches CI logs for the task's PR and injects a fix command.
  */
-export interface BotFixCIReq {
-  repo: string;
+export interface BotFixPRReq {
+  taskId: string;
 }
 
 /**
@@ -1552,14 +1552,6 @@ export interface Task {
   backgroundItems?: TaskBackgroundItem[];
   /** Per-task feature flags. */
   gitHubToken?: boolean;
-}
-
-/**
- * BotFixPRReq is the request body for POST /api/caic/v2/bot/fix-pr.
- * The server fetches CI logs for the task's PR and injects a fix command.
- */
-export interface BotFixPRReq {
-  taskId: string;
 }
 
 /** TaskInfoCapability describes recorded runtime capabilities and injected-token presence. */
