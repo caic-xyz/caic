@@ -118,7 +118,10 @@ func TestTurnMetrics(t *testing.T) {
 			}{
 				// The root result at 110 opens the span; the subagent ends it at 500.
 				{"ended", []step{background(false)}, 400 * time.Second, time.Time{}},
-				{"host exit", []step{observe(&agent.ExitMessage{})}, 400 * time.Second, time.Time{}},
+				{"host exit", []step{func(m *TurnMetrics, at time.Time) {
+					m.Observe(&agent.ExitMessage{}, at)
+					m.HostExited()
+				}}, 400 * time.Second, time.Time{}},
 				{"root clear", []step{observe(agent.ContextCleared())}, 400 * time.Second, time.Time{}},
 				{"still running", nil, 10 * time.Second, at(110)},
 				// A root turn inside the span counts as wall time, not natively:
@@ -193,6 +196,12 @@ func TestTurnMetrics(t *testing.T) {
 					{1110, answer, 10 * time.Second, 1110},
 					{1120, &agent.ResultMessage{}, 20 * time.Second, 0},
 				}},
+				{"native duration that starts before the prompt", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1110, answer, 10 * time.Second, 1110},
+					{1120, &agent.ResultMessage{DurationMs: 1_025_000}, 25 * time.Second, 0},
+				}},
 				{"question open at the result", []step{
 					{100, input, 0, 100},
 					{110, ask, 10 * time.Second, 0},
@@ -227,17 +236,18 @@ func TestTurnMetrics(t *testing.T) {
 					{1110, answer, 20 * time.Second, 1110},
 					{1120, result, 30 * time.Second, 0},
 				}},
+				{"detached work that ends while a question is open", []step{
+					{90, detached, 0, 90},
+					{100, input, 0, 90},
+					{110, ask, 0, 90},
+					{120, BackgroundWork{}, 30 * time.Second, 0},
+					{1120, result, 30 * time.Second, 0},
+					{1130, &agent.ResultMessage{DurationMs: 100_000}, 40 * time.Second, 0},
+				}},
 				{"context clear", []step{
 					{100, input, 0, 100},
 					{110, ask, 10 * time.Second, 0},
 					{1110, agent.ContextCleared(), 0, 0},
-				}},
-				// The new process reports only its own time.
-				{"host exit", []step{
-					{100, input, 0, 100},
-					{110, ask, 10 * time.Second, 0},
-					{1110, &agent.ExitMessage{}, 10 * time.Second, 1110},
-					{2000, &agent.ResultMessage{DurationMs: 5000}, 15 * time.Second, 0},
 				}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -256,6 +266,89 @@ func TestTurnMetrics(t *testing.T) {
 						}
 					}
 				})
+			}
+		})
+		t.Run("HostExitInTurn", func(t *testing.T) {
+			t.Parallel()
+			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
+			input := &agent.UserInputMessage{Text: "go"}
+			ask := &agent.AskMessage{ToolUseID: "ask"}
+			type step struct {
+				at int64
+				do any // A message to observe, or a BackgroundWork change.
+			}
+			for _, tc := range []struct {
+				name     string
+				steps    []step // Until the host exits after the last one.
+				duration time.Duration
+			}{
+				{"working", []step{{100, input}}, 0},
+				{"question open", []step{{100, input}, {110, ask}}, 0},
+				{"question answered", []step{{100, input}, {110, ask}, {115, &agent.ToolResultMessage{ToolUseID: "ask"}}}, 0},
+				{"in a busy span", []step{{90, BackgroundWork{Detached: true, Any: true}}, {100, input}, {120, &agent.TextMessage{Text: "working"}}}, 30 * time.Second},
+			} {
+				for _, result := range []struct {
+					name string
+					msg  agent.Message
+				}{
+					{"elapsed", &agent.ResultMessage{}},
+					{"native", &agent.ResultMessage{DurationMs: 10_000}},
+					{"no result", &agent.TurnEndedMessage{}},
+				} {
+					t.Run(tc.name+"/"+result.name, func(t *testing.T) {
+						t.Parallel()
+						var metrics TurnMetrics
+						check := func(when string, duration time.Duration, live time.Time) {
+							if metrics.Duration != duration || !metrics.LiveSince().Equal(live) {
+								t.Fatalf("%s: Duration = %v, LiveSince = %v; want %v, %v", when, metrics.Duration, metrics.LiveSince(), duration, live)
+							}
+						}
+						for _, s := range tc.steps {
+							switch do := s.do.(type) {
+							case agent.Message:
+								metrics.Observe(do, at(s.at))
+							case BackgroundWork:
+								metrics.SetBackground(do, at(s.at))
+							}
+						}
+						metrics.HostExited()
+						check("after the exit", tc.duration, time.Time{})
+						metrics.Observe(input, at(36_000))
+						check("after the next input", tc.duration, at(36_000))
+						metrics.Observe(result.msg, at(36_010))
+						check("after the next turn", tc.duration+10*time.Second, time.Time{})
+					})
+				}
+			}
+		})
+		t.Run("TurnWithoutResult", func(t *testing.T) {
+			t.Parallel()
+			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
+			var metrics TurnMetrics
+			metrics.Observe(&agent.UserInputMessage{Text: "go"}, at(100))
+			metrics.Observe(&agent.ResultMessage{}, at(110))
+			metrics.Observe(&agent.TurnStartedMessage{}, at(200))
+			metrics.Observe(&agent.TurnEndedMessage{}, at(205))
+			if metrics.Duration != 15*time.Second || !metrics.LiveSince().IsZero() {
+				t.Fatalf("Duration = %v, LiveSince = %v; want 15s and no running work", metrics.Duration, metrics.LiveSince())
+			}
+			metrics.Observe(&agent.UserInputMessage{Text: "next"}, at(1000))
+			metrics.Observe(&agent.ResultMessage{}, at(1010))
+			if metrics.Duration != 25*time.Second {
+				t.Fatalf("Duration = %v; want 25s without the idle time", metrics.Duration)
+			}
+		})
+		t.Run("OverlappingNativeDurations", func(t *testing.T) {
+			t.Parallel()
+			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
+			var metrics TurnMetrics
+			metrics.Observe(&agent.UserInputMessage{Text: "go"}, at(100))
+			metrics.Observe(&agent.ResultMessage{DurationMs: 50_000, IsError: true}, at(150))
+			// The retry times itself from the prompt.
+			metrics.Observe(&agent.TurnStartedMessage{}, at(160))
+			metrics.Observe(&agent.ResultMessage{DurationMs: 100_000}, at(200))
+			if metrics.Duration != 100*time.Second || metrics.NumTurns != 2 {
+				t.Fatalf("metrics = %+v; want 2 turns, 1m40s", metrics)
 			}
 		})
 		for _, tc := range []struct {

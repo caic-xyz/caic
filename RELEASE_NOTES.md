@@ -47,6 +47,7 @@
 - caic reads the CI jobs of a GitLab commit past the first 20, so a failure among the later ones is no longer missed, and shows how long each took.
 - After a restart, caic links a task to the newest GitLab merge request from its branch, even when it is merged or closed, and never to one that a fork opened from a branch of the same name.
 - After a restart, a task shows its pull request or merge request as merged or closed when it is. Before, it showed as open until the next event, and passing CI made caic try to merge it again.
+- The work time of a task counts each minute once. Before, it counted some twice when Codex reported a failed turn twice, or when Pi retried one, and it counted idle time: after a turn that Antigravity started by itself, such as at the end of a background command, and while a task was stopped in the middle of a turn. The next prompt then starts a new turn. Stopped tasks keep the work time that they recorded. In the conversation, the time of an earlier context is the sum of the turns that completed in it; before, a turn that continued past a compaction counted in both contexts.
 
 ## Documentation updates
 

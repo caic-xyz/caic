@@ -397,6 +397,7 @@ func TestLoadLogHeader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The second turn's native duration reaches 1 ms into the first turn.
 		// Only a terminal log's header is cached; the recording ends stopped.
 		raw = bytes.Replace(raw, []byte(`{"state":"stopped","t":"result"}`), []byte(`{"state":"purged","t":"result"}`), 1)
 		path := filepath.Join(t.TempDir(), "task.jsonl")
@@ -409,8 +410,8 @@ func TestLoadLogHeader(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r := loaded.LastTrailer; r == nil || r.NumTurns != 2 || r.Duration != 2079*time.Millisecond {
-				t.Fatalf("inventory metrics = %+v; want 2 turns, 2.079s", r)
+			if r := loaded.LastTrailer; r == nil || r.NumTurns != 2 || r.Duration != 2078*time.Millisecond {
+				t.Fatalf("inventory metrics = %+v; want 2 turns, 2.078s", r)
 			}
 			if loaded.Timeline != nil {
 				t.Fatal("inventory retained a transcript")
@@ -421,8 +422,8 @@ func TestLoadLogHeader(t *testing.T) {
 			if err := loadMessagesForTest(t, loaded, resolver); err != nil {
 				t.Fatal(err)
 			}
-			if r := loaded.LastTrailer; r.NumTurns != 2 || r.Duration != 2079*time.Millisecond {
-				t.Fatalf("full metrics = %+v; want 2 turns, 2.079s", r)
+			if r := loaded.LastTrailer; r.NumTurns != 2 || r.Duration != 2078*time.Millisecond {
+				t.Fatalf("full metrics = %+v; want 2 turns, 2.078s", r)
 			}
 		}
 	})
@@ -572,7 +573,7 @@ func TestLoadLogHeader(t *testing.T) {
 							nativeLogLine(`{"type":"system","subtype":"init","session_id":"root","model":"claude-opus-x","effort":"high","claude_code_version":"2.1.0"}`),
 							nativeLogLine(`{"type":"system","subtype":"init","session_id":"child","parent_tool_use_id":"tool-child","model":"child-model","effort":"low","claude_code_version":"child-version"}`),
 							nativeLogLine(`{"type":"result","subtype":"success","duration_ms":1000,"num_turns":1,"total_cost_usd":0.5,"usage":{"input_tokens":10,"output_tokens":4}}`),
-							nativeLogLine(`{"type":"result","subtype":"success","duration_ms":2500,"num_turns":3,"total_cost_usd":1.25,"usage":{"input_tokens":100,"output_tokens":40,"cache_creation_input_tokens":12,"cache_creation":{"ephemeral_1h_input_tokens":8,"ephemeral_5m_input_tokens":4},"cache_read_input_tokens":14,"output_tokens_details":{"thinking_tokens":9}}}`),
+							`{"t":"agent","ts":4.000,"msg":{"type":"result","subtype":"success","duration_ms":2500,"num_turns":3,"total_cost_usd":1.25,"usage":{"input_tokens":100,"output_tokens":40,"cache_creation_input_tokens":12,"cache_creation":{"ephemeral_1h_input_tokens":8,"ephemeral_5m_input_tokens":4},"cache_read_input_tokens":14,"output_tokens_details":{"thinking_tokens":9}}}}`,
 							nativeLogLine(`{"type":"result","subtype":"success","parent_tool_use_id":"tool-child","duration_ms":9000,"num_turns":9,"total_cost_usd":50,"usage":{"input_tokens":900,"output_tokens":400}}`),
 							`{"t":"pr","forge_owner":"org","forge_repo":"repo","forge_pr":7}`,
 							`{"t":"diff_stat","ts":1767225600.5,"diff_stat":[{"path":"main.go","added":4,"deleted":1}]}`,

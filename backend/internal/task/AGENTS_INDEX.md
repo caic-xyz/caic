@@ -8,8 +8,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `events_test.go`: Tests settings-only activity policies across exit failure and pending input folds.
 - `history/attachments.go`: Resolves prompt image payloads by physical task-log record, message, and image indexes.
 - `history/attachments_test.go`: Tests and benchmarks coordinate-based prompt image lookup in plain and compressed task logs.
-- `history/data/headercache/v18/data.go`: task header cache schema v18: task snapshot, repos, mounts, usage, result, log identity
-- `history/data/headercache/v18/schema.go`: Storage schema specification for a task-header cache file.
+- `history/data/headercache/v19/data.go`: task header cache schema v19: task snapshot, repos, mounts, usage, result, log identity
+- `history/data/headercache/v19/schema.go`: Storage schema specification for a task-header cache file.
 - `history/load.go`: task log loading: header projection, header cache, metadata scan, discussion export, per-repo cap
 - `history/load_data.go`: Converts persisted mount configuration into runtime values.
 - `history/load_linux_test.go`: Provides Linux page-cache eviction for task adoption benchmarks.
@@ -59,3 +59,4 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `turn_metrics.go`: Root turn metrics keep native accounting without waits for answers, bound fallback clocks to root turns, and span detached work.
 - `turn_metrics_test.go`: Tests root turn metrics across context replacement, skill activity, and missing native accounting.
 - `work.go`: Work folds a task's messages into its root turn, open questions, plan, background work, and the work time they add up to.
+- `work_test.go`: Tests that Work ends what its host process ran when the log records only the settlement trailer.

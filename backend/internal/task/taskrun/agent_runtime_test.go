@@ -443,6 +443,21 @@ func (s *shutdownFaultSink) AppendRecord(record agent.PhysicalRecord) error {
 
 func (s *shutdownFaultSink) Close() error { return s.closeErr }
 
+// seedWorkWithoutExit gives tk a turn and a detached subagent that still ran at
+// the last message, and returns the work they add up to.
+func seedWorkWithoutExit(tk *Task) time.Duration {
+	at := func(sec int64, msg agent.Message) agent.TimedMessage {
+		return agent.TimedMessage{Message: msg, ProducerTime: time.Unix(sec, 0)}
+	}
+	tk.SeedTimelineParts(nil, []agent.TimedMessage{
+		at(100, &agent.UserInputMessage{Text: "go"}),
+		at(110, &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "a", RunID: "001", Background: true, Status: agent.NativeSubagentStatusRunning}}),
+		at(120, &agent.ResultMessage{DurationMs: 20_000}),
+		at(150, &agent.TextMessage{Source: v4.MessageSource{DelegationToolUseID: "child"}, Text: "working"}),
+	}, nil)
+	return 50 * time.Second
+}
+
 func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cases set the process-wide environment.
 	t.Run("RecordHost", func(t *testing.T) {
 		t.Parallel()
@@ -2830,6 +2845,18 @@ else:
 			}
 		})
 
+		t.Run("CountsWorkWithoutExit", func(t *testing.T) {
+			t.Parallel()
+			r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, "")
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+			setState(tk, task.StateRunning)
+			if want := seedWorkWithoutExit(tk); tk.Snapshot().Duration == want {
+				t.Fatal("the subagent already ended")
+			} else if result := r.Cleanup(t.Context(), tk); result.Duration != want {
+				t.Fatalf("Duration = %v, want %v", result.Duration, want)
+			}
+		})
+
 		t.Run("StoppedTaskWritesTrailer", func(t *testing.T) {
 			t.Parallel()
 			// When a stopped task (no session handle) is purged, Cleanup must
@@ -3139,6 +3166,22 @@ else:
 			}
 			if result == nil || result.State != task.StateStopped || tk.run.Load() != nil {
 				t.Fatal("retry did not settle retained execution")
+			}
+		})
+		t.Run("CountsWorkWithoutExit", func(t *testing.T) {
+			t.Parallel()
+			r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, "")
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			log, err := r.LogStore.Initialize(tk.LogFilename(), tk.LogHeader())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.LogPath.Set(log.Path)
+			setState(tk, task.StateStopping)
+			want := seedWorkWithoutExit(tk)
+			if result, err := r.StopTask(t.Context(), tk); err != nil || result == nil || result.Duration != want {
+				t.Fatalf("StopTask result = %+v, err = %v; want %v of work", result, err, want)
 			}
 		})
 		t.Run("recordsStoppedDiskUsage", func(t *testing.T) {

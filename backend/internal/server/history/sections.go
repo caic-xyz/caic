@@ -53,8 +53,9 @@ type sectionIndex struct {
 	waiting            int
 	// The pending start follows TurnMetrics: the first root prompt or root
 	// activity since the last root result starts the next turn unless a context
-	// clear discards it. A failed delivery discards a prompt that no root output
-	// accepted; activity is output, so it accepts the prompt it follows.
+	// clear or the exit of the harness process discards it. A failed delivery
+	// discards a prompt that no root output accepted; activity is output, so it
+	// accepts the prompt it follows.
 	promptPos      v2.HistoryPosition
 	promptAccepted bool
 	promptWait     int    // Turn whose wait the pending prompt ended, or -1.
@@ -62,10 +63,6 @@ type sectionIndex struct {
 	startAt        time.Time
 	startPos       v2.HistoryPosition
 	clock          workClock
-	// halted reports that the harness process exited during the pending turn:
-	// its start stands, but the turn no longer runs until root input or
-	// activity resumes it.
-	halted bool
 	// A prompt that returned with a detached tool may receive unsolicited
 	// follow-up. Keep that output with its launching context through the next input.
 	afterBackgroundPrompt bool
@@ -77,6 +74,7 @@ type sectionIndex struct {
 	// turnStarts holds the position that started each turn in turns, which
 	// bounds the projected records a turn timeline scans.
 	turnStarts        []v2.HistoryPosition
+	turnsEnd          int64 // Latest end of the turns in turns, in epoch milliseconds.
 	model             string
 	effort            string
 	initialDigest     [32]byte
@@ -230,8 +228,12 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 				// As in the task's turn metrics, a harness that reports no
 				// duration, such as an ACP agent, takes the elapsed time.
 				duration = max(0, m.Ts-s.startAt.UnixMilli())
-				s.facts[len(s.facts)-1].duration = float64(duration) / 1000
 			}
+			if s.turnsEnd > 0 && m.Ts > 0 {
+				// As in the task's turn metrics, no wall time counts twice.
+				duration = min(duration, max(0, m.Ts-s.turnsEnd))
+			}
+			s.turnsEnd = max(s.turnsEnd, m.Ts)
 			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, Prompt: s.turnPrompt(), StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.clock.work.Metrics.LastAsked().Milliseconds(), duration), Asks: s.clock.asks, Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
 			s.turnStarts = append(s.turnStarts, s.startPos)
 			s.waiting = len(s.turns) - 1
@@ -330,10 +332,9 @@ func (s *sectionIndex) close(e *v2.HistoryEvent) {
 	s.activityHomesDirty = true
 }
 
-// clearPrompt discards the pending turn start, as a result or a context clear
-// does.
+// clearPrompt discards the pending turn start, as a result, a context clear, or
+// the exit of the harness process does.
 func (s *sectionIndex) clearPrompt() {
-	s.halted = false
 	s.promptPos = v2.HistoryPosition{}
 	s.promptAccepted = false
 	s.promptWait = -1
@@ -342,13 +343,9 @@ func (s *sectionIndex) clearPrompt() {
 	s.clock.asks = nil
 }
 
-// observeStart records the first root prompt or activity since the last result.
-// Either starts the running turn, or resumes a halted one.
+// observeStart records the first root prompt or activity since the last result,
+// which starts the running turn.
 func (s *sectionIndex) observeStart(p v2.HistoryPosition, ts int64) {
-	if s.halted {
-		s.halted = false
-		s.revision++
-	}
 	if s.startPos.RecordID == 0 {
 		s.startAt = historyTime(ts)
 		s.startPos = p
@@ -417,7 +414,7 @@ func promptStart(text string) string {
 
 // runningTurn reports the turn in progress, if any.
 func (s *sectionIndex) runningTurn() *v2.HistoryRunningTurn {
-	if s.startPos.RecordID == 0 || s.halted {
+	if s.startPos.RecordID == 0 {
 		return nil
 	}
 	asked, since := s.clock.work.Metrics.Asked()
@@ -467,7 +464,7 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	current.Skills = resolvedSkills(current.Skills)
 	countSection(&current, s.factGroups(s.facts))
 	out = append(out, current)
-	s.addSectionAsks(out)
+	s.addSectionTimes(out)
 	metadata := s.metadata
 	metadata.RoutingRevision = s.routingRevision
 	metadata.Routing = []v2.HistoryRoute{}
@@ -812,11 +809,11 @@ func (s *sectionIndex) observeActivity(e *v2.HistoryEvent) {
 // exit, clean or not, or the settlement trailer. The process hosts its native
 // subagents and detached commands, so no further lifecycle report can arrive
 // for a running one; its outcome becomes unknown rather than invented. A clean
-// exit projects no event, so Source folds the record itself. A pending turn
-// stops running: no result can end it.
+// exit projects no event, so Source folds the record itself. No result can end
+// the pending turn either, so its start is discarded.
 func (s *sectionIndex) hostExited(at time.Time) {
-	if s.startPos.RecordID != 0 && !s.halted {
-		s.halted = true
+	if s.startPos.RecordID != 0 {
+		s.clearPrompt()
 		s.revision++
 	}
 	for id := range s.activities {
@@ -943,7 +940,7 @@ func (s *sectionIndex) sectionAt(position v2.HistoryPosition) string {
 }
 
 func (s *sectionIndex) addFact(m *v2.EventMessage) {
-	f := summaryFact{kind: m.Kind, source: m.Source, ts: m.Ts, end: m.Ts}
+	f := summaryFact{kind: m.Kind, source: m.Source}
 	if m.Text != nil {
 		f.text = strings.TrimSpace(m.Text.Text) != ""
 	}
@@ -959,9 +956,6 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 	if m.ToolOutputDelta != nil {
 		f.tool = m.ToolOutputDelta.ToolUseID
 	}
-	if m.Result != nil {
-		f.duration = m.Result.Duration
-	}
 	if m.System != nil {
 		f.system = m.System.Subtype
 	}
@@ -976,7 +970,6 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 		last := &s.facts[len(s.facts)-1]
 		if last.kind == f.kind && last.source == f.source && last.tool == f.tool {
 			last.text = last.text || f.text
-			last.end = max(last.end, f.end)
 			return
 		}
 	}
@@ -996,7 +989,7 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 				continue
 			}
 		}
-		m := v2.EventMessage{Kind: f.kind, Ts: f.ts, Source: f.source}
+		m := v2.EventMessage{Kind: f.kind, Source: f.source}
 		text := ""
 		if f.text {
 			text = "text"
@@ -1018,7 +1011,7 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 			m.ToolOutputDelta = &v2.EventToolOutputDelta{ToolUseID: f.tool}
 		case v2.EventKindResult:
 			if !historyChild(&f.source) {
-				m.Result = &v2.EventResult{Duration: f.duration}
+				m.Result = &v2.EventResult{}
 			}
 		case v2.EventKindSystem:
 			m.System = &v2.EventSystem{Subtype: f.system}
@@ -1027,24 +1020,21 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 		default:
 		}
 		counter.group(&m)
-		if f.end > f.ts && len(counter.groups) > 0 {
-			counter.groups[len(counter.groups)-1].end = max(counter.groups[len(counter.groups)-1].end, f.end)
-		}
 	}
 	return counter.normalized()
 }
 
-// addSectionAsks sums each section's turns' waits for answers, the pending
-// turn's included, within the section's duration.
-func (s *sectionIndex) addSectionAsks(sections []v2.HistorySection) {
-	asks := map[string]int64{}
-	for i := range s.turns {
-		asks[s.turns[i].SectionID] += s.turns[i].AskMS
-	}
-	asked, _ := s.clock.work.Metrics.Asked()
-	asks[s.current.ID] += asked.Milliseconds()
+// addSectionTimes sums the time of each section's completed turns, and their
+// waits for answers.
+func (s *sectionIndex) addSectionTimes(sections []v2.HistorySection) {
+	index := make(map[string]*v2.HistorySection, len(sections))
 	for i := range sections {
-		sections[i].AskMS = min(asks[sections[i].ID], sections[i].DurationMS)
+		index[sections[i].ID] = &sections[i]
+	}
+	for i := range s.turns {
+		section := index[s.turns[i].SectionID]
+		section.DurationMS += s.turns[i].DurationMS
+		section.AskMS += s.turns[i].AskMS
 	}
 }
 
@@ -1056,14 +1046,11 @@ func (s *sectionIndex) fillRows(m *v2.HistoryMetadata) {
 		return
 	}
 	starts := make([]int64, len(turns)+1) // Then the running turn's, or 0.
-	previous := int64(0)
 	for i := range turns {
-		end := unixMilli(turns[i].At)
-		starts[i] = min(end, max(previous, end-turns[i].DurationMS))
-		previous = end
+		starts[i] = unixMilli(turns[i].At) - turns[i].DurationMS
 	}
 	if m.RunningTurn != nil {
-		starts[len(turns)] = max(previous, unixMilli(m.RunningTurn.StartedAt))
+		starts[len(turns)] = max(s.turnsEnd, unixMilli(m.RunningTurn.StartedAt))
 	}
 	// Each span reaches the rows that it overlaps, which end where the next starts.
 	each := func(sp span, f func(i int, cut span)) {
@@ -1140,8 +1127,8 @@ type summaryCounter struct {
 }
 
 func (s *summaryCounter) group(m *v2.EventMessage) {
-	// Retain only group identity, presence and timing: no transcript strings or
-	// tool payloads enter the summary index, even for the current context.
+	// Retain only group identity and presence: no transcript strings or tool
+	// payloads enter the summary index, even for the current context.
 	kind, key, text, delta, tools := "other", "", false, false, 0
 	switch {
 	case m.ToolUse != nil || m.ToolResult != nil || m.ToolOutputDelta != nil:
@@ -1164,7 +1151,6 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 			key = toolKey
 		case m.ToolUse == nil:
 			if legacy, ok := s.legacy[id]; ok && (m.ToolOutputDelta != nil || !legacy.completed) {
-				s.groups[legacy.index].end = max(s.groups[legacy.index].end, m.Ts)
 				if m.ToolResult != nil {
 					legacy.completed = true
 					s.legacy[id] = legacy
@@ -1177,9 +1163,7 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 			// original action position, even with intervening commentary.
 			// A usage observation marks the next assistant message.
 			if !s.usageSinceTool && s.lastLegacy >= 0 {
-				g := &s.groups[s.lastLegacy]
-				g.tools++
-				g.end = max(g.end, m.Ts)
+				s.groups[s.lastLegacy].tools++
 				s.legacy[id] = legacySummaryTool{index: s.lastLegacy}
 				return
 			}
@@ -1208,7 +1192,6 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 			if len(s.groups) > 0 {
 				last := &s.groups[len(s.groups)-1]
 				if last.key == "" && (last.kind == "text" || last.kind == "action") {
-					last.end = max(last.end, m.Ts)
 					return
 				}
 			}
@@ -1224,7 +1207,6 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 		if last.key == "" && last.tools == 0 && (m.ThinkingDelta != nil && last.kind == "action" || m.Thinking != nil && last.thinkingDelta && (last.kind == "action" || last.kind == "text" && !last.finalText)) {
 			last.thinking = true
 			last.thinkingDelta = last.thinkingDelta || m.ThinkingDelta != nil
-			last.end = max(last.end, m.Ts)
 			return
 		}
 	}
@@ -1240,7 +1222,6 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 				}
 			}
 			g.tools = max(g.tools, tools)
-			g.end = max(g.end, m.Ts)
 			return
 		}
 	}
@@ -1256,19 +1237,15 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 			last.delta = last.delta || delta
 			last.everText = last.everText || text
 			last.finalText = last.finalText || m.Text != nil
-			last.end = max(last.end, m.Ts)
 			return
 		}
 	}
-	g := summaryGroup{kind: kind, key: key, text: text, delta: delta, tools: tools, start: m.Ts, end: m.Ts}
+	g := summaryGroup{kind: kind, key: key, text: text, delta: delta, tools: tools}
 	g.everText = text
 	g.thinking = m.Thinking != nil || m.ThinkingDelta != nil
 	g.thinkingDelta = m.ThinkingDelta != nil
 	g.finalText = m.Text != nil
-	if m.Result != nil {
-		g.result = true
-		g.duration = int64(math.Round(m.Result.Duration * 1000))
-	}
+	g.result = m.Result != nil
 	if key != "" {
 		s.identified[key] = len(s.groups)
 	} else if m.ToolUse != nil {
@@ -1350,10 +1327,7 @@ type summaryGroup struct {
 	everText      bool
 	delta         bool
 	tools         int
-	start         int64
-	end           int64
 	result        bool
-	duration      int64
 	thinking      bool
 	thinkingDelta bool
 	finalText     bool
@@ -1370,12 +1344,9 @@ type legacySummaryTool struct {
 type summaryFact struct {
 	kind             v2.EventKind
 	source           v2.EventMessageSource
-	ts               int64
-	end              int64
 	tool             string
 	system           v2.EventSystemSubtype
 	text             bool
-	duration         float64
 	globalQuota      bool
 	quotaStatus      v2.EventRateLimitStatus
 	quotaType        string
@@ -1538,8 +1509,6 @@ func countSection(section *v2.HistorySection, groups []summaryGroup) {
 	section.TurnCount = 0
 	section.ToolCount = 0
 	section.TextCount = 0
-	section.DurationMS = 0
-	start, end := int64(0), int64(0)
 	pending := false
 	for _, g := range groups {
 		if g.kind == "text" && !g.everText && !g.thinking && g.key == "" {
@@ -1550,27 +1519,13 @@ func countSection(section *v2.HistorySection, groups []summaryGroup) {
 		if g.kind == "text" {
 			section.TextCount++
 		}
-		if g.start > 0 && (start == 0 || g.start < start) {
-			start = g.start
-		}
-		end = max(end, g.end)
 		if g.result {
 			section.TurnCount++
-			if g.duration > 0 {
-				section.DurationMS += g.duration
-			} else if start > 0 {
-				section.DurationMS += max(int64(0), end-start)
-			}
-			start = 0
-			end = 0
 			pending = false
 		}
 	}
 	if pending {
 		section.TurnCount++
-		if start > 0 {
-			section.DurationMS += max(int64(0), end-start)
-		}
 	}
 }
 

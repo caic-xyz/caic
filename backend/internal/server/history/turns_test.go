@@ -30,6 +30,7 @@ import (
 type timedRecord struct {
 	ms   int64
 	msgs []agent.Message
+	line string // A whole journal record instead, such as one without a time.
 }
 
 func timelineFixture(t *testing.T, records ...timedRecord) *Source {
@@ -75,7 +76,11 @@ func newLiveTimeline(t *testing.T) *liveTimeline {
 func (f *liveTimeline) add(records ...timedRecord) {
 	var b strings.Builder
 	for _, r := range records {
-		fmt.Fprintf(&b, `{"t":"agent","ts":%d.%03d,"msg":%d}`+"\n", r.ms/1000, r.ms%1000, len(f.records))
+		line := r.line
+		if line == "" {
+			line = fmt.Sprintf(`{"t":"agent","ts":%d.%03d,"msg":%d}`, r.ms/1000, r.ms%1000, len(f.records))
+		}
+		b.WriteString(line + "\n")
 		f.records = append(f.records, r)
 	}
 	appendFixture(f.t, f.path, b.String())
@@ -367,7 +372,7 @@ func testRunningTurn(t *testing.T) {
 			}
 		}
 	})
-	t.Run("host exit halts the turn until input resumes it", func(t *testing.T) {
+	t.Run("host exit discards the turn", func(t *testing.T) {
 		t.Parallel()
 		f := newLiveTimeline(t)
 		f.add(at(1_000, prompt()), at(2_000, &agent.TextMessage{Text: "working"}), at(3_000, &agent.ExitMessage{}))
@@ -378,9 +383,9 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after exit: err = %v, want ErrUnknownTurn", err)
 		}
 		f.add(at(5_000, prompt()))
-		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(5_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
-			t.Fatalf("resumed: running = %+v, want %+v", r, want)
+			t.Fatalf("next: running = %+v, want %+v", r, want)
 		}
 	})
 }

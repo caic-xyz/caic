@@ -2045,6 +2045,15 @@ func (t *Task) updateDiskUsageLocked(bytes int64) {
 	wakeLocked(t.statsWakeSubs)
 }
 
+// endHost ends the work that the harness process of a drained session hosted:
+// the process can die without recording its exit, and the totals that the trailer
+// stores must include that work.
+func (t *Task) endHost() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.work.HostExited()
+}
+
 // markStopped publishes a successful stop with its final measurements and branch checks.
 func (t *Task) markStopped(id runtime.ID, branches []repo.UnmodifiedBranch, diskUsed int64) bool {
 	t.mu.Lock()

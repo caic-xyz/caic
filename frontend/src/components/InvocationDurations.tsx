@@ -1,5 +1,6 @@
 // Transcript durations: a turn's or archived context's time links to its Performance view.
 
+import { Show } from "solid-js";
 import { A } from "@solidjs/router";
 
 import type { HistorySection, HistoryTurn } from "@sdk/types.gen";
@@ -29,19 +30,22 @@ export function TurnDurationLink(props: { turn: HistoryTurn }) {
 }
 
 // ContextDurationLink ends an archived context's row the same way: its time
-// links to the context's Performance view.
+// links to the context's Performance view. A context in which no turn completed,
+// such as one compacted in the middle of its first turn, has no time of its own.
 export function ContextDurationLink(props: { section: HistorySection }) {
   const route = useTaskRoute();
   const duration = () => formatTotalDuration(turnTimeMs(props.section));
   return (
-    <A
-      href={taskContextPath(route.path(), props.section.id)}
-      class={styles.trigger}
-      aria-label={`Context ${props.section.id} performance, ${duration()}`}
-      title="Context performance"
-      data-testid="context-performance-link"
-    >
-      <Duration>{duration()}</Duration>
-    </A>
+    <Show when={props.section.durationMs > 0}>
+      <A
+        href={taskContextPath(route.path(), props.section.id)}
+        class={styles.trigger}
+        aria-label={`Context ${props.section.id} performance, ${duration()}`}
+        title="Context performance"
+        data-testid="context-performance-link"
+      >
+        <Duration>{duration()}</Duration>
+      </A>
+    </Show>
   );
 }

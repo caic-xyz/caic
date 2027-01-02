@@ -1,6 +1,6 @@
 // Storage schema specification for a task-header cache file.
 
-package v18
+package v19
 
 import (
 	"reflect"

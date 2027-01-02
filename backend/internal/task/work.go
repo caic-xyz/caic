@@ -54,11 +54,13 @@ func (w *Work) Observe(m agent.Message, at, producerAt time.Time) TurnStart {
 	case *agent.BackgroundRetiredMessage:
 		w.Subagents.Retire(m.ID)
 		w.Commands.Retire(m.ID)
-	case *agent.ExitMessage:
-		if m.Provenance().IsChild() {
-			return start
+	case *agent.ExitMessage, *agent.MetaResultMessage:
+		// The settlement trailer ends the agent process, which can die with its
+		// container without recording an exit.
+		if !m.Provenance().IsChild() {
+			w.HostExited()
 		}
-		w.HostExited()
+		return start
 	default:
 		return start
 	}
@@ -72,6 +74,7 @@ func (w *Work) Observe(m agent.Message, at, producerAt time.Time) TurnStart {
 func (w *Work) HostExited() {
 	w.Subagents.HostExited()
 	w.Commands.HostExited()
+	w.Metrics.HostExited()
 	w.continues = false
 	w.TurnEnded = true
 }
@@ -96,14 +99,6 @@ func (w *Work) Settled() State {
 	default:
 		return StateWaiting
 	}
-}
-
-// InBackground reports whether background work runs that the task's timeline
-// shows: any subagent or detached work during a root turn, and only the
-// detached work that extends the work time after it.
-func (w *Work) InBackground() bool {
-	b := w.background()
-	return b.Detached || w.Metrics.InTurn() && w.Subagents.Active() > 0
 }
 
 func (w *Work) background() BackgroundWork {

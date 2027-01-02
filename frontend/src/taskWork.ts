@@ -107,15 +107,9 @@ function workSpan(span: HistorySpan): WorkSpan {
 }
 
 // turnWorkSpans is when each turn worked: until its result, for its duration,
-// but not before the previous turn ended.
+// which never reaches before the previous turn ended.
 function turnWorkSpans(turns: readonly HistoryTurn[]): WorkSpan[] {
-  let previous = 0;
-  return turns.map((turn) => {
-    const end = turn.at.getTime();
-    const start = Math.min(end, Math.max(previous, end - turn.durationMs));
-    previous = end;
-    return { start, end };
-  });
+  return turns.map(({ at, durationMs }) => ({ start: at.getTime() - durationMs, end: at.getTime() }));
 }
 
 // taskClock is the work clock of a task's turns and of the background work

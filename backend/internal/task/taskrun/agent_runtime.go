@@ -373,6 +373,7 @@ func (r *AgentRuntime) Cleanup(ctx context.Context, t *Task) task.Result {
 		}
 		tlog.DebugContext(ctx, "cleanup: session drained", "dur", time.Since(dStart).Round(time.Millisecond))
 	}
+	t.endHost()
 
 	snapshot := t.Snapshot()
 	res := task.Result{
@@ -485,6 +486,7 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 		}
 		tlog.DebugContext(ctx, "stop: session drained", "dur", time.Since(dStart).Round(time.Millisecond))
 	}
+	t.endHost()
 
 	if !t.markStopped(name, branches, diskUsed) {
 		// A purge or a crash already settled this incarnation and owns its record

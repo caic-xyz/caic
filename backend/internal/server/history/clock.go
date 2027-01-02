@@ -1,4 +1,4 @@
-// Records when a task's background work ran and when its turn waited for an answer, from the fold the live task uses.
+// Records when background work kept a task busy and when its turn waited for an answer, from the fold the live task uses.
 
 package history
 
@@ -17,14 +17,15 @@ type workClock struct {
 	work       task.Work
 	asking     time.Time        // Start of the pending turn's wait for an answer.
 	asks       []v2.HistorySpan // The pending turn's finished waits.
-	background []span           // The last one is open while its end is 0.
+	background []span           // The busy spans of [task.TurnMetrics]; the last one is open while its end is 0.
 }
 
 // observe folds one raw message and reports whether a span or a wait changed.
 func (c *workClock) observe(msg agent.Message, at time.Time) bool {
 	c.work.Observe(msg, at, at)
-	if endsHost(msg) {
-		c.work.HostExited()
+	if at.IsZero() || endsHost(msg) {
+		// A context clear or the exit of the host ends the work at that time.
+		at = c.work.Metrics.Now()
 	}
 	_, asking := c.work.Metrics.Asked()
 	changed := !asking.Equal(c.asking)
@@ -41,7 +42,7 @@ func (c *workClock) observe(msg agent.Message, at time.Time) bool {
 
 func (c *workClock) noteBackground(ts int64) bool {
 	open := len(c.background) > 0 && c.background[len(c.background)-1].end == 0
-	if open == c.work.InBackground() {
+	if open == c.work.Metrics.Busy() {
 		return false
 	}
 	if !open {

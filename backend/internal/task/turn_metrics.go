@@ -20,10 +20,13 @@ import (
 // the root turns inside it. Idle time between results and the next activity does
 // not contribute, nor does a watch, which only observes. Neither does the time a
 // turn only waits for the user's answer: a root question is open, and no other
-// root tool call, subagent, or command runs. A root context clear abandons
-// unfinished timing and ends a busy span; automatic compaction continues the
-// current invocation. Reported skill calls are activity; inferred reads alone do
-// not establish a clock independently of their owning tool.
+// root tool call, subagent, or command runs. No wall time counts twice: a harness
+// can time a result from before the previous one, as Codex does when it reports
+// a failed turn twice and Pi when it retries one. A root context clear or the
+// exit of the root process abandons unfinished timing and ends a busy span;
+// automatic compaction continues the current invocation. Reported skill calls are
+// activity; inferred reads alone do not establish a clock independently of their
+// owning tool.
 type TurnMetrics struct {
 	NumTurns int
 	Duration time.Duration
@@ -31,6 +34,8 @@ type TurnMetrics struct {
 	startedAt  time.Time
 	accepted   bool      // Delivery completed or independent root output proves the turn survived a failed attempt.
 	busySince  time.Time // Start of the busy span not yet in Duration; zero when none is open.
+	countedTo  time.Time // Latest end of the busy spans and completed turns in Duration.
+	now        time.Time // Latest known producer time.
 	background BackgroundWork
 
 	// asks and tools hold the turn's open root questions and other tool calls.
@@ -38,9 +43,8 @@ type TurnMetrics struct {
 	askingSince time.Time     // Start of the current wait for an answer; zero outside one.
 	askedInSpan bool          // The current wait interrupted a busy span, which its end resumes.
 	resumedAt   time.Time     // End of the turn's last wait outside a busy span.
-	asked       time.Duration // The turn's finished waits since its process started, which its native duration includes.
-	waited      time.Duration // All of the turn's finished waits, which its elapsed time includes.
-	lastAsked   time.Duration // What the last completed turn's own duration includes of its waits.
+	asked       time.Duration // The turn's finished waits, which its native or elapsed duration includes.
+	lastAsked   time.Duration // The finished waits of the last completed turn.
 	counted     time.Duration // The turn's work before those waits, already in Duration.
 }
 
@@ -48,35 +52,45 @@ type TurnMetrics struct {
 // open busy span, else the root turn in progress since its last wait for an
 // answer. It is zero when neither runs or the turn waits for an answer.
 func (s *TurnMetrics) LiveSince() time.Time {
+	var since time.Time
 	switch {
 	case !s.askingSince.IsZero():
 		return time.Time{}
 	case !s.busySince.IsZero():
-		return s.busySince
+		since = s.busySince
 	case !s.resumedAt.IsZero():
-		return s.resumedAt
+		since = s.resumedAt
 	default:
-		return s.startedAt
+		since = s.startedAt
 	}
+	if since.IsZero() {
+		return since
+	}
+	return latest(since, s.countedTo)
 }
 
-// InTurn reports whether a root turn is in progress.
-func (s *TurnMetrics) InTurn() bool { return !s.startedAt.IsZero() }
+// Busy reports whether a busy span is open.
+func (s *TurnMetrics) Busy() bool { return !s.busySince.IsZero() }
 
 // Asked returns how long the root turn in progress only waited for answers,
 // and when its current such wait started, or zero outside one. The duration
 // excludes the current wait.
-func (s *TurnMetrics) Asked() (waited time.Duration, since time.Time) {
-	return s.waited, s.askingSince
+func (s *TurnMetrics) Asked() (asked time.Duration, since time.Time) {
+	return s.asked, s.askingSince
 }
 
 // LastAsked returns the part of the last completed turn's own duration, native
 // or elapsed, during which it only waited for answers.
 func (s *TurnMetrics) LastAsked() time.Duration { return s.lastAsked }
 
+// Now returns the latest known producer time, zero when none is known. Producer
+// times can run back: a reconnected relay replays records.
+func (s *TurnMetrics) Now() time.Time { return s.now }
+
 // SetBackground records, as of at, which background work runs. [Work] owns the
 // lifecycle folds and reports their outcome after each change.
 func (s *TurnMetrics) SetBackground(w BackgroundWork, at time.Time) {
+	s.now = latest(s.now, at)
 	s.background = w
 	s.updateIdleSpan(at)
 	s.updateAsking(at)
@@ -84,6 +98,7 @@ func (s *TurnMetrics) SetBackground(w BackgroundWork, at time.Time) {
 
 // Observe folds an ordered message without changing its native evidence.
 func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
+	s.now = latest(s.now, at)
 	if msg.Provenance().IsChild() {
 		return
 	}
@@ -93,40 +108,27 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 	defer s.updateAsking(at)
 	switch m := msg.(type) {
 	case *agent.ResultMessage:
-		s.stopAsking(at)
-		s.lastAsked = s.waited
-		if _, ok := agent.NativeDuration(m); ok {
-			s.lastAsked = s.asked
-		}
 		s.NumTurns += max(m.NumTurns, 1)
-		if s.busySince.IsZero() {
-			if duration, ok := agent.NativeDuration(m); ok {
-				s.Duration += max(0, duration-s.asked-s.counted)
-			} else if since := s.LiveSince(); !since.IsZero() && at.After(since) {
-				s.Duration += at.Sub(since)
+		s.stopAsking(at)
+		if duration, ok := agent.NativeDuration(m); ok && s.busySince.IsZero() {
+			if !s.countedTo.IsZero() && !at.IsZero() {
+				duration = min(duration, at.Sub(s.countedTo))
 			}
+			s.Duration += max(0, duration-s.asked-s.counted)
+			s.countedTo = latest(s.countedTo, at)
 		}
-		s.resetTurn()
-		s.updateIdleSpan(at)
-	case *agent.ExitMessage:
-		// The root process hosts its subagents; its exit ends their lifecycle.
-		// A later result can end the turn, but its native duration starts with
-		// the new process, so it includes neither this one's waits nor its work.
-		s.background = BackgroundWork{}
-		s.endSpan(at)
-		if !s.askingSince.IsZero() {
-			s.waited += max(0, at.Sub(s.askingSince))
-			s.askingSince, s.askedInSpan, s.resumedAt = time.Time{}, false, at
+		s.endTurn(at)
+	case *agent.TurnEndedMessage:
+		// A result ended the turn, unless the harness reports none for it, as for
+		// an Antigravity step without a prompt.
+		if !s.startedAt.IsZero() {
+			s.stopAsking(at)
+			s.endTurn(at)
 		}
-		clear(s.asks)
-		clear(s.tools)
-		s.asked, s.counted = 0, 0
 	case *agent.SystemMessage:
 		switch m.Subtype { //nolint:exhaustive // Only context and delivery controls bound turn spans.
 		case v4.SystemSubtypeContextCleared:
-			s.Duration -= s.counted
-			s.resetTurn()
-			s.endSpan(at)
+			s.abandon()
 		case v4.SystemSubtypeInputDeliveryCompleted:
 			s.accepted = !s.startedAt.IsZero()
 		case v4.SystemSubtypeInputDeliveryFailed:
@@ -176,6 +178,23 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 	}
 }
 
+// HostExited ends the background work and abandons the root turn in progress: the
+// root process hosted both, so later root input or activity starts a turn of
+// another process.
+func (s *TurnMetrics) HostExited() {
+	s.background = BackgroundWork{}
+	s.abandon()
+}
+
+// abandon ends the open busy span and discards the root turn in progress, with
+// its work before a wait. Both end at the latest known time, since a log records
+// none for a context clear or a settlement trailer.
+func (s *TurnMetrics) abandon() {
+	s.endSpan(s.now)
+	s.Duration -= s.counted
+	s.resetTurn()
+}
+
 // updateAsking starts or ends the wait for an answer after a change as of at.
 // Work before the wait enters Duration at once, so a published duration does
 // not drop while the user reads the question.
@@ -194,7 +213,7 @@ func (s *TurnMetrics) updateAsking(at time.Time) {
 		if !s.busySince.IsZero() {
 			s.endSpan(at)
 			s.askedInSpan = true
-		} else if since := s.LiveSince(); at.After(since) {
+		} else if since := s.LiveSince(); !since.IsZero() && at.After(since) {
 			s.Duration += at.Sub(since)
 			s.counted += at.Sub(since)
 		}
@@ -208,9 +227,7 @@ func (s *TurnMetrics) stopAsking(at time.Time) {
 	if s.askingSince.IsZero() {
 		return
 	}
-	wait := max(0, at.Sub(s.askingSince))
-	s.asked += wait
-	s.waited += wait
+	s.asked += max(0, at.Sub(s.askingSince))
 	if s.askedInSpan {
 		s.busySince = at
 	} else {
@@ -219,13 +236,23 @@ func (s *TurnMetrics) stopAsking(at time.Time) {
 	s.askingSince, s.askedInSpan = time.Time{}, false
 }
 
+// endTurn counts the work of the root turn in progress up to at, and idles.
+func (s *TurnMetrics) endTurn(at time.Time) {
+	if s.busySince.IsZero() {
+		s.count(s.LiveSince(), at)
+	}
+	s.lastAsked = s.asked
+	s.resetTurn()
+	s.updateIdleSpan(at)
+}
+
 // resetTurn forgets the root turn in progress.
 func (s *TurnMetrics) resetTurn() {
 	s.startedAt, s.resumedAt, s.askingSince = time.Time{}, time.Time{}, time.Time{}
 	s.accepted, s.askedInSpan = false, false
 	clear(s.asks)
 	clear(s.tools)
-	s.asked, s.waited, s.counted = 0, 0, 0
+	s.asked, s.counted = 0, 0
 }
 
 // updateIdleSpan opens a busy span at when detached work runs while the root
@@ -243,10 +270,28 @@ func (s *TurnMetrics) updateIdleSpan(at time.Time) {
 
 // endSpan adds the open busy span, if any, to Duration as of at.
 func (s *TurnMetrics) endSpan(at time.Time) {
-	if !s.busySince.IsZero() && at.After(s.busySince) {
-		s.Duration += at.Sub(s.busySince)
-	}
+	s.count(s.busySince, at)
 	s.busySince = time.Time{}
+}
+
+// count adds to Duration the work from since until at that it does not include
+// yet. Either time is zero when unknown, which adds nothing. Work without a
+// length still bounds what the next one counts.
+func (s *TurnMetrics) count(since, at time.Time) {
+	if since.IsZero() {
+		return
+	}
+	if since = latest(since, s.countedTo); !at.Before(since) {
+		s.Duration += at.Sub(since)
+		s.countedTo = at
+	}
+}
+
+func latest(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // BackgroundWork reports which background work runs. A watch is not work.

@@ -4,7 +4,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 
 - `agentusage.go`: Totals the token usage, cost, and compactions of each subagent run from the pricing journal.
 - `child_context.go`: Folds the context size of each native subagent from its latest API call.
-- `clock.go`: Records when a task's background work ran and when its turn waited for an answer, from the fold the live task uses.
+- `clock.go`: Records when background work kept a task busy and when its turn waited for an answer, from the fold the live task uses.
 - `clock_test.go`: Tests that turn rows add up to the work time of the live task.
 - `compact.go`: Compacts superseded and consecutive completed text, thinking, and tool output deltas during history projection.
 - `compact_test.go`: Tests delta compaction across Pi, Claude Code, Antigravity, and Codex, including text, thinking, and tool-output deltas, mid-stream handoff, interrupted turns, fallback turn duration, buffered byte bounds, and uncompacted-reference equivalence.

@@ -5370,8 +5370,8 @@ public struct HistoryEvent: Codable {
 /// prefixes stay immutable as the current context grows; a single record
 /// exceeding either target forms its own slice.
 /// Boundary and EndBoundary contain init/system metadata, never transcript text.
-/// DurationMS sums the context's turn durations; AskMS is the part of it that
-/// its turns only waited for the user's answers, as in `HistoryTurn`.
+/// DurationMS sums the durations of the context's completed turns; AskMS is the
+/// part of it that they only waited for the user's answers, as in `HistoryTurn`.
 public struct HistorySection: Codable {
     public let id: String
     public let body: HistorySlice?
@@ -5445,9 +5445,9 @@ public struct HistorySpan: Codable {
 }
 
 /// HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
-/// which is At minus DurationMS but not before the previous turn's At, until the
-/// next turn's start. The task's work time is the sum over its turns of
-/// DurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.
+/// which is At minus DurationMS, until the next turn's start. The task's work
+/// time is the sum over its turns of DurationMS minus AskMS plus BackgroundMS,
+/// and the time since BackgroundSince.
 public struct HistoryTurnRow: Codable {
     /// BackgroundMS is the time that background work kept the task running after
     /// the turn ended, and BackgroundSince starts the part that still grows,
@@ -5493,17 +5493,18 @@ public struct HistoryTurnRow: Codable {
 /// root activity after the previous root result, as in the task's turn metrics.
 /// A turn the harness queues by itself, such as one delivering the end of
 /// background work, starts at its first root activity. Compaction keeps the
-/// start; a context clear discards it, and so does a failed delivery of the
-/// starting prompt before root output accepted it. A turn without any root
-/// prompt or activity starts at its result. At is the result. DurationMS is the
-/// harness-reported turn duration, else the time from StartedAt to At, as in
-/// the task's turn metrics. AskMS is the part of DurationMS that the turn spent
-/// only waiting for the user's answers: a root question is open, from its ask to
-/// its answer or the result, and no other tool call, subagent, or background
-/// command runs, watches aside. Asks holds these waits in order, and those
-/// before a harness exit, which a harness-reported duration and AskMS leave out.
-/// The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to
-/// the prompt at WaitInput, which starts the next turn.
+/// start; a context clear or the exit of the harness process discards it, and so
+/// does a failed delivery of the starting prompt before root output accepted it.
+/// A turn without any root prompt or activity starts at its result. At is the
+/// result. DurationMS is the harness-reported turn duration, else the time from
+/// StartedAt to At, as in the task's turn metrics. It never reaches before the
+/// previous turn's At: some harnesses time a retried turn from its first prompt.
+/// AskMS is the part of DurationMS that the turn spent only waiting for the
+/// user's answers: a root question is open, from its ask to its answer or the
+/// result, and no other tool call, subagent, or background command runs, watches
+/// aside. Asks holds these waits in order. The agent's own time is DurationMS
+/// minus AskMS. WaitMS is the time from At to the prompt at WaitInput, which
+/// starts the next turn.
 /// Effort is the root reasoning effort reported by the last init.
 /// ContextTokens is the root context size when the turn ended, as the task's
 /// context meter measures it: the native occupancy when the harness reports it,
@@ -5632,13 +5633,13 @@ public struct HistoryTurn: Codable {
 /// activity started it, and no root result has ended it yet. Number is one past
 /// the last completed `HistoryTurn`, and StartedAt and Prompt follow the
 /// `HistoryTurn` rules, so the turn keeps all three when it completes. SectionID
-/// is the context it runs in; compaction can move it to a later one. A turn stops
-/// running when the harness process exits without ending it: the turn does not
-/// complete, and a later root prompt or activity resumes it from the same start.
-/// AskMS is the time the turn has only waited for the user's answers so far, and
-/// Asks holds these waits, as in `HistoryTurn`. AskingSince is when the current
-/// such wait started, absent when no question is open or other work runs; AskMS
-/// and Asks exclude that wait.
+/// is the context it runs in; compaction can move it to a later one. When the
+/// harness process exits without ending the turn, no turn runs until the next
+/// root prompt or activity starts one, which takes the same Number. AskMS is the
+/// time the turn has only waited for the user's answers so far, and Asks holds
+/// these waits, as in `HistoryTurn`. AskingSince is when the current such wait
+/// started, absent when no question is open or other work runs; AskMS and Asks
+/// exclude that wait.
 public struct HistoryRunningTurn: Codable {
     public let number: Int
     public let sectionID: String

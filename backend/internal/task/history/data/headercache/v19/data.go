@@ -1,7 +1,7 @@
-// task header cache schema v18: task snapshot, repos, mounts, usage, result, log identity
+// task header cache schema v19: task snapshot, repos, mounts, usage, result, log identity
 
-// Package v18 defines the independent version 18 task-header cache schema.
-package v18
+// Package v19 defines the independent version 19 task-header cache schema.
+package v19
 
 import "github.com/maruel/apisdkgen/apidto"
 
