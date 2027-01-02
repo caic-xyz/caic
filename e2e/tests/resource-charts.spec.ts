@@ -325,7 +325,7 @@ for (const history of ["clustered", "live"] as const) {
       if (history === "clustered") {
         // Reproduce the original layout after the completed turn's analytics
         // have rendered: the chart starts in view with its midpoint clipped.
-        await expect(page.getByRole("img", { name: "Tokens by turn" })).toBeVisible();
+        await expect(page.getByTestId("performance-turns")).toBeVisible();
         const viewport = await cpu.evaluate((svg) => {
           const { top, height } = svg.getBoundingClientRect();
           return { width: innerWidth, height: Math.floor(top + height / 4) };

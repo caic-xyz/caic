@@ -91,6 +91,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `Keyed.tsx`: Keyed renders one element per key and updates it in place when the items are rebuilt.
 - `Layout.module.css`: Shared layout component styles for route panes and detail-pane slots.
 - `Layout.tsx`: Shared route layout wrappers for split panes and detail-pane slots.
+- `LongestWork.module.css`: The ranking of what worked longest: a name, and one panel of bars per measure.
+- `LongestWork.test.tsx`: Tests that the ranking's bars and axes follow its items as their figures load.
+- `LongestWork.tsx`: LongestWork ranks what worked longest, with its time and its cost as bars, each measure on one scale.
 - `MainLayout.module.css`: Styles for the new-task form in the main layout.
 - `MainLayout.tsx`: Default layout: task creation with collapsible features and sidebar/detail panes with voice task numbers.
 - `Markdown.bench.ts`: Benchmarks Markdown parsing and HTML sanitization for ordinary messages and the file-preview limit.
@@ -118,9 +121,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `PageNotice.tsx`: Fills a page or pane that cannot show its content: what happened, then what to do.
 - `PdfPreview.module.css`: Styles for responsive PDF page navigation, zoom, canvas, and selectable text.
 - `PdfPreview.tsx`: Previews PDFs one page at a time with selectable text, URL-backed navigation, zoom, and cancelled rendering.
-- `PerformanceDetail.module.css`: Styles for the Performance view's usage, analytics, and resource sections.
-- `PerformanceDetail.test.tsx`: Tests the Performance view's section naming, usage summary, charts, resource samples, and their text alternatives.
-- `PerformanceDetail.tsx`: Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view.
+- `PerformanceSection.module.css`: The Performance views' column and sections.
+- `PerformanceSection.test.tsx`: Tests how a Performance section is named.
+- `PerformanceSection.tsx`: Frames the Performance views: their scrolling column, and its titled or labelled sections.
 - `PlotHost.module.css`: Styles for the shared Observable Plot host that owns each chart figure.
 - `PlotHost.tsx`: Observable Plot host: measures width, names the figure, rebuilds only on width or data change.
 - `ProcessDetail.module.css`: Styles for depth-indented process trees, one-line names, two-line commands, and bottom-aligned headers.
@@ -137,6 +140,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `RepoStateIcons.module.css`: Dense visual markers for a task repository's Git state.
 - `RepoStateIcons.test.tsx`: Tests compact Git state markers for task repository rows.
 - `RepoStateIcons.tsx`: RepoStateIcons renders compact Git markers, including optional submodule warnings, stale summaries, and unmapped repositories.
+- `ResourceCharts.module.css`: Styles for the resource charts of a task and of the machine.
+- `ResourceCharts.test.tsx`: Tests the resource charts' aligned history, units, unavailable samples, and pointer readouts.
+- `ResourceCharts.tsx`: Charts the CPU, memory, network, and disk history of a task or of the machine.
 - `RetryButton.module.css`: A running retry turns its icon.
 - `RetryButton.tsx`: Icon-only retry action for content that did not load and recovers only on request.
 - `RuntimeView.module.css`: Unavailable runtime views retain their task toolbar and recovery controls.
@@ -157,8 +163,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `SetupHistory.tsx`: SetupHistory lazily discloses container setup logs and collapses automatically once the agent starts.
 - `SkillStrip.module.css`: Loaded skill strip and links for task contexts, archived sessions, and subagent runs.
 - `SkillStrip.tsx`: SkillStrip renders loaded skill links for a task context, archived section, or subagent.
-- `StatsCharts.module.css`: Styles for compact task resource, token, and tool-time charts.
-- `StatsCharts.tsx`: Shared resource history charts plus the task's per-turn token lanes and its tool-time breakdown.
 - `StatsIcon.module.css`: Styles for the compact task Performance route link.
 - `StatsIcon.test.tsx`: Tests for the task Performance glyph that links from a task header.
 - `StatsIcon.tsx`: StatsIcon links from a task header to its full usage and performance view.
@@ -247,9 +251,15 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `VncViewer.tsx`: noVNC-based container display within the URL-backed task workspace.
 - `WidgetCard.module.css`: WidgetCard: sandboxed iframe for agent-generated HTML widgets.
 - `WidgetCard.tsx`: Sandboxed iframe widget card for agent-generated HTML widgets.
-- `WorkTimeline.module.css`: Turns and subagent runs on one wall-clock axis with shortened pauses, and the table of runs.
-- `WorkTimeline.test.tsx`: Tests the turns-and-subagents timeline: runs across, between, and outside turns, shortened pauses, shared rows, context clipping, and usage figures.
-- `WorkTimeline.tsx`: WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, marks compactions, and lists each run's time, tokens, cost, and compactions.
+- `WorkAnchor.tsx`: WorkAnchor leads to what worked: a link to its own view, or a button that shows its item in the conversation.
+- `WorkClock.module.css`: A work clock: lanes of marks and step lines over one axis of work, and the lines where the work waited.
+- `WorkClock.test.tsx`: Tests the drawn work clock: links that survive a refresh, where compactions and waits fall, and its step lines.
+- `WorkClock.tsx`: WorkClock draws a task's work as lanes of linked marks, and its running figures as step lines, on one axis that counts only work, with the places where the work waited.
+- `WorkOverview.module.css`: The totals that lead the Performance view, and the failed loads under them.
+- `WorkOverview.test.tsx`: Tests a task's totals, its ranking, and the tables behind them: which figures each shows, and which are bounds or unknown.
+- `WorkOverview.tsx`: WorkOverview answers what a task's time and money went to: its totals, its work clock, what worked longest, and the exact figures.
+- `WorkTables.module.css`: The tables of a task's turns, subagent runs, tokens, and tools.
+- `WorkTables.tsx`: WorkTables lists the exact figures behind a task's work clock: its turns, its subagents' runs, its tokens, and its tools.
 - `detailsOpenState.ts`: Module-level store for <details> open/closed state that survives remounts on task switching.
 - `diffLines.ts`: Unified diff parsing, moved-block annotation, and review line locations.
 - `forgeLink.test.ts`: Tests for forge commit browse URL construction.

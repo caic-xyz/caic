@@ -1,6 +1,8 @@
-// Tracks preceding visual events and bounded block spans within a loaded context.
+// Tracks event times and block spans within a loaded context, formats durations, and steps their axes.
 
 import type { EventMessage } from "@sdk/types.gen";
+import { decimalStep } from "./chartScale";
+import { formatElapsed } from "./formatting";
 import { isChildEvent } from "./grouping";
 
 export interface EventTimingSummary {
@@ -126,11 +128,24 @@ export function durationTickStep(duration: number, parts: number): number {
   const rough = duration / parts;
   for (const step of [
     1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
-    900_000, 1_800_000, 3_600_000,
+    900_000, 1_800_000, 3_600_000, 7_200_000, 10_800_000,
   ]) {
     if (step >= rough) return step;
   }
-  return Math.ceil(rough / 3_600_000) * 3_600_000;
+  return decimalStep(duration / 3_600_000, parts) * 3_600_000;
+}
+
+// formatWork states an amount of work, and formatWorkTick an axis tick at a
+// step, in the units of a task's duration, such as "27h 40m".
+export function formatWork(ms: number): string {
+  return ms > 0 && ms < 1_000 ? `${Math.round(ms)}ms` : formatElapsed(ms);
+}
+
+export function formatWorkTick(ms: number, step: number): string {
+  if (ms === 0) return "0";
+  if (step < 100) return `${ms}ms`;
+  // Below a one-second step, whole seconds would give neighbors the same label.
+  return step < 1_000 ? `${(ms / 1_000).toFixed(1)}s` : formatElapsed(ms);
 }
 
 // formatTotalDuration shows "0s" for an unmeasured total instead of "0ms".

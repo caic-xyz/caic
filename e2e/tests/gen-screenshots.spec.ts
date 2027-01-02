@@ -856,11 +856,92 @@ test("generate documentation screenshots", async ({ page, api }) => {
   });
   await captureScreenshotPair(page, "desktop", "task-native-subagents");
 
-  await openPerformance(page, () => page.goto(`/task/@${id1}/perf`));
+  await resizeViewport(page, { width: 1280, height: 800 });
+  await page.goto("/monitoring");
+  await expect(page.getByTestId("usage-charts")).toBeVisible();
+  await captureScreenshotPair(page, "desktop", "usage");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "usage");
+
+  // Screenshot 11: Background work keeps a task running after its result; the
+  // card's model line counts it and the strip above the input names it. It and
+  // the turn scene run last so their task cards stay out of every earlier
+  // capture. Its running work shows 75s elapsed instead of the fixed clock's 0ms.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  const backgroundId = await createTask("Run the checks as background commands and watch the results");
+  visual.startHistoryAt(backgroundId, visualEpoch - 75_000);
+  await expect
+    .poll(async () => (await api.getTask(backgroundId)).background)
+    .toEqual({ commands: 1, watches: 1, agents: 1 });
+  await page.goto(`/task/@${backgroundId}`);
+  await expect(
+    page.locator(`[data-task-id="${backgroundId}"]`).getByTestId("task-card-background"),
+  ).toHaveAccessibleName("Background: 1 command · 1 agent · 1 watch");
+  await expect(page.getByTestId("background-strip").getByTestId("background-chip")).toHaveText([
+    /^Command .+ 1:\d\d$/,
+    /^general-purpose .+ 1:\d\d$/,
+    /^Watch .+ 1:\d\d$/,
+  ]);
+  // The open tool group shows the command and the watch beside their chips.
+  await page.getByText(/^1\/3 tools: /).click();
+  await expect(page.getByTestId("background-command-chip").filter({ hasText: "watching" })).toBeVisible();
+  await captureScreenshotPair(page, "desktop", "task-background");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-background");
+
+  // Screenshot 12: A turn's Performance view lays model, tool, subagent, and
+  // background spans on one timeline above per-call tokens. Starting the history
+  // after the fixed clock places the turn among the fixture resource samples,
+  // which begin there.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  const turnId = await createTask("Limit request rates and run the race tests");
+  visual.keepRecordTimes(turnId);
+  visual.startHistoryAt(turnId, visualEpoch + 10_000);
+  // The race tests end after the result and wake a second turn.
+  await expect.poll(async () => (await api.getTask(turnId)).numTurns, { timeout: 30_000 }).toBe(2);
+  await waitForTaskState(api, turnId, "waiting", 30_000);
+  await waitForCISettle(api, [turnId]);
+  await openPerformance(page, () => page.goto(`/task/@${turnId}/perf/turns/1`));
+  const turnView = page.getByTestId("task-view-pane");
+  await expect(turnView.getByTestId("turn-timeline").getByTestId("turn-timeline-lane")).toHaveText([
+    /^Model /,
+    /^Tools 24 calls · /,
+    /^Subagents 1$/,
+    /^Subagent tools 4 calls$/,
+    /^Background 1$/,
+  ]);
+  await expect(turnView.getByTestId("turn-resource-lane")).toHaveCount(2);
+  await expect(turnView.getByTestId("turn-resources-note")).toHaveCount(0);
+  await expect(turnView.getByTestId("turn-calls").getByTestId("turn-call")).toHaveCount(29);
+  await expect(page.locator(`[data-task-id="${turnId}"]`).getByTestId("ci-status")).toHaveAttribute(
+    "data-status",
+    "success",
+  );
+  await captureScreenshotPair(page, "desktop", "task-turn");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-turn");
+
+  // Screenshot 13: A failed load that recovers only on request shows its cause
+  // beside an icon-only retry action.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
+  await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
+  await openPerformance(page, () => page.reload());
+  await expect(turnView.getByRole("alert")).toContainText(
+    "Could not load the timeline. Something went wrong on the server.",
+  );
+  await captureScreenshotPair(page, "desktop", "task-turn-retry");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-turn-retry");
+  await page.unroute("**/history/turns/1?**");
+
+  // The task's Performance view, over the same turns.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  await openPerformance(page, () => page.goto(`/task/@${turnId}/perf`));
   await expect(page.getByTestId("resource-charts")).toBeVisible();
-  await expect(page.getByTestId("task-analytics-charts")).toBeVisible();
+  await expect(page.getByTestId("work-clock-cost")).toBeVisible();
   // The list scrolls the selected card into view a frame after the tasks load.
-  const statsTaskCard = page.locator(`[data-task-id="${id1}"]`);
+  const statsTaskCard = page.locator(`[data-task-id="${turnId}"]`);
   await expect
     .poll(() =>
       statsTaskCard.evaluate((card) => {
@@ -927,84 +1008,6 @@ test("generate documentation screenshots", async ({ page, api }) => {
       .toBe(true);
     await captureScreenshotPair(page, layout, "task-resources");
   }
-  await resizeViewport(page, { width: 1280, height: 800 });
-  await page.goto("/monitoring");
-  await expect(page.getByTestId("usage-charts")).toBeVisible();
-  await captureScreenshotPair(page, "desktop", "usage");
-  await resizeViewport(page, { width: 390, height: 844 });
-  await captureScreenshotPair(page, "mobile", "usage");
-
-  // Screenshot 11: Background work keeps a task running after its result; the
-  // card's model line counts it and the strip above the input names it. It and
-  // the turn scene run last so their task cards stay out of every earlier
-  // capture. Its running work shows 75s elapsed instead of the fixed clock's 0ms.
-  await resizeViewport(page, { width: 1280, height: 800 });
-  const backgroundId = await createTask("Run the checks as background commands and watch the results");
-  visual.startHistoryAt(backgroundId, visualEpoch - 75_000);
-  await expect
-    .poll(async () => (await api.getTask(backgroundId)).background)
-    .toEqual({ commands: 1, watches: 1, agents: 1 });
-  await page.goto(`/task/@${backgroundId}`);
-  await expect(
-    page.locator(`[data-task-id="${backgroundId}"]`).getByTestId("task-card-background"),
-  ).toHaveAccessibleName("Background: 1 command · 1 agent · 1 watch");
-  await expect(page.getByTestId("background-strip").getByTestId("background-chip")).toHaveText([
-    /^Command .+ 1:\d\d$/,
-    /^general-purpose .+ 1:\d\d$/,
-    /^Watch .+ 1:\d\d$/,
-  ]);
-  // The open tool group shows the command and the watch beside their chips.
-  await page.getByText(/^1\/3 tools: /).click();
-  await expect(page.getByTestId("background-command-chip").filter({ hasText: "watching" })).toBeVisible();
-  await captureScreenshotPair(page, "desktop", "task-background");
-  await resizeViewport(page, { width: 390, height: 844 });
-  await captureScreenshotPair(page, "mobile", "task-background");
-
-  // Screenshot 12: A turn's Performance view lays model, tool, subagent, and
-  // background spans on one timeline above per-call tokens. Re-timing ends the
-  // first turn at its record position, so starting the history after the fixed
-  // clock places the whole turn among the fixture resource samples, which begin
-  // there.
-  await resizeViewport(page, { width: 1280, height: 800 });
-  const turnId = await createTask("Limit request rates and run the race tests");
-  visual.startHistoryAt(turnId, visualEpoch + 25_000);
-  // The race tests end after the result and wake a second turn.
-  await expect.poll(async () => (await api.getTask(turnId)).numTurns, { timeout: 30_000 }).toBe(2);
-  await waitForTaskState(api, turnId, "waiting", 30_000);
-  await waitForCISettle(api, [turnId]);
-  await openPerformance(page, () => page.goto(`/task/@${turnId}/perf/turns/1`));
-  const turnView = page.getByTestId("task-view-pane");
-  await expect(turnView.getByTestId("turn-timeline").getByTestId("turn-timeline-lane")).toHaveText([
-    /^Model /,
-    /^Tools 24 calls · /,
-    /^Subagents 1$/,
-    /^Subagent tools 4 calls$/,
-    /^Background 1$/,
-  ]);
-  await expect(turnView.getByTestId("turn-resource-lane")).toHaveCount(2);
-  await expect(turnView.getByTestId("turn-resources-note")).toHaveCount(0);
-  await expect(turnView.getByTestId("turn-calls").getByTestId("turn-call")).toHaveCount(29);
-  await expect(page.locator(`[data-task-id="${turnId}"]`).getByTestId("ci-status")).toHaveAttribute(
-    "data-status",
-    "success",
-  );
-  await captureScreenshotPair(page, "desktop", "task-turn");
-  await resizeViewport(page, { width: 390, height: 844 });
-  await captureScreenshotPair(page, "mobile", "task-turn");
-
-  // Screenshot 13: A failed load that recovers only on request shows its cause
-  // beside an icon-only retry action.
-  await resizeViewport(page, { width: 1280, height: 800 });
-  const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
-  await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
-  await openPerformance(page, () => page.reload());
-  await expect(turnView.getByRole("alert")).toContainText(
-    "Could not load the timeline. Something went wrong on the server.",
-  );
-  await captureScreenshotPair(page, "desktop", "task-turn-retry");
-  await resizeViewport(page, { width: 390, height: 844 });
-  await captureScreenshotPair(page, "mobile", "task-turn-retry");
-  await page.unroute("**/history/turns/1?**");
 
   // Screenshot 14: A dropped history stream, such as during a server restart,
   // turns the header's history spinner amber while it reconnects on its own.
@@ -1062,9 +1065,11 @@ test("generate subagent screenshots", async ({ page, api }) => {
   // Subagents that outlive the turn that started them, beside the turns by the clock.
   await resizeViewport(page, { width: 1280, height: 800 });
   await openPerformance(page, () => page.goto(`/task/@${id}/perf`));
-  const work = page.getByTestId("performance-subagents");
-  await expect(work.getByTestId("work-timeline-lane")).toHaveCount(6);
-  await expect(work.getByTestId("work-timeline-run")).toHaveCount(5);
+  const work = page.getByTestId("performance-work");
+  // Three turns, and five runs.
+  await expect(work.getByTestId("work-mark")).toHaveCount(8);
+  await expect(work.getByTestId("work-clock-cost")).toBeVisible();
+  await expect(page.getByTestId("performance-longest")).toBeVisible();
   await captureScreenshotPair(page, "desktop", "task-performance");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-performance");

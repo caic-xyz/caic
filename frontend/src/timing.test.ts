@@ -5,7 +5,13 @@ import { expect } from "@tests/expect";
 
 import type { EventMessage } from "@sdk/types.gen";
 
-import { formatTimingDuration, IncrementalEventTimingTracker, VisualTimingTracker } from "./timing";
+import {
+  durationTickStep,
+  formatTimingDuration,
+  formatWorkTick,
+  IncrementalEventTimingTracker,
+  VisualTimingTracker,
+} from "./timing";
 
 function result(ts: number, duration: number): EventMessage {
   return {
@@ -112,5 +118,20 @@ describe("formatTimingDuration", () => {
     expect(formatTimingDuration(65_000)).toBe("1:05");
     expect(formatTimingDuration(3_599_500)).toBe("1:00:00");
     expect(formatTimingDuration(7_260_000)).toBe("2:01:00");
+  });
+});
+
+describe("formatWorkTick", () => {
+  it("gives the ticks of an axis distinct round labels, from milliseconds to days", () => {
+    const labels = (duration: number, parts: number) => {
+      const step = durationTickStep(duration, parts);
+      return Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => formatWorkTick(i * step, step));
+    };
+    expect(labels(2, 3)).toEqual(["0", "1ms", "2ms"]);
+    expect(labels(150, 3)).toEqual(["0", "50ms", "100ms", "150ms"]);
+    expect(labels(1_200, 3)).toEqual(["0", "0.5s", "1.0s"]);
+    expect(labels(42 * 60_000, 6)).toEqual(["0", "10m", "20m", "30m", "40m"]);
+    expect(labels(27.7 * 3_600_000, 6)).toEqual(["0", "5h", "10h", "15h", "20h", "25h"]);
+    expect(labels(14.3 * 3_600_000, 6)).toEqual(["0", "3h", "6h", "9h", "12h"]);
   });
 });

@@ -154,7 +154,7 @@ test("a failed nested chart download retries within the current document", async
   // the first request would let the import itself succeed.
   let failing = true;
   let served = 0;
-  await page.route(/\/assets\/StatsCharts-[^/]+\.js$/, async (route) => {
+  await page.route(/\/assets\/ResourceCharts-[^/]+\.js$/, async (route) => {
     if (failing) return route.abort("failed");
     served++;
     return route.continue();

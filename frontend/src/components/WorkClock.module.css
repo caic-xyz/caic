@@ -1,0 +1,229 @@
+/* A work clock: lanes of marks and step lines over one axis of work, and the lines where the work waited. */
+
+.clock {
+  --label-width: 5.4rem;
+  --label-gap: 0.6rem;
+  --axis-height: 1rem;
+  --tick-size: 0.68rem;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  gap: 0.2rem var(--label-gap);
+  align-items: center;
+}
+
+/* The gridlines run behind the marks, and the cuts in front of them. */
+.grid,
+.cuts {
+  position: absolute;
+  inset: 0 0 var(--axis-height) calc(var(--label-width) + var(--label-gap));
+  pointer-events: none;
+}
+
+.cuts {
+  z-index: 2;
+}
+
+.gridline,
+.cut {
+  --at: 0;
+
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--at) * 100%);
+}
+
+.gridline {
+  border-left: 1px solid var(--color-border-light);
+}
+
+.cut {
+  width: 2px;
+  pointer-events: auto;
+  background: var(--color-chart-waiting);
+  transform: translateX(-50%);
+}
+
+.cut[data-kind="asking"] {
+  background: var(--color-chart-asking);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row {
+  --mark-color: var(--color-primary);
+
+  position: relative;
+  height: 0.95rem;
+}
+
+.row.thin {
+  height: 0.4rem;
+}
+
+.row[data-kind="subagent"] {
+  --mark-color: var(--color-chart-subagent);
+}
+
+.row[data-kind="command"] {
+  --mark-color: var(--color-chart-command);
+}
+
+.row[data-kind="model"] {
+  --mark-color: var(--color-chart-model);
+}
+
+.mark {
+  --from: 0;
+  --length: 0;
+
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: min(calc(var(--from) * 100%), calc(100% - 1px));
+
+  /* A pixel less than its length keeps it apart from the next mark. */
+  width: max(1px, calc(var(--length) * 100% - 1px));
+  padding: 0;
+  cursor: pointer;
+  background: var(--mark-color);
+  border: none;
+  border-radius: 1px;
+}
+
+.mark:hover {
+  outline: 1px solid var(--color-mark-hover);
+}
+
+.scale,
+.chart {
+  position: relative;
+  height: 4rem;
+  margin-block: 0.45rem 0.2rem;
+}
+
+/* The name sits between the two upper tick labels. */
+.scaleLabel {
+  position: absolute;
+  bottom: 75%;
+  left: 0;
+  transform: translateY(50%);
+}
+
+.value {
+  --at: 0;
+
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--at) * 100%);
+  font-size: var(--tick-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  transform: translateY(50%);
+}
+
+.level {
+  --at: 0;
+
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--at) * 100%);
+  left: 0;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart path {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 1.6;
+}
+
+.chart path[data-kind="subagent"] {
+  stroke: var(--color-chart-subagent);
+}
+
+.chart path[data-kind="context"] {
+  stroke: var(--color-chart-context);
+}
+
+.axis {
+  position: relative;
+  grid-column: 2;
+  height: var(--axis-height);
+  font-size: var(--tick-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--axis-height);
+  color: var(--color-text-tertiary);
+}
+
+.tick {
+  --at: 0;
+
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.tick:first-child {
+  transform: none;
+}
+
+.tick.last {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  padding: 0;
+  margin: 0.4rem 0 0;
+  font-size: var(--tick-size);
+  color: var(--color-text-tertiary);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.swatch {
+  height: 0.75rem;
+  border-left: 2px solid var(--color-chart-waiting);
+}
+
+.swatch[data-kind="asking"] {
+  border-left-color: var(--color-chart-asking);
+}
+
+.swatch[data-kind="compaction"] {
+  border-left: 2px dashed var(--color-chart-compaction);
+}
+
+@container (width <= 480px) {
+  .clock {
+    --label-width: 4.75rem;
+    --label-gap: 0.5rem;
+  }
+}

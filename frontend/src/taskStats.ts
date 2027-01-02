@@ -1,11 +1,17 @@
-// Derives resource-counter rates for task and system charts.
+// Holds a task's usage totals, and derives resource-counter rates for task and system charts.
 
 import type { EventStats } from "@sdk/types.gen";
 
-export interface ToolTimingSummary {
-  name: string;
-  calls: number;
-  durationMs: number;
+// TaskUsageSummary is a task's cumulative usage, without its subagents' tokens
+// but with their cost.
+export interface TaskUsageSummary {
+  inputTokens: number;
+  cacheWriteInputTokens: number;
+  cacheReadInputTokens: number;
+  outputTokens: number;
+  costUSD: number;
+  costKnown: boolean;
+  costComplete: boolean;
 }
 
 export interface NetworkRateSample {

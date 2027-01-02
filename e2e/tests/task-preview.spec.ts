@@ -69,7 +69,7 @@ test("compacted bodies stay unloaded until disclosure while the current session 
     await expect(page.getByTestId("task-message-area")).toHaveAttribute("aria-busy", "false");
     expect(requested).toBe(false);
     await page.getByRole("link", { name: "Task performance", exact: true }).click();
-    await expect(page.getByTestId("task-analytics-charts")).toBeVisible();
+    await expect(page.getByTestId("performance-work")).toBeVisible();
     expect(requested).toBe(false);
     await page.goBack();
     await page.getByRole("button", { name: /Compacted session/ }).click();

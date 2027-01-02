@@ -1,0 +1,63 @@
+/* The tables of a task's turns, subagent runs, tokens, and tools. */
+
+/* The short tables sit side by side in a wide pane. */
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+
+.totals:empty {
+  display: none;
+}
+
+/* A long table scrolls inside itself, which keeps its header and its sideways
+   scrollbar in reach. The edge cuts a row in half to show that more follow. */
+.table {
+  max-height: 16.75rem;
+}
+
+/* The name takes the width that the figures leave. */
+.table td.name {
+  width: 100%;
+  min-width: 7rem;
+  max-width: 0;
+}
+
+/* Wide figures scroll beside names that stay readable. */
+.turns td.name {
+  min-width: 11rem;
+}
+
+.nameContent {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-link);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+}
+
+.prompt {
+  margin-left: 0.3rem;
+}
+
+.headerIcon {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: middle;
+}

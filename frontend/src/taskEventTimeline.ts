@@ -6,6 +6,7 @@ import type {
   EventStats,
   HistoryActivity,
   HistoryAgentUsage,
+  HistoryCostTimeline,
   HistoryEvent,
   HistoryManifest,
   HistoryPosition,
@@ -45,6 +46,8 @@ export interface TaskHistory {
   readTurn: (number: number, signal: AbortSignal) => Promise<HistoryTurnTimeline>;
   // readAgentUsage totals each subagent run whose harness attributes usage to it.
   readAgentUsage: (signal: AbortSignal) => Promise<HistoryAgentUsage[]>;
+  // readCostTimeline splits the task's cost over time between the root agent and its subagents.
+  readCostTimeline: (signal: AbortSignal) => Promise<HistoryCostTimeline>;
 }
 
 export function createTaskEventTimeline(options: { taskId: Accessor<string> }): TaskHistory {
@@ -75,5 +78,6 @@ export function createTaskEventTimeline(options: { taskId: Accessor<string> }): 
     readCosts: (signal) => source().readCosts(signal),
     readTurn: (number, signal) => source().readTurn(number, signal),
     readAgentUsage: (signal) => source().readAgentUsage(signal),
+    readCostTimeline: (signal) => source().readCostTimeline(signal),
   };
 }

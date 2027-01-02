@@ -4,14 +4,12 @@ import { defined } from "@tests/history";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { setImmediate as yieldToTasks } from "node:timers/promises";
-import { createRoot, createSignal, createComponent } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import type { HistoryManifest, HistoryTurnEstimate } from "@sdk/types.gen";
 import { historyManifest } from "@tests/history";
 import { vi } from "@tests/expect";
 import type { TaskHistory } from "./taskEventTimeline";
 import { createTaskAnalytics } from "./createTaskAnalytics";
-import { render, waitFor } from "@solidjs/testing-library";
-import StatsCharts from "./components/StatsCharts";
 afterEach(() => vi.useRealTimers());
 function setup(readCosts: TaskHistory["readCosts"]) {
   return createRoot((dispose) => {
@@ -32,6 +30,7 @@ function setup(readCosts: TaskHistory["readCosts"]) {
       readActivity: async () => [],
       readCosts,
       readAgentUsage: () => Promise.resolve([]),
+      readCostTimeline: () => Promise.resolve({ turns: [], points: [] }),
       readTurn: async () => {
         throw new Error("Analytics must not read turn timelines");
       },
@@ -226,56 +225,28 @@ describe("server task analytics", () => {
   });
 });
 
-it("keeps charts mounted for unrelated manifests and redraws an earlier corrected turn", async () => {
+it("keeps the turns and tools of unrelated manifests and replaces a corrected earlier turn", () => {
   const state = setup(async () => []);
-  const value = manifestValue();
-  const first = defined(value.metadata.turns)[0];
-  assert.ok(first);
-  defined(value.metadata.turns).push({ ...first, recordID: 8, usage: { ...first.usage } });
-  state.setManifest(value);
-  const view = render(() =>
-    createComponent(StatsCharts, {
-      stats: [],
-      get turns() {
-        return state.snapshot().turns;
-      },
-      get tools() {
-        return state.snapshot().tools;
-      },
-    }),
-  );
   try {
-    const token = await view.findByLabelText("Tokens by turn");
-    const tool = await view.findByLabelText("Tool time");
+    const value = manifestValue();
+    const first = defined(value.metadata.turns)[0];
+    assert.ok(first);
+    defined(value.metadata.turns).push({ ...first, recordID: 8, usage: { ...first.usage } });
+    state.setManifest(value);
     const before = state.snapshot();
     const unrelated = structuredClone(value);
     unrelated.metadata.todo = { toolUseID: "todo", todos: [] };
     state.setManifest(unrelated);
     assert.equal(state.snapshot().turns, before.turns);
     assert.equal(state.snapshot().tools, before.tools);
-    assert.equal(view.getByLabelText("Tokens by turn"), token);
-    assert.equal(view.getByLabelText("Tool time"), tool);
     const corrected = structuredClone(unrelated);
-    const last = before.turns[1];
-    assert.ok(last);
-    defined(corrected.metadata.turns)[1] = last;
-    assert.ok(defined(defined(corrected.metadata.turns)[0]));
-    defined(defined(corrected.metadata.turns)[0]).usage.inputTokens = 900;
-    defined(defined(corrected.metadata.turns)[0]).waitMs = 500;
-    defined(defined(corrected.metadata.turns)[0]).changeStat = {
-      files: 1,
-      linesAdded: 2,
-      linesDeleted: 3,
-      binaryFiles: 0,
-    };
-    defined(defined(corrected.metadata.turns)[0]).cost = { usd: 4, source: "reported" };
+    const earlier = defined(corrected.metadata.turns)[0];
+    assert.ok(earlier);
+    earlier.cost = { usd: 4, source: "reported" };
     state.setManifest(corrected);
     assert.notEqual(state.snapshot().turns, before.turns);
     assert.equal(state.snapshot().turns[0]?.cost?.usd, 4);
-    await waitFor(() => assert.notEqual(view.getByLabelText("Tokens by turn"), token));
-    assert.equal(view.getByLabelText("Tool time"), tool);
   } finally {
-    view.unmount();
     state.dispose();
   }
 });

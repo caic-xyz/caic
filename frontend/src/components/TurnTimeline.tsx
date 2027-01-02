@@ -5,10 +5,11 @@ import { createStore, reconcile } from "solid-js/store";
 
 import type { HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline } from "@sdk/types.gen";
 import { isChildEvent, toolIdentity } from "../grouping";
+import { packRows } from "../packRows";
 import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
-import { isPathTool, trimPathPrefix } from "../formatting";
 import { useTaskStartDir, useTranscriptLinks } from "../TaskTimelineContext";
-import { nativeLinkKey, toolLinkKey, type TranscriptTarget } from "../transcriptLinks";
+import { nativeLinkKey, toolLinkKey } from "../transcriptLinks";
+import { spanKey, spanName, spanTarget } from "../turnSpans";
 import { boundTooltipText } from "../tooltipText";
 import Table from "./Table";
 import styles from "./TurnTimeline.module.css";
@@ -31,10 +32,6 @@ const omittedNouns: Record<HistoryTurnSpanKind, [string, string]> = {
   subagent: ["subagent", "subagents"],
   background: ["background command", "background commands"],
 };
-
-// Spans narrower than this share of the axis still draw at a visible width, so
-// packing keeps them this far apart to avoid overlapping marks.
-const minShare = 0.004;
 
 interface TimelineSpan {
   // key identifies the span across refreshes of a running turn.
@@ -108,76 +105,10 @@ function outcome(span: HistoryTurnSpan): string {
   return span.status === "failed" || span.status === "interrupted" ? `, ${span.status}` : "";
 }
 
-// spanName labels a span like its tool row, with a path tool's path relative
-// to the task's start directory.
-function spanName(span: HistoryTurnSpan, startDir: string): string {
-  if (span.kind === "model") return "Model time";
-  if (span.kind === "ask") return "Question";
-  const label = span.label || (span.kind === "background" ? span.commandID : span.activityID) || span.kind;
-  if (!span.detail) return label;
-  const detail = span.kind === "tool" && isPathTool(label) ? trimPathPrefix(span.detail, startDir) : span.detail;
-  return `${label} ${detail}`;
-}
-
-// spanTarget is the transcript item that a span stands for.
-function spanTarget(span: HistoryTurnSpan, turnStart: number): TranscriptTarget {
-  const at = turnStart + span.startMs;
-  switch (span.kind) {
-    case "model":
-      // Model output during the gap finishes by its end, so the row that holds
-      // the gap's last moment shows what the model produced.
-      return { toolKey: null, nativeID: null, ownerAgentID: null, at: turnStart + (span.endMs ?? span.startMs) - 1 };
-    case "subagent":
-      return { toolKey: null, nativeID: span.activityID ?? null, ownerAgentID: null, at };
-    case "ask":
-    case "tool":
-    case "background":
-      return {
-        toolKey: span.toolUseID ? toolIdentity(span.source, span.toolUseID) : null,
-        nativeID: null,
-        ownerAgentID: span.activityID ?? null,
-        at,
-      };
-  }
-}
-
-// spanKey identifies a span across refreshes: a model gap by its start, which
-// a later tool call does not move, and the others by their transcript item.
-function spanKey(span: HistoryTurnSpan): string {
-  switch (span.kind) {
-    case "model":
-      return `model:${span.startMs}`;
-    case "subagent":
-      // A resumed subagent can run twice in one turn.
-      return `subagent:${span.activityID ?? ""}:${span.startMs}`;
-    case "background":
-      return `background:${span.commandID ?? span.startMs}`;
-    case "ask":
-      return `ask:${span.toolUseID ? toolIdentity(span.source, span.toolUseID) : span.startMs}`;
-    case "tool":
-      return `tool:${span.toolUseID ? toolIdentity(span.source, span.toolUseID) : span.startMs}`;
-  }
-}
-
 function linkKeys(span: HistoryTurnSpan): string[] {
   if (span.kind === "subagent") return span.activityID ? [nativeLinkKey(span.activityID)] : [];
   if (span.toolUseID) return [toolLinkKey(toolIdentity(span.source, span.toolUseID))];
   return [];
-}
-
-// pack places each span in the first row whose last span ended before it starts.
-function pack(spans: readonly TimelineSpan[], duration: number): TimelineSpan[][] {
-  const gap = duration * minShare;
-  const rows: { end: number; spans: TimelineSpan[] }[] = [];
-  for (const item of spans) {
-    const end = Math.max(item.end, item.start + gap);
-    const row = rows.find((candidate) => candidate.end <= item.start);
-    if (row) {
-      row.spans.push(item);
-      row.end = end;
-    } else rows.push({ end, spans: [item] });
-  }
-  return rows.map((row) => row.spans);
 }
 
 // tickLabel names a gridline; below a one-second step, rounding to whole
@@ -260,7 +191,13 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
             : lane === "childTools"
               ? `${count} ${count === 1 ? "call" : "calls"}`
               : String(count);
-    lanes.push({ key: lane, summary, rows: pack(spans, duration), spans });
+    const rows = packRows(
+      spans,
+      duration,
+      (item) => item.start,
+      (item) => item.end,
+    );
+    lanes.push({ key: lane, summary, rows, spans });
   }
   return lanes;
 }

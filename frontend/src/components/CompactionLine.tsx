@@ -8,7 +8,16 @@ import styles from "./CompactionLine.module.css";
 // CompactionLine sits at a share, from 0 to 1, of its positioned parent's
 // width. Without a title it lets the pointer through to the mark under it.
 export default function CompactionLine(props: { share: number; title?: string }) {
-  return <span class={styles.line} style={{ "--at": props.share }} title={props.title} data-testid="compaction-line" />;
+  return (
+    <span
+      class={styles.line}
+      style={{ "--at": props.share }}
+      role={props.title ? "img" : undefined}
+      aria-label={props.title}
+      title={props.title}
+      data-testid="compaction-line"
+    />
+  );
 }
 
 export function CompactionNote(props: { count: number }) {

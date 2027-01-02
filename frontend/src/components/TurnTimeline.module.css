@@ -4,9 +4,9 @@
   --lane-model: var(--color-chart-model);
   --lane-tools: var(--color-primary);
   --lane-child-tools: var(--color-chart-child-tool);
-  --lane-subagents: var(--color-plan);
+  --lane-subagents: var(--color-chart-subagent);
   --lane-background: var(--color-chart-command);
-  --lane-ask: var(--color-warning);
+  --lane-ask: var(--color-chart-asking);
   --span-height: 0.75rem;
 
   margin: 0.75rem 0 0;

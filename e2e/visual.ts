@@ -47,9 +47,9 @@ export interface VisualPage {
    *  page first loads the task's history. */
   startHistoryAt(id: string, startMs: number): void;
   /** Keeps the time between a task's records instead of spacing them evenly,
-   *  counted from the first record after the prompt. For a scenario that its
-   *  fixture clock times across several turns. Call before the page first loads
-   *  the task's history. */
+   *  counted from the start of the first turn. For a scenario that its fixture
+   *  clock times across several turns. Call before the page first loads the
+   *  task's history, and once its first turn completed. */
   keepRecordTimes(id: string): void;
   /** Advertises the embedded voice gateway with these voice choices, so the
    *  next load shows the idle browser voice bar. Call before that load. */
@@ -131,10 +131,10 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         return command ? [[event.recordID, event.index, command.id, command.status]] : [];
       });
       if (keptTasks.has(task.id)) {
-        const input = manifest.metadata.initialInput;
-        const first = input && validated.find((event) => event.recordID > input.recordID);
-        if (!first) throw new Error(`Visual history has no record after the prompt: ${task.id}`);
-        recordedOrigins.set(task.id, first.message.ts);
+        // The records around the prompt carry real time, in an order that varies.
+        const first = manifest.metadata.turns?.[0];
+        if (!first) throw new Error(`Visual history has no completed turn: ${task.id}`);
+        recordedOrigins.set(task.id, first.at.getTime() - visualTurnLengthMs(first));
       }
       const origin = recordedOrigins.get(task.id) ?? null;
       const normalized = await page.evaluate(
@@ -173,6 +173,20 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   await page.route(apiRoute("/tasks/*/history/**/slice/*/*/*/*"), historyResponse);
   await page.route(apiRoute("/tasks/*/history/**/setup/*"), historyResponse);
   await page.route(apiRoute("/tasks/*/history/**/activity/*/*"), historyResponse);
+  await page.route(apiRoute("/tasks/*/history/costs/timeline?*"), async (route) => {
+    const url = new URL(route.request().url());
+    const match = /\/tasks\/([^/]+)\/history\/costs\/timeline$/.exec(url.pathname);
+    const id = match?.[1];
+    const generation = url.searchParams.get("generation");
+    if (!id || generation === null) throw new Error(`Unexpected visual cost URL: ${url.pathname}`);
+    // Its times have no record position, so only recorded times place them.
+    if (!keptTasks.has(id)) throw new Error(`Visual costs need recorded times: ${id}`);
+    const client = createApiClient((path, init) => fetch(new URL(path, url), init));
+    const [task, timeline] = await Promise.all([client.getTask(id), client.getHistoryCostTimeline(id, generation)]);
+    for (const point of timeline.points ?? [])
+      point.at = new Date(visualRecordTime(historyClock(task).start, recordedOrigin(id), point.at.getTime()));
+    await route.fulfill({ json: toWire(timeline) });
+  });
   // A turn timeline holds its spans and calls as offsets from the turn start.
   // Move that start as the manifest moves the turn, so the turn's resource
   // lanes read the fixture samples on the same clock. Trim the prompt delay
@@ -193,7 +207,10 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     ]);
     const turn = manifest.metadata.turns?.find((entry) => entry.number === timeline.number);
     if (!turn) throw new Error(`Visual manifest has no turn ${number}`);
-    const at = visualPositionTime(historyClock(task).start, turn);
+    const { start } = historyClock(task);
+    const at = keptTasks.has(id)
+      ? visualRecordTime(start, recordedOrigin(id), turn.at.getTime())
+      : visualPositionTime(start, turn);
     const length = visualTurnLengthMs(turn);
     const trim = turn.at.getTime() - turn.startedAt.getTime() - length;
     const offset = (ms: number) => (ms < 0 ? ms : Math.max(0, ms - trim));

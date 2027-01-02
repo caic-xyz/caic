@@ -1511,15 +1511,15 @@ describe("Performance turn view", () => {
     return manifest;
   }
 
-  it("opens a turn from the overview strip and returns through the breadcrumb", async () => {
+  it("opens a turn from the work clock and returns through the breadcrumb", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     // Routes match in registration order; this manifest precedes the empty default.
     fetchRouter.routes.unshift({ method: "GET", match: /\/history\/manifest$/, respond: () => turnsManifest(2) });
     const { history } = renderApp("/task/@task1+do-something/perf");
 
-    const strip = await screen.findByTestId("turn-strip");
-    await user.click(within(strip).getByRole("link", { name: "Turn 2, 2.000 s" }));
+    const clock = await screen.findByTestId("work-clock");
+    await user.click(within(clock).getByRole("link", { name: "Turn 2, 2s" }));
 
     expect(history.get()).toBe("/task/@task1+do-something/perf/turns/2");
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });

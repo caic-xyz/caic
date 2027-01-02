@@ -19,8 +19,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `activityIndex.ts`: Correlates canonical subagents and detached commands with the tool calls that launched them.
 - `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
 - `agentRuns.ts`: Splits native subagents into their runs, groups the runs by agent, and reads the background work that the server places in each turn's row.
-- `agentUsageLoad.test.ts`: Tests the subagent usage loader: first read, spaced refreshes, kept totals after a failure, and no requests without runs.
-- `agentUsageLoad.ts`: Loads the token and cost totals of a task's subagent runs and refreshes them as the task changes.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
 - `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
 - `api.test.ts`: Tests session-bound CSRF requests, atomic multipart prompt submissions, and validated answers and stream events.
@@ -36,7 +34,11 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `cadTranslucency.test.ts`: Tests translucent material restoration, shared materials, and geometry ownership.
 - `cadTranslucency.ts`: Applies camera-depth opacity to existing CAD materials without copying mesh buffers.
 - `chartPlot.ts`: Plot defaults shared by every chart: one class, one font, one margin rule, and
+- `chartScale.test.ts`: Tests round axis steps, their tops, and their ticks at sizes from cents to megatokens.
+- `chartScale.ts`: Picks round steps and ticks for the axes of tokens, money, and durations.
 - `clipboard.ts`: Writes text to the clipboard and words the cause when the browser has none.
+- `clockLanes.test.ts`: Tests the lanes of a work clock, how overlapping work shares their rows, and the lines under them.
+- `clockLanes.ts`: Arranges a task's work as the lanes and lines of its work clock.
 - `codeLoad.test.ts`: Tests optional-code failure tagging while preserving loaded values and original rejection details.
 - `codeLoad.ts`: Distinguishes retryable native module-fetch failures from imports that require a fresh document.
 - `components/AGENTS_INDEX.md`: Shared SolidJS components and their styles
@@ -96,6 +98,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `openAgent.ts`: Resolves the subagent and turn that the task's /agents/:agentId route shows, and links to them.
 - `ordering.test.ts`: Tests the display order of a task's repositories.
 - `ordering.ts`: Natural text comparison and the display order of a task's repositories.
+- `packRows.ts`: Packs stretches of time that overlap into the rows of a timeline lane.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.
@@ -153,14 +156,17 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `taskSections.ts`: Groups sidebar tasks by repository into active, stopped, and purged sections, and picks the next alive task.
 - `taskStates.ts`: Task state groups shared by the task list, cards, detail, and notifications.
 - `taskStats.test.ts`: Tests bounded resource samples and network rates across counter resets.
-- `taskStats.ts`: Derives resource-counter rates for task and system charts.
+- `taskStats.ts`: Holds a task's usage totals, and derives resource-counter rates for task and system charts.
 - `taskView.test.ts`: Tests subview presentation from the URL query and which Escape events can dismiss a task view.
 - `taskView.ts`: Owns the matched task route and its presentation: task, URL prefix, subview, full screen, return state, and Escape handling.
+- `taskWork.test.ts`: Tests what a task's time and money went to: its clock, its marks, its ranking, and its cost and context figures.
+- `taskWork.ts`: Derives what worked on a task, when by the work clock, for how long, and at what cost, from its history.
 - `timing.test.ts`: Tests for task turn durations and user-response wait derivation.
-- `timing.ts`: Tracks preceding visual events and bounded block spans within a loaded context.
+- `timing.ts`: Tracks event times and block spans within a loaded context, formats durations, and steps their axes.
 - `tooltipText.test.ts`: Tests tooltip text bounds for long lines, many lines, and multi-line labels.
 - `tooltipText.ts`: Bounds tooltip text so agent-supplied labels such as multi-line commands cannot grow a tooltip without limit.
 - `transcriptLinks.ts`: Links turn-view spans and tool calls to transcript items: activation reveals an item; item hover marks spans.
+- `turnSpans.ts`: Names a turn timeline's spans, identifies them across refreshes, and finds the transcript items they stand for.
 - `turnTime.ts`: Turn time is the agent's time: a turn's wall time without the time it only waited for the user's answers to its questions.
 - `turnTimelineLoad.test.ts`: Tests that a turn timeline refreshes on task-stream changes only while it can still change, one request at a time and spaced, keeping unchanged spans, catches a completion its reads missed, backs off failed refreshes, and reports a refresh in flight.
 - `turnTimelineLoad.ts`: Loads one turn's timeline and refreshes it after task-stream changes while the shown timeline can still change.
@@ -168,6 +174,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `unmappedRepos.ts`: Names the container repositories outside the task's mappings and the work a purge would lose in them.
 - `usageDashboard.test.ts`: Tests usage dashboard range selection and additive rollup aggregation.
 - `usageDashboard.ts`: Usage dashboard aggregation preserves additive cost provenance across ranges and drill-downs.
+- `usageLoad.test.ts`: Tests the usage loaders: first read, spaced refreshes, kept totals after a failure, and no requests before the task has runs or a cost.
+- `usageLoad.ts`: Loads what the server totals over a task's calls, its subagents' usage and its cost over time, and refreshes it as the task changes.
 - `voiceTaskState.ts`: Caic task numbering and conversational focus for browser and native voice sessions.
-- `workAxis.test.ts`: Tests the wall-clock axis: scaled work, shortened pauses, and ticks.
-- `workAxis.ts`: Lays work out on a wall-clock axis that shortens long pauses, so an overnight wait does not flatten the work around it.
+- `workClock.test.ts`: Tests the work clock: overlapping work, waits that take no width, questions within work, and the stops it marks.
+- `workClock.ts`: Lays work out on a clock that stops while nothing works, so that waits take no width.

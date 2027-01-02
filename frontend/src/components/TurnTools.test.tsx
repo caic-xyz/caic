@@ -17,7 +17,7 @@ describe("TurnTools", () => {
       />
     ));
 
-    const rows = within(screen.getByRole("region", { name: "Tool time" })).getAllByTestId("turn-tool");
+    const rows = within(screen.getByRole("region", { name: "Tool time" })).getAllByTestId("tool-time-row");
     expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
       ["Bash", "3", "80.000 s", "60.000 s"],
       ["Read", "12", "20.000 s", "1.437 s"],
@@ -31,7 +31,7 @@ describe("TurnTools", () => {
 
     const table = screen.getByRole("region", { name: "Tool time" });
     expect(within(table).queryByRole("columnheader", { name: "Longest" })).not.toBeInTheDocument();
-    expect([...within(table).getByTestId("turn-tool").children].map((cell) => cell.textContent)).toEqual([
+    expect([...within(table).getByTestId("tool-time-row").children].map((cell) => cell.textContent)).toEqual([
       "Bash",
       "3",
       "80.000 s",

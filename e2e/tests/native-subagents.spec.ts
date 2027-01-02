@@ -328,12 +328,12 @@ for (const width of [390, 1280]) {
     await api.sendInput(id, { prompt: { text: "FAKE_BACKGROUND_SETTLE_WORK" } });
     await waitForTaskState(api, id, "waiting");
     await page.goto(`/task/@${id}/perf`);
-    const work = page.getByTestId("performance-subagents");
-    await expect(work.getByTestId("work-timeline-lane")).toHaveCount(2);
-    const rows = work.getByTestId("work-timeline-run");
+    const work = page.getByTestId("performance-work");
+    await expect(work.getByTestId("work-clock-row")).toHaveCount(2);
+    const rows = page.getByTestId("work-run");
     await expect(rows).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath("work-timeline.png") });
+    await page.screenshot({ path: testInfo.outputPath("work-clock.png") });
 
     await test.step("a later turn shows the run that started before it", async () => {
       await work.getByRole("link", { name: /^Turn 2, / }).click();
@@ -345,7 +345,6 @@ for (const width of [390, 1280]) {
     });
     await test.step("the context view holds the same run, whose link opens it", async () => {
       await page.goto(`/task/@${id}/perf/contexts/1`);
-      await expect(page.getByTestId("context-detail").getByTestId("work-timeline-run")).toHaveCount(1);
       await rows.getByRole("link").click();
       await expect(page.getByTestId("agent-detail")).toBeVisible();
     });

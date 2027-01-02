@@ -162,6 +162,11 @@ export function backgroundItem(
   return activity ? agentItem(activity) : null;
 }
 
+// commandTarget is the transcript item that started a command or a watch.
+export function commandTarget(command: HistoryBackgroundCommand): TranscriptTarget {
+  return backgroundTarget(commandItem(command));
+}
+
 // backgroundTarget is the transcript item that started a command or a watch. An
 // agent opens in its own view instead.
 export function backgroundTarget(item: BackgroundItem): TranscriptTarget {

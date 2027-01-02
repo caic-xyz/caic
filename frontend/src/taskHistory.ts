@@ -689,5 +689,9 @@ export function createTaskHistory(id: string): TaskHistory {
         .getHistoryAgentUsage(id, value.bootstrap.generation)
         .then((usage) => usage ?? []);
     },
+    readCostTimeline: (request) => {
+      const { value, signal } = capture(request);
+      return client(signal).getHistoryCostTimeline(id, value.bootstrap.generation);
+    },
   };
 }

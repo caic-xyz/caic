@@ -43,6 +43,12 @@
   color: var(--color-text-secondary);
 }
 
+.chartsLoading {
+  padding: 0.25rem 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
 .breadcrumb {
   min-width: 0;
 }
@@ -72,4 +78,8 @@
   margin: 0;
   font-size: 0.8rem;
   color: var(--color-text-secondary);
+}
+
+.contextRuns {
+  margin-top: 0.5rem;
 }

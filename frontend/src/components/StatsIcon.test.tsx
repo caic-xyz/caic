@@ -7,7 +7,7 @@ import { expect, vi } from "@tests/expect";
 
 import type { EventStats } from "@sdk/types.gen";
 
-import type { TaskUsageSummary } from "./PerformanceDetail";
+import type { TaskUsageSummary } from "../taskStats";
 import StatsIcon from "./StatsIcon";
 
 const usage: TaskUsageSummary = {

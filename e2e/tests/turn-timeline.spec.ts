@@ -90,7 +90,7 @@ async function expectCallsAndTools(pane: Locator, path: string) {
   await expect(table.getByRole("row").nth(1)).toContainText("~$");
 
   const tools = pane.getByTestId("turn-tools");
-  await expect(tools.getByTestId("turn-tool")).toHaveCount(11);
+  await expect(tools.getByTestId("tool-time-row")).toHaveCount(11);
   // Every column fits the pane, even beside a long MCP tool name.
   const toolTable = tools.getByRole("region", { name: "Tool time" });
   expect(await toolTable.evaluate((wrap) => wrap.scrollWidth <= wrap.clientWidth)).toBe(true);

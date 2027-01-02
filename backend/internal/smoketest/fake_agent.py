@@ -556,6 +556,8 @@ def add_cost(model: str, usage: dict[str, int], context: int) -> float:
 
 def emit_result(turns: int, result: str, duration: int = 500) -> None:
     visual = os.environ.get("CAIC_E2E_VISUALS") == "1"
+    # Captures show longer turns, except where the records already take the turn's length.
+    scale = 25 if visual and not clock_advanced else 1
     cost, usage = 0.01, {}
     if visual:
         context = prompt_context
@@ -582,8 +584,8 @@ def emit_result(turns: int, result: str, duration: int = 500) -> None:
             "result": result,
             "num_turns": turns,
             "total_cost_usd": cost,
-            "duration_ms": duration * 25 if visual else duration,
-            "duration_api_ms": duration * 18 if visual else 0,
+            "duration_ms": duration * scale,
+            "duration_api_ms": duration * scale * 18 // 25 if visual else 0,
             "context_window": CONTEXT_WINDOW if visual else 0,
             "usage": usage,
         }

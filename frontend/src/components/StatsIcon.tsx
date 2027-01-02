@@ -7,7 +7,7 @@ import type { EventStats } from "@sdk/types.gen";
 
 import { formatBytes, formatPercent, formatTokens } from "../formatting";
 import CPUThrottleBadge, { cpuThrottleDescription } from "./CPUThrottleBadge";
-import type { TaskUsageSummary } from "./PerformanceDetail";
+import type { TaskUsageSummary } from "../taskStats";
 import styles from "./StatsIcon.module.css";
 
 function formatUSD(usd: number): string {

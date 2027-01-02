@@ -23,16 +23,20 @@ async function threeTurnTask(api: APIClient, prompt: string): Promise<string> {
 }
 
 // The page must not scroll sideways and the turn sections must not spill
-// past the pane's edge; the strip scrolls inside itself.
+// past the pane's edge; the strip and the tables scroll inside themselves.
 async function expectContained(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const pane = page.getByTestId("task-view-pane");
   const overflow = await pane.evaluate((root) => {
     const edge = root.getBoundingClientRect().right + 1;
     const scope =
-      'header, [data-testid="turn-detail"], [data-testid="performance-turns"], [data-testid="turn-not-found"]';
+      'header, [data-testid="turn-detail"], [data-testid="task-stats-content"], [data-testid="turn-not-found"]';
     return Array.from(root.querySelectorAll<HTMLElement>(scope))
-      .flatMap((section) => [section, ...section.querySelectorAll<HTMLElement>("h2, p, ol, th, td, nav, button")])
+      .flatMap((section) => {
+        const scrolled = new Set(section.querySelectorAll(':scope [role="region"] *'));
+        const content = section.querySelectorAll<HTMLElement>('h2, p, ol, th, td, nav, button, [role="region"]');
+        return [section, ...content].filter((el) => !scrolled.has(el));
+      })
       .filter((el) => el.getBoundingClientRect().right > edge)
       .map((el) => el.textContent);
   });
@@ -81,9 +85,11 @@ for (const width of [1280, 390]) {
 
     await breadcrumb.getByRole("link", { name: "Performance" }).click();
     await expect(page).toHaveURL(new RegExp(`/task/@${id}[^/]*/perf$`));
-    const overview = pane.getByTestId("performance-turns");
-    await expect(overview.getByRole("link")).toHaveCount(3);
+    await expect(pane.getByTestId("work-mark")).toHaveCount(3);
     await expectContained(page);
+    // The table scrolls inside itself.
+    await expect(pane.getByTestId("work-turn").getByRole("link")).toHaveCount(3);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`turn-overview-${width}.png`) });
 
     // Browser navigation returns through the visited turns to the conversation.

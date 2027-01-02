@@ -4,6 +4,7 @@ declare const classes: {
   readonly "caption": string;
   readonly "empty": string;
   readonly "name": string;
+  readonly "table": string;
   readonly "title": string;
   readonly "tools": string;
 };

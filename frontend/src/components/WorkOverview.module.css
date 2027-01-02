@@ -1,0 +1,22 @@
+/* The totals that lead the Performance view, and the failed loads under them. */
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  align-items: baseline;
+  margin: 0 0 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.totals strong {
+  margin-left: 0.15rem;
+  font-size: 1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.alerts:not(:empty) {
+  margin-bottom: 0.8rem;
+}

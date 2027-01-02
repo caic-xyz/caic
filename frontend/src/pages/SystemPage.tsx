@@ -7,14 +7,12 @@ import type { SystemStatsResp } from "@sdk/types.gen";
 import { useAppState } from "../AppState";
 import { api } from "../api";
 import Alert from "../components/Alert";
-import type { ResourceSample } from "../components/StatsCharts";
+import type { ResourceSample } from "../components/ResourceCharts";
 import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage } from "../errors";
 import styles from "./SystemPage.module.css";
 
-const ResourceCharts = lazy(() =>
-  loadCode(import("../components/StatsCharts")).then((m) => ({ default: m.ResourceCharts })),
-);
+const ResourceCharts = lazy(() => loadCode(import("../components/ResourceCharts")));
 
 export default function SystemPage() {
   const state = useAppState();

@@ -115,10 +115,8 @@ for (const width of [390, 1280]) {
 
     await test.step("Return from a nested subview after toggling its full screen and reloading", async () => {
       await header.getByRole("link", { name: "Task performance" }).click();
-      await pane
-        .getByTestId("turn-strip")
-        .getByRole("link", { name: /^Turn 1,/ })
-        .click();
+      await pane.getByText(/^Turns \(/).click();
+      await pane.getByTestId("work-turn").getByRole("link").first().click();
       await expect(page).toHaveURL(/\/perf\/turns\/1$/);
       await pane.getByRole("button", { name: "Full screen", exact: true }).click();
       await page.reload();

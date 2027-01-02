@@ -20,3 +20,4 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `taskRoute.tsx`: Mounts a component on the task route shape that routes.tsx declares and provides the matched task as TaskWorkspace does.
 - `usage.ts`: Constructs explicit reported-cost provenance for dashboard fixtures.
 - `wire.ts`: Encodes test fixtures as the server's JSON wire does, with times as Unix seconds.
+- `work.ts`: Builds turns, subagent runs, and the work of a task for frontend fixtures, timed in minutes.

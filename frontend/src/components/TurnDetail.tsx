@@ -15,7 +15,7 @@ import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTurnTimelineLoad } from "../turnTimelineLoad";
 import { runningAskMs, runningTurnTimeMs, turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
-import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
+import { PerformanceBody, PerformanceSection } from "./PerformanceSection";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import ModelName from "./ModelName";

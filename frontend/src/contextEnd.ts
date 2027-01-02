@@ -23,15 +23,20 @@ export function contextEndCause(section: HistorySection): ContextEndCause | null
   return "session";
 }
 
+// compactedTokens is the context's size before and after the compaction that
+// ended section. Each is zero when unknown, or when no compaction ended it.
+export function compactedTokens(section: HistorySection): { before: number; after: number } {
+  const system = section.endBoundary?.message.system;
+  if (system?.subtype !== "compact_boundary") return { before: 0, after: 0 };
+  return { before: system.contextTokensBefore ?? 0, after: system.contextTokensAfter ?? 0 };
+}
+
 // contextEndDetail names the ending and adds the context sizes compaction reported.
 export function contextEndDetail(section: HistorySection): string {
   const cause = contextEndCause(section);
   if (cause === null) return "Current context";
   const label = contextEndLabels[cause];
-  const system = section.endBoundary?.message.system;
-  if (system?.subtype !== "compact_boundary") return label;
-  const before = system.contextTokensBefore ?? 0;
-  const after = system.contextTokensAfter ?? 0;
+  const { before, after } = compactedTokens(section);
   if (before > 0 && after > 0)
     return `${label} · ${before.toLocaleString(navigator.language)} → ${after.toLocaleString(navigator.language)} tokens`;
   return before > 0 ? `${label} · from ${before.toLocaleString(navigator.language)} tokens` : label;

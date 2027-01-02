@@ -187,10 +187,16 @@
   --color-chart-compaction: #9a3412;
 
   /* Turn timeline lanes; each reaches 3:1 on the chart surface: inferred
-     model time 3.1:1 (hatched), child tools 5.4:1, commands 4.9:1. */
+     model time 3.1:1 (hatched), child tools 5.4:1, commands 4.9:1, subagents
+     4:1. */
   --color-chart-model: #858585;
   --color-chart-child-tool: #24619e;
   --color-chart-command: #666;
+  --color-chart-subagent: #0b7f86;
+
+  /* Where a work clock stopped: for the next prompt 3.2:1, and for an answer 3.3:1. */
+  --color-chart-waiting: #b07900;
+  --color-chart-asking: #2f86cf;
 
   /* Resource series share the task resource charts' encoding: CPU 5.2:1 and
      memory 5.3:1 on the chart surface; hue separates the two. */
@@ -344,6 +350,9 @@
     --color-chart-model: #818d9b;
     --color-chart-child-tool: #8cc4ff;
     --color-chart-command: #a9b5c3;
+    --color-chart-subagent: #3fb8b0;
+    --color-chart-waiting: #d9a93f;
+    --color-chart-asking: #5d9be0;
     --color-user-msg-bg: #22364b;
     --color-session-bg: #294360;
     --color-session-bg-hover: #365270;

@@ -1,0 +1,144 @@
+/* The ranking of what worked longest: a name, and one panel of bars per measure. */
+
+.table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.table thead th {
+  padding-bottom: 0.2rem;
+  color: var(--color-text-secondary);
+}
+
+.table th:first-child {
+  width: 37%;
+}
+
+.table :is(td, thead th:not(:first-child)) {
+  padding-left: 0.9rem;
+}
+
+.table tfoot td:first-child {
+  padding: 0;
+}
+
+/* Bars carry their values for assistive technology only. */
+.text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* Scoped over the shared button reset. */
+.name .link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: inherit;
+  color: var(--color-link);
+  text-align: left;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.name .link:hover {
+  text-decoration: underline;
+}
+
+.name .link:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: -2px;
+}
+
+/* A gridline opens each step of the scale; the border closes the last one. */
+.track {
+  --step: 1;
+
+  position: relative;
+  height: 1.3rem;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-border-light) 0 1px,
+    transparent 1px calc(var(--step) * 100%)
+  );
+  border-right: 1px solid var(--color-border-light);
+}
+
+.bar {
+  --length: 0;
+  --bar-color: var(--color-primary);
+
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0;
+  width: max(2px, calc(var(--length) * 100%));
+  background: var(--bar-color);
+  border-radius: 0 2px 2px 0;
+}
+
+.bar[data-kind="subagent"] {
+  --bar-color: var(--color-chart-subagent);
+}
+
+.bar[data-kind="command"] {
+  --bar-color: var(--color-chart-command);
+}
+
+/* A bar that fades out is a lower bound. */
+.partial {
+  background: linear-gradient(to left, transparent, var(--bar-color) 0.6rem);
+}
+
+.axis {
+  position: relative;
+  height: 1rem;
+  font-size: 0.68rem;
+  color: var(--color-text-tertiary);
+}
+
+.tick {
+  --at: 0;
+
+  position: absolute;
+  top: 0.1rem;
+  left: calc(var(--at) * 100%);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.tick:first-child {
+  transform: none;
+}
+
+.tick:last-child {
+  transform: translateX(-100%);
+}
+
+/* A phone's panels hold only the ends of their axes. */
+@container (width <= 480px) {
+  .table :is(td, thead th:not(:first-child)) {
+    padding-left: 0.75rem;
+  }
+
+  .tick:not(:first-child, :last-child) {
+    display: none;
+  }
+}

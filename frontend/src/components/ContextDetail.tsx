@@ -6,13 +6,14 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 
 import type { HistoryRunningTurn, HistorySection, HistoryTurn } from "@sdk/types.gen";
 import { useArrowStepping } from "../arrowStepping";
-import { contextEndDetail } from "../contextEnd";
+import { decimalStep, roundScale } from "../chartScale";
+import { compactedTokens, contextEndDetail } from "../contextEnd";
 import { formatChangeStat, formatMoney, formatTime, formatTokens, formatUSD } from "../formatting";
 import { formatExactSeconds, formatTotalDuration } from "../timing";
 import { turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
 import ChartDataTable from "./ChartDataTable";
-import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
+import { PerformanceBody, PerformanceSection } from "./PerformanceSection";
 import ModelName from "./ModelName";
 import Table from "./Table";
 import TurnStrip, { createRunningElapsed, type TurnStripLane } from "./TurnStrip";
@@ -29,14 +30,6 @@ const growthColumns = [
   "Output",
   "Cost",
 ] as const;
-
-// tokenTickStep is the 1, 2, or 5 power-of-ten step that divides a token
-// axis into at most parts intervals.
-function tokenTickStep(max: number, parts: number): number {
-  const rough = Math.max(1, max / parts);
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  return [1, 2, 5, 10].map((factor) => factor * magnitude).find((step) => step >= rough) ?? 10 * magnitude;
-}
 
 interface Totals {
   durationMs: number;
@@ -150,18 +143,14 @@ export default function ContextDetail(props: {
 
   // The context lane's round axis holds every turn's context, every window,
   // and the context the harness compacted.
-  const compactedFrom = () => {
-    const system = props.section.endBoundary?.message.system;
-    return system?.subtype === "compact_boundary" ? (system.contextTokensBefore ?? 0) : 0;
-  };
+  const compactedFrom = () => compactedTokens(props.section).before;
   const contextLane = createMemo((): TurnStripLane => {
     const max = Math.max(
       1,
       compactedFrom(),
       ...turns().map((turn) => Math.max(turn.contextTokens ?? 0, turn.usage.contextWindow ?? 0)),
     );
-    const step = tokenTickStep(max, 4);
-    const top = Math.ceil(max / step) * step;
+    const { step, top } = roundScale(max, decimalStep(max, 4));
     return {
       top,
       step,

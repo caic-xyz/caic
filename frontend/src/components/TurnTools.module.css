@@ -1,8 +1,11 @@
 /* Tool-time breakdown: one row per tool name; a bar under each name draws its total time on a scale shared by all rows. */
 
 /* Columns stay near their names instead of spreading across a wide pane. */
-.tools {
+.table {
   max-width: 36rem;
+}
+
+.tools {
   margin: 0.75rem 0 0;
 }
 
@@ -28,7 +31,7 @@
 
 /* A long tool name, such as an MCP tool's, wraps instead of widening the table
    past a narrow pane. The scope outranks the shared table's no-wrap rule. */
-.tools .name {
+.table .name {
   position: relative;
   min-width: 3rem;
   font-weight: 400;
