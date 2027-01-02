@@ -57,10 +57,11 @@ describe("FileContentViewer", () => {
     const source = screen.getByRole("link", { name: "Source" });
     expect(source).toHaveAttribute("href", "/task/@abc/view?path=%2Fhome%2Fuser%2Fsrc%2Fa.go&line=3");
     expect(source).not.toHaveAttribute("target");
-    expect(screen.getByRole("img", { name: "Shot" })).toHaveAttribute(
-      "src",
-      "/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fshots%2Fa.png",
-    );
+    const shot = screen.getByRole("img", { name: "Shot" });
+    expect(shot).toHaveAttribute("src", "/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fshots%2Fa.png");
+    const shotLink = screen.getByRole("link", { name: "Shot" });
+    expect(shotLink).toHaveAttribute("href", "/task/@abc/view?path=%2Fhome%2Fuser%2Fshots%2Fa.png&fullscreen=1");
+    expect(shotLink).toHaveAttribute("data-app-link");
   });
 
   it("navigates in the app when a markdown link is clicked", async () => {

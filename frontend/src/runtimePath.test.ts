@@ -13,6 +13,7 @@ import {
   isStlPath,
   runtimeFilePath,
   runtimeFileTarget,
+  taskRawPath,
   taskRawURL,
   taskViewURL,
 } from "./runtimePath";
@@ -175,7 +176,11 @@ describe("isCadPath", () => {
 
 describe("URLs", () => {
   it("encode the runtime path as a query value", () => {
-    expect(taskRawURL("abc", "/home/user/a b.md")).toBe("/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fa+b.md");
+    const raw = taskRawURL("abc", "/home/user/a b.md");
+    expect(raw).toBe("/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fa+b.md");
+    expect(taskRawPath("abc", raw)).toBe("/home/user/a b.md");
+    expect(taskRawPath("other", raw)).toBeNull();
+    expect(taskRawPath("abc", "https://example.com/a.png")).toBeNull();
     expect(taskViewURL("abc", "/home/user/a b.md")).toBe("/task/@abc/view?path=%2Fhome%2Fuser%2Fa+b.md");
     expect(taskViewURL("abc", "/home/user/a b.md", 12)).toBe("/task/@abc/view?path=%2Fhome%2Fuser%2Fa+b.md&line=12");
   });

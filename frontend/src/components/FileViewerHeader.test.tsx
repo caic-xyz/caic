@@ -66,6 +66,20 @@ describe("FileViewerHeader", () => {
     expect(screen.getByText("notes.md")).toBeInTheDocument();
   });
 
+  it("closes directly with Escape when opened straight into full screen", async () => {
+    window.history.replaceState({ closeOnEscape: true }, "", "/task/@abc/view?path=notes.md&fullscreen=1");
+    render(() => (
+      <Router>
+        {taskRoutes(() => (
+          <FileViewerHeader taskId="abc" taskPath="/task/@abc" path="notes.md" />
+        ))}
+      </Router>
+    ));
+    await userEvent.setup().keyboard("{Escape}");
+    expect(window.location.pathname).toBe("/task/@abc");
+    expect(window.location.search).toBe("");
+  });
+
   it("lets a capture-phase dropdown close without closing the document", async () => {
     const [open, setOpen] = createSignal(false);
     fixture(

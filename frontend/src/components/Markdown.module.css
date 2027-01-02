@@ -268,6 +268,17 @@
   border-radius: var(--radius-md);
 }
 
+.imageLink {
+  display: inline-block;
+  max-width: min(100%, 720px);
+  cursor: zoom-in;
+  border-radius: var(--radius-md);
+}
+
+.imageLink img {
+  display: block;
+}
+
 .mermaidBlock {
   position: relative;
   margin: 0.5em 0;

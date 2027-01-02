@@ -23,22 +23,32 @@ import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
-import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";
+import {
+  conversationIdFromHref,
+  runtimeFilePath,
+  runtimeFileTarget,
+  taskRawPath,
+  taskRawURL,
+  taskViewURL,
+} from "../runtimePath";
+import { withQuery } from "../taskPath";
 import { createMermaidDiagrams, toggleMermaidView } from "../mermaid";
 
 /** The task whose runtime files markdown paths name. Without it, links stay ordinary. */
 export const MarkdownTaskContext = createContext<Accessor<string>>();
 
+function markExternalLink(node: HTMLAnchorElement): boolean {
+  if ((node.protocol !== "http:" && node.protocol !== "https:") || node.origin === window.location.origin) {
+    return false;
+  }
+  node.setAttribute("target", "_blank");
+  node.setAttribute("rel", "noopener noreferrer");
+  return true;
+}
+
 const markdownSanitizer = DOMPurify();
 markdownSanitizer.addHook("afterSanitizeAttributes", (node) => {
-  if (
-    node instanceof HTMLAnchorElement &&
-    (node.protocol === "http:" || node.protocol === "https:") &&
-    node.origin !== window.location.origin
-  ) {
-    node.setAttribute("target", "_blank");
-    node.setAttribute("rel", "noopener noreferrer");
-  }
+  if (node instanceof HTMLAnchorElement) markExternalLink(node);
 });
 
 // Content cannot submit authenticated forms or install page-wide CSS.
@@ -52,9 +62,35 @@ function sanitizeMarkdown(raw: string): string {
     .trim();
 }
 
-function htmlToNodes(html: string): ChildNode[] {
+// Wrap standalone inline images from the parsed DOM so ancestry (including raw
+// HTML anchors and <picture> elements) and entity-decoded URLs are authoritative.
+function wrapInlineImages(root: ParentNode, currentTaskId: string | null) {
+  for (const img of root.querySelectorAll("img")) {
+    const target = img.closest("picture") ?? img;
+    if (target.closest("a") !== null) continue;
+    const src = img.getAttribute("src") ?? "";
+    const hasAlt = (img.getAttribute("alt") ?? "").trim() !== "";
+    const rawPath = currentTaskId === null ? null : taskRawPath(currentTaskId, src);
+    const link = document.createElement("a");
+    if (rawPath !== null && currentTaskId !== null) {
+      link.setAttribute("data-app-link", "");
+      link.setAttribute("href", withQuery(taskViewURL(currentTaskId, rawPath), "fullscreen", "1"));
+      if (!hasAlt) link.setAttribute("aria-label", "View image full screen");
+    } else {
+      link.setAttribute("href", src);
+      if (!markExternalLink(link)) continue;
+      if (!hasAlt) link.setAttribute("aria-label", "Open image in new tab");
+    }
+    link.className = styles.imageLink;
+    target.replaceWith(link);
+    link.appendChild(target);
+  }
+}
+
+function htmlToNodes(html: string, currentTaskId: string | null): ChildNode[] {
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
+  wrapInlineImages(tpl.content, currentTaskId);
   return [...tpl.content.childNodes];
 }
 
@@ -341,19 +377,22 @@ export default function Markdown(props: {
   }
 
   function updateDocument(el: HTMLDivElement, text: string, breaks: boolean) {
-    const configKey = `${taskId ? taskId() : ""}\0${props.baseDir ?? ""}\0${breaks ? 1 : 0}`;
+    const currentTaskId = taskId ? taskId() : null;
+    const configKey = `${currentTaskId ?? ""}\0${props.baseDir ?? ""}\0${breaks ? 1 : 0}`;
     const freshContainer = el !== renderedEl || configKey !== lastConfigKey;
     renderedEl = el;
     lastConfigKey = configKey;
     if (freshContainer) {
       renderedBlocks = null;
       el.innerHTML = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
+      wrapInlineImages(el, currentTaskId);
       return;
     }
     const lexed = marked.lexer(text, { breaks });
     if (Object.keys(lexed.links).length > 0 || lexed.some((token) => token.type === "html")) {
       renderedBlocks = null;
       el.innerHTML = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
+      wrapInlineImages(el, currentTaskId);
       return;
     }
     const blocks = lexed.filter((token) => token.type !== "space");
@@ -362,7 +401,7 @@ export default function Markdown(props: {
     if (renderedBlocks === null) {
       const existingNodes = [...el.childNodes];
       if (blocks.length === 1 && blocks[0]) {
-        const nextNodes = htmlToNodes(renderBlock(blocks[0].raw));
+        const nextNodes = htmlToNodes(renderBlock(blocks[0].raw), currentTaskId);
         if (tryUpdatePlainParagraph(existingNodes, nextNodes)) {
           renderedBlocks = [{ key: blockKey(blocks[0]), nodes: existingNodes }];
           return;
@@ -381,7 +420,7 @@ export default function Markdown(props: {
       const prev = renderedBlocks[same];
       const nextToken = blocks[same];
       if (prev && nextToken) {
-        const nextNodes = htmlToNodes(renderBlock(nextToken.raw));
+        const nextNodes = htmlToNodes(renderBlock(nextToken.raw), currentTaskId);
         if (tryUpdatePlainParagraph(prev.nodes, nextNodes)) {
           prev.key = blockKey(nextToken);
           return;
@@ -400,7 +439,7 @@ export default function Markdown(props: {
     for (let i = same; i < blocks.length; i++) {
       const token = blocks[i];
       if (!token) continue;
-      const nodes = htmlToNodes(renderBlock(token.raw));
+      const nodes = htmlToNodes(renderBlock(token.raw), currentTaskId);
       for (const node of nodes) el.appendChild(node);
       renderedBlocks.push({ key: blockKey(token), nodes });
     }

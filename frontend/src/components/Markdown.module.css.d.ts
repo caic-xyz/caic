@@ -6,6 +6,7 @@ declare const classes: {
   readonly "controlsHidden": string;
   readonly "copied": string;
   readonly "copyIcon": string;
+  readonly "imageLink": string;
   readonly "markdown": string;
   readonly "markdownWrap": string;
   readonly "mermaidBlock": string;

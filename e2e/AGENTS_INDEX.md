@@ -30,7 +30,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/gen-tour.spec.ts`: Capture and compose the product tour video's frames: one task from its prompt to its reviewed diff.
 - `tests/history-http.spec.ts`: Browser coverage for exact native SSE cursors and live handoff through gated history bootstrap.
 - `tests/image-attach.spec.ts`: E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
-- `tests/image-viewer.spec.ts`: Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
+- `tests/image-viewer.spec.ts`: Browser coverage for fitted document images, inline Markdown images, actual-size zoom, scrolling, and keyboard access.
 - `tests/keyboard-navigation.spec.ts`: End-to-end keyboard-only navigation through repository selection, task creation, and task focus.
 - `tests/login-failure.spec.ts`: Browser journey covers a login that the provider declines: its cause, another attempt, and the return to the next page.
 - `tests/mcp-clients.spec.ts`: Browser journeys cover the MCP clients settings: a client authorized through caic's OAuth server, its revocation,

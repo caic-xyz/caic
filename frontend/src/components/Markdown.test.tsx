@@ -336,6 +336,89 @@ describe("Markdown", () => {
     expect(codeLink).not.toHaveAttribute("target");
   });
 
+  it("links inline Markdown images to the full-screen viewer without nesting links", () => {
+    const { container } = renderMarkdown(
+      '![Shot](/shots/a.png) ![](/shots/unnamed.png) ![Web](https://example.com/pic.png?a=1&amp;b=2) ![](https://example.com/unnamed.png) [![Linked](/shots/b.png)](/docs/guide.md) <a href="https://docs.example/">![HtmlLinked](/shots/c.png)</a> <picture><source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.png"><img src="https://example.com/light.png" alt="Themed"></picture> ![Data](data:image/png;base64,AA==)',
+      () => "task123",
+    );
+
+    const shotLink = screen.getByRole("link", { name: "Shot" });
+    expect(shotLink).toHaveAttribute("href", "/task/@task123/view?path=%2Fshots%2Fa.png&fullscreen=1");
+    expect(shotLink).toHaveAttribute("data-app-link");
+    expect(shotLink).not.toHaveAttribute("target");
+    expect(shotLink.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/caic/v2/tasks/task123/raw?path=%2Fshots%2Fa.png",
+    );
+
+    const unnamedLink = screen.getByRole("link", { name: "View image full screen" });
+    expect(unnamedLink).toHaveAttribute("href", "/task/@task123/view?path=%2Fshots%2Funnamed.png&fullscreen=1");
+    expect(unnamedLink).toHaveAttribute("data-app-link");
+
+    const webLink = screen.getByRole("link", { name: "Web" });
+    expect(webLink).toHaveAttribute("href", "https://example.com/pic.png?a=1&b=2");
+    expect(webLink.querySelector("img")).toHaveAttribute("src", "https://example.com/pic.png?a=1&b=2");
+    expect(webLink).toHaveAttribute("target", "_blank");
+    expect(webLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(webLink).not.toHaveAttribute("data-app-link");
+
+    const unnamedWebLink = screen.getByRole("link", { name: "Open image in new tab" });
+    expect(unnamedWebLink).toHaveAttribute("href", "https://example.com/unnamed.png");
+    expect(unnamedWebLink).toHaveAttribute("target", "_blank");
+    expect(unnamedWebLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const linked = screen.getByRole("link", { name: "Linked" });
+    expect(linked).toHaveAttribute("href", "/task/@task123/view?path=%2Fdocs%2Fguide.md");
+    expect(linked.querySelectorAll("a")).toHaveLength(0);
+
+    const htmlLinked = screen.getByRole("link", { name: "HtmlLinked" });
+    expect(htmlLinked).toHaveAttribute("href", "https://docs.example/");
+    expect(htmlLinked.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/caic/v2/tasks/task123/raw?path=%2Fshots%2Fc.png",
+    );
+    expect(htmlLinked.querySelectorAll("a")).toHaveLength(0);
+
+    const themed = screen.getByRole("link", { name: "Themed" });
+    expect(themed).toHaveAttribute("href", "https://example.com/light.png");
+    expect(themed).toHaveAttribute("target", "_blank");
+    expect(themed.firstElementChild?.tagName).toBe("PICTURE");
+    expect(screen.getByRole("img", { name: "Themed" }).parentElement?.tagName).toBe("PICTURE");
+
+    const dataImg = screen.getByRole("img", { name: "Data" });
+    expect(dataImg.closest("a")).toBeNull();
+    expect(container.querySelectorAll("a a")).toHaveLength(0);
+  });
+
+  it("links inline images arriving in streamed blocks", () => {
+    const [text, setText] = createSignal("Intro");
+    render(() => (
+      <Router>
+        <Route
+          path="/*"
+          component={() => (
+            <MarkdownTaskContext.Provider value={() => "task123"}>
+              <Markdown text={text()} />
+            </MarkdownTaskContext.Provider>
+          )}
+        />
+      </Router>
+    ));
+
+    setText("Intro\n\n![Streamed](/shots/live.png)");
+    const link = screen.getByRole("link", { name: "Streamed" });
+    expect(link).toHaveAttribute("href", "/task/@task123/view?path=%2Fshots%2Flive.png&fullscreen=1");
+    expect(link).toHaveAttribute("data-app-link");
+  });
+
+  it("keeps runtime images unlinked when MarkdownTaskContext is absent", () => {
+    renderMarkdown("![Shot](/shots/a.png)");
+
+    const img = screen.getByRole("img", { name: "Shot" });
+    expect(img).toHaveAttribute("src", "/shots/a.png");
+    expect(img.closest("a")).toBeNull();
+  });
+
   it("opens external Markdown, automatic, and HTML links in new tabs", () => {
     renderMarkdown(
       '[Site](https://example.com/docs "Documentation") https://example.org <a href="//example.net">HTML</a>',

@@ -21,10 +21,12 @@ function isTaskSubview(value: unknown): value is TaskSubview {
 
 export type TaskViewMode = "closed" | "docked" | "fullscreen";
 
-/** Router history state for subviews entered from a full-screen conversation. */
+/** Router history state for subviews entered from a conversation. */
 export interface TaskViewNavigationState {
   /** The task whose conversation the subview returns to in full screen. */
   fullscreenTaskId?: string;
+  /** Dismiss directly to the conversation on Escape instead of stepping down to the docked pane. */
+  closeOnEscape?: boolean;
 }
 
 /** The presentation of a subview, or "closed" for the conversation and a document view without a document. */

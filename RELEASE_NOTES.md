@@ -16,6 +16,7 @@
 - **Update now** follows the update until the server restarts, and shows the cause when the installation fails. Before, a failure reached only the server log. The task list event stream reports the same status to administrators in `update` events.
 - **←** on the card of a stopped or purged task collapses its section, then opens the next active task, or the new-task prompt without one.
 - caic works with GitLab projects in subgroups, such as `group/subgroup/project`, and, with `gitlab.url` set, with a self-hosted GitLab. It is tested against stubs only; please report what fails on a real instance.
+- Clicking an inline container image in a task message or rendered Markdown document opens it full screen; external web images open in a new tab.
 
 ## Fixes
 

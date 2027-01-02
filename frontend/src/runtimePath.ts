@@ -115,6 +115,13 @@ export function taskRawURL(taskId: string, path: string): string {
   return `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/raw?${new URLSearchParams({ path })}`;
 }
 
+/** The runtime path a taskRawURL names for taskId, or null otherwise. */
+export function taskRawPath(taskId: string, url: string): string | null {
+  const prefix = `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/raw?`;
+  if (!url.startsWith(prefix)) return null;
+  return new URLSearchParams(url.slice(prefix.length)).get("path");
+}
+
 /** The single in-app file viewer route for a runtime path and optional line. */
 export function taskViewURL(taskId: string, path: string, line: number | null = null): string {
   const query = new URLSearchParams({ path });

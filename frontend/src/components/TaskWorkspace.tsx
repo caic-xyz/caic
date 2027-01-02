@@ -51,20 +51,32 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
 
   useBeforeLeave((event) => {
     if (mode() === "closed") origin = typeof event.to === "string" && clicked ? new WeakRef(clicked) : null;
-    // Every navigation away from a full-screen conversation, or from a
-    // subview that returns to one, carries the task ID; the subview header
-    // honors it only on that task. History traversal already has its entry's state.
+    // Carry conversation return state into subview navigations: returning to a
+    // full-screen conversation, and dismissing a subview opened directly in
+    // full screen with a single Escape. History traversal keeps its own state.
     if (event.defaultPrevented || typeof event.to !== "string") return;
     const id = view.id();
-    if (
-      id === null ||
-      !(view.conversationFullscreen() || (mode() !== "closed" && location.state?.fullscreenTaskId === id))
-    )
-      return;
+    if (id === null) return;
     const state = event.options?.state as TaskViewNavigationState | undefined;
-    if (state?.fullscreenTaskId === id) return;
+    const nextState: TaskViewNavigationState = { ...state };
+    let changed = false;
+    if (
+      (view.conversationFullscreen() || (mode() !== "closed" && location.state?.fullscreenTaskId === id)) &&
+      state?.fullscreenTaskId !== id
+    ) {
+      nextState.fullscreenTaskId = id;
+      changed = true;
+    }
+    if (mode() === "closed" && !state?.closeOnEscape) {
+      const target = new URL(event.to, window.location.origin);
+      if (target.pathname !== location.pathname && target.searchParams.get("fullscreen") === "1") {
+        nextState.closeOnEscape = true;
+        changed = true;
+      }
+    }
+    if (!changed) return;
     event.preventDefault();
-    navigate(event.to, { ...event.options, resolve: false, state: { ...state, fullscreenTaskId: id } });
+    navigate(event.to, { ...event.options, resolve: false, state: nextState });
   });
 
   const media = window.matchMedia("(max-width: 768px)");

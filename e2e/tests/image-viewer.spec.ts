@@ -1,4 +1,4 @@
-// Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
+// Browser coverage for fitted document images, inline Markdown images, actual-size zoom, scrolling, and keyboard access.
 import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, API_PREFIX } from "../helpers";
 
 for (const width of [390, 1280]) {
@@ -105,4 +105,71 @@ for (const width of [390, 1280]) {
       expect(errors).toEqual([]);
     });
   }
+
+  test(`inline markdown images open full screen and return focus at ${width}px`, async ({
+    page,
+    api,
+    uniquePrompt,
+  }) => {
+    await resizeViewport(page, { width, height: 900 });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const pngBase64 = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1600;
+      canvas.height = 900;
+      const ctx = canvas.getContext("2d")!;
+      const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      gradient.addColorStop(0, "#1e40af");
+      gradient.addColorStop(1, "#f59e0b");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png").split(",")[1]!;
+    });
+    await page.route("**/raw?*", (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      if (path === "/diagram.png") {
+        return route.fulfill({ contentType: "image/png", body: Buffer.from(pngBase64, "base64") });
+      }
+      return route.continue();
+    });
+
+    const id = await createTaskAPI(api, uniquePrompt("Inspect ![Diagram](/diagram.png)"));
+    await waitForTaskState(api, id, "waiting");
+    await page.goto(`/task/@${id}`);
+
+    const inlineLink = page.getByRole("link", { name: "Diagram", exact: true });
+    await expect(inlineLink).toBeVisible();
+    await expect(inlineLink.getByRole("img", { name: "Diagram", exact: true })).toHaveJSProperty("naturalWidth", 1600);
+
+    await inlineLink.click();
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fdiagram.png&fullscreen=1`);
+    const pane = page.getByTestId("document-pane");
+    await expect(pane.locator("header")).toBeHidden();
+    const bounds = await pane.boundingBox();
+    expect(bounds).toEqual({ x: 0, y: 0, width, height: 900 });
+
+    const fullImage = pane.getByRole("img", { name: "/diagram.png", exact: true });
+    await expect(fullImage).toBeVisible();
+    const fitted = await fullImage.boundingBox();
+    if (!fitted) throw new Error("Missing full-screen image bounds");
+    expect(fitted.width).toBeLessThanOrEqual(width + 1);
+    expect(fitted.height).toBeLessThanOrEqual(900 + 1);
+
+    await pane.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();
+    await expect(fullImage).toHaveJSProperty("clientWidth", 1600);
+    await expect(fullImage).toHaveJSProperty("clientHeight", 900);
+    await pane.getByRole("button", { name: "Fit image to pane", exact: true }).click();
+
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
+    await expect(inlineLink).toBeFocused();
+
+    await inlineLink.click();
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fdiagram.png&fullscreen=1`);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
+    await expect(pane).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 }
