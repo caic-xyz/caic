@@ -32,6 +32,7 @@ import {
   taskViewURL,
 } from "../runtimePath";
 import { withQuery } from "../taskPath";
+import type { TaskViewNavigationState } from "../taskView";
 import { createMermaidDiagrams, toggleMermaidView } from "../mermaid";
 
 /** The task whose runtime files markdown paths name. Without it, links stay ordinary. */
@@ -345,7 +346,13 @@ export default function Markdown(props: {
     // Modified clicks keep the browser's open-in-new-tab behavior.
     if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      navigate(link.getAttribute("href") ?? "");
+      const href = link.getAttribute("href") ?? "";
+      if (link.classList.contains(styles.imageLink)) {
+        const state: TaskViewNavigationState = { escapeBack: true };
+        navigate(href, { state });
+      } else {
+        navigate(href);
+      }
       return;
     }
     const toggleBtn = target.closest<HTMLButtonElement>("button[data-mermaid-toggle]");

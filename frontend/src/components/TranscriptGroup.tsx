@@ -22,6 +22,7 @@ import { rateLimitPercentage, type EmbeddedThinking, type MessageGroup } from ".
 import { errorMessage } from "../errors";
 import { formatTotalDuration } from "../timing";
 import { inputImageViewURL } from "../runtimePath";
+import type { TaskViewNavigationState } from "../taskView";
 import AskQuestionCard from "./AskQuestionCard";
 import { TurnDurationLink } from "./InvocationDurations";
 import Markdown, { MarkdownRawToolbar } from "./Markdown";
@@ -46,6 +47,7 @@ export function UserPrompt(props: { taskId: string; prompt: Prompt }) {
               <A
                 class={styles.userInputImageLink}
                 href={inputImageViewURL(props.taskId, img.url)}
+                state={{ escapeBack: true } satisfies TaskViewNavigationState}
                 aria-label="Open attached image"
               >
                 <img class={styles.userInputImage} src={img.previewURL} alt="attached" />

@@ -75,6 +75,7 @@ import { formatQuotaCountdown } from "../quota";
 import { abortOnUserScroll, revealElement, REVEAL_TIMEOUT_MS, waitForElement, whenVisible } from "../revealElement";
 import { RootConversationProjection } from "../rootConversation";
 import { inputImageViewURL } from "../runtimePath";
+import type { TaskViewNavigationState } from "../taskView";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
 import { canRevive, idleTaskStates, liveTaskStates, stopFailed } from "../taskStates";
 import { agentToolPath } from "../taskPath";
@@ -1567,6 +1568,7 @@ function QueuedImage(props: { taskId: string; url: string; src: string; index: n
     <A
       class={styles.queuedImageLink}
       href={inputImageViewURL(props.taskId, props.url)}
+      state={{ escapeBack: true } satisfies TaskViewNavigationState}
       aria-label={`Open queued attachment ${props.index + 1}`}
     >
       <Show when={!failed()} fallback={<span>Attachment {props.index + 1}: preview unavailable</span>}>

@@ -12,21 +12,7 @@ import {
   type TaskViewNavigationState,
 } from "../taskView";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
-import { taskIdFromParam } from "../taskPath";
 import styles from "./TaskWorkspace.module.css";
-
-function withoutFullscreen(pathname: string, search: string): string {
-  const query = new URLSearchParams(search);
-  query.delete("fullscreen");
-  const rest = query.toString();
-  return rest ? `${pathname}?${rest}` : pathname;
-}
-
-function targetTaskSubview(pathname: string, taskId: string): string | null {
-  const match = /^\/task\/([^/]+)\/([^/]+)/.exec(pathname);
-  if (!match?.[1] || !match[2] || taskIdFromParam(match[1]) !== taskId) return null;
-  return match[2];
-}
 
 export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const location = useLocation<TaskViewNavigationState>();
@@ -65,38 +51,20 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
 
   useBeforeLeave((event) => {
     if (mode() === "closed") origin = typeof event.to === "string" && clicked ? new WeakRef(clicked) : null;
-    // Carry return state into subview navigations: returning to a full-screen
-    // conversation on close, and stepping back to the previous history entry
-    // on Escape when an in-app link opens another subview directly in full
-    // screen. History traversal keeps its own state.
+    // Every navigation away from a full-screen conversation, or from a
+    // subview that returns to one, carries the task ID; the subview header
+    // honors it only on that task. History traversal already has its entry's state.
     if (event.defaultPrevented || typeof event.to !== "string") return;
     const id = view.id();
-    if (id === null) return;
-    const state = event.options?.state as TaskViewNavigationState | undefined;
-    const nextState: TaskViewNavigationState = { ...state };
-    let changed = false;
     if (
-      (view.conversationFullscreen() || (mode() !== "closed" && location.state?.fullscreenTaskId === id)) &&
-      state?.fullscreenTaskId !== id
-    ) {
-      nextState.fullscreenTaskId = id;
-      changed = true;
-    }
-    if (!state?.escapeBack) {
-      const target = new URL(event.to, window.location.origin);
-      const targetSubview = targetTaskSubview(target.pathname, id);
-      const opensDifferentFullscreen =
-        targetSubview !== null &&
-        target.searchParams.get("fullscreen") === "1" &&
-        withoutFullscreen(target.pathname, target.search) !== withoutFullscreen(location.pathname, location.search);
-      if (opensDifferentFullscreen && (mode() !== "fullscreen" || targetSubview === "view")) {
-        nextState.escapeBack = true;
-        changed = true;
-      }
-    }
-    if (!changed) return;
+      id === null ||
+      !(view.conversationFullscreen() || (mode() !== "closed" && location.state?.fullscreenTaskId === id))
+    )
+      return;
+    const state = event.options?.state as TaskViewNavigationState | undefined;
+    if (state?.fullscreenTaskId === id) return;
     event.preventDefault();
-    navigate(event.to, { ...event.options, resolve: false, state: nextState });
+    navigate(event.to, { ...event.options, resolve: false, state: { ...state, fullscreenTaskId: id } });
   });
 
   const media = window.matchMedia("(max-width: 768px)");
