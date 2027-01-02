@@ -638,8 +638,6 @@ class _Daemon:
         without mutating the real index. Diffs against "base" (merge-base ref set by md
         start); falls back to HEAD if "base" doesn't exist.
         """
-        tmp_index = os.path.join(RELAY_DIR, "diff.index")
-        diff_env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
         prev_raw = None
         prev_error = None
         last_run = 0.0
@@ -683,7 +681,7 @@ class _Daemon:
             # tries again: an empty diff would tell the backend that the work
             # tree has no changes.
             try:
-                raw = self._read_diff(diff_ref, diff_env)
+                raw = self._read_diff(diff_ref)
                 if raw != prev_raw:
                     self.publish_control(
                         "diff_stat",
@@ -698,8 +696,15 @@ class _Daemon:
                     logging.warning("diff watcher: %s", error, exc_info=True)
                 prev_error = str(error)
 
-    def _read_diff(self, diff_ref, diff_env):
+    def _read_diff(self, diff_ref):
         """Return git diff --numstat --stat of the work tree against diff_ref."""
+        # git diff runs git status in each submodule, on its real index: a lock
+        # there fails a commit that the agent or a sync makes at that moment.
+        diff_env = {
+            **os.environ,
+            "GIT_INDEX_FILE": os.path.join(RELAY_DIR, "diff.index"),
+            "GIT_OPTIONAL_LOCKS": "0",
+        }
 
         def git(*args, env=diff_env, stdin=b""):
             cp = subprocess.run(

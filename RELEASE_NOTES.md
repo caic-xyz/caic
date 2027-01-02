@@ -41,6 +41,7 @@
 - The usage badges follow the quota readings of tasks that mount the host's own `~/.codex` or `~/.claude`. Before, caic took such a mount for another account, so the badges changed only every five minutes. A badge also ignores the small dips that the transcript hides.
 - A failed login returns to the sign-in page, which states the cause and keeps the page you were opening for the next attempt. Before, the browser showed raw JSON when you declined access at the provider, used an account that is disabled or not allowed, or took longer than ten minutes.
 - In the Go Mode app, the sign-in page lists **Sign in with another device** first.
+- In a repository with submodules, caic's diff statistics no longer take the index lock of a submodule. A sync, or a commit that the agent made in the submodule at that moment, could fail with `index.lock: File exists`. A task whose agent is already running gets the fix when its agent next starts.
 - DeepSeek Harness tasks no longer upload their session log to DeepSeek. By default, `dsh` adds it to each request to the official API, beside the conversation that the model needs. A task whose agent is already running stops the upload when its agent next starts.
 - The web interface loads on a host whose system declares another type for scripts or styles, as an administrator can do in `/etc/mime.types`, or a program in the Windows registry. Before, the browser refused them and the page stayed blank.
 - With a self-hosted `gitlab.url`, caic no longer sends the GitLab sign-in of a user to gitlab.com.

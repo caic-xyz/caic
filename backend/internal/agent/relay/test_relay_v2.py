@@ -737,7 +737,7 @@ def test_read_diff_untracked_paths() -> None:
         if os.geteuid() != 0:  # Root reads any file.
             root.joinpath("secret").write_text("secret\n", encoding="utf-8")
             root.joinpath("secret").chmod(0)
-        for name in ("empty", "clone", "submodule"):
+        for name in ("empty", "clone", "submodule", "pinned"):
             nested = root / name
             nested.mkdir()
             git(nested, "init", "-q")
@@ -745,21 +745,26 @@ def test_read_diff_untracked_paths() -> None:
             if name != "empty":
                 git(nested, "add", "file")
                 git(nested, "commit", "-q", "-m", "nested")
+        git(root, "add", "pinned")
+        git(root, "commit", "-q", "-m", "pin")
         git(root, "add", "submodule")
-        index = root.joinpath(".git", "index").read_bytes()
+        # git status would refresh this entry, and lock the index for it.
+        os.utime(root / "pinned" / "file", (0, 0))
+        indexes = [repo.joinpath(".git", "index") for repo in (root, root / "pinned")]
+        before = [index.read_bytes() for index in indexes]
 
         daemon, _proc, _output, _client = _new_daemon(relay)
         daemon.work_dir = work_dir
         with tempfile.TemporaryDirectory(prefix="caic-relay-index-test-") as index_dir:
-            env = {**os.environ, "GIT_INDEX_FILE": os.path.join(index_dir, "diff.index")}
-            stats = relay._parse_numstat(daemon._read_diff("HEAD", env))
+            relay.RELAY_DIR = index_dir
+            stats = relay._parse_numstat(daemon._read_diff("HEAD"))
         assert {stat["path"]: stat["added"] for stat in stats} == {
             "dangling": 1,
             "new*": 1,
             "submodule": 1,
             "tracked": 1,
         }
-        assert root.joinpath(".git", "index").read_bytes() == index
+        assert [index.read_bytes() for index in indexes] == before
 
 
 def test_native_bytes_and_outer_shape() -> None:
