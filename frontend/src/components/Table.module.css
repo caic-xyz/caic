@@ -25,7 +25,13 @@
 
 /* A short table keeps its header and its sideways scrollbar in reach. Its
    height follows from the rows below: the edge cuts one in half to show that
-   more follow. */
+   more follow. A row that takes the focus stops below the header, with its
+   focus ring whole at the other edge. */
+.short,
+.shortDense {
+  scroll-padding-block: 2rem 0.35rem;
+}
+
 .short {
   max-height: 16.75rem;
 }

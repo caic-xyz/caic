@@ -74,7 +74,7 @@ export default function WorkClock(props: {
                   >
                     <Keyed each={row()} by={(item) => item.key}>
                       {(item) => (
-                        // The tables and the conversation hold the same links in the Tab order.
+                        // The tables and the conversation hold the same links for the keyboard.
                         <WorkAnchor
                           to={item().link}
                           onReveal={props.onReveal}

@@ -142,6 +142,25 @@ for (const width of [1280, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`turn-timeline-dense-${width}.png`) });
     await expectCallsAndTools(pane, testInfo.outputPath(`turn-calls-dense-${width}.png`));
 
+    // The arrow keys bring each row clear of the table's sticky header.
+    const spanTable = timeline.getByRole("region", { name: "Timeline spans" });
+    await spanTable.press("End");
+    await expect(spanTable.getByRole("button").last()).toBeFocused();
+    const clearances: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("ArrowUp");
+      clearances.push(
+        await spanTable.evaluate((table) => {
+          const header = table.querySelector("th");
+          const item = document.activeElement;
+          if (!header || !item || !table.contains(item)) throw new Error("no row of the table has the focus");
+          return item.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+        }),
+      );
+    }
+    expect(Math.min(...clearances)).toBeGreaterThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`turn-timeline-row-focus-${width}.png`) });
+
     // Span to transcript: a subagent's call opens in the subagent's view.
     const childTest = toolKey("toolu_tl_child_test", "claude:task:tl7review");
     const span = timeline.getByRole("button", { name: /^Subagent tools: Bash go test/ });

@@ -172,6 +172,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `SyncActivity.test.tsx`: Tests the push entry in running, succeeded, failed, and cancelled states, its cancel control, and log following.
 - `SyncActivity.tsx`: SyncActivity renders one push attempt in the task log: status, branch, duration, hook output, failure, and cancel.
 - `Table.module.css`: Styles for the shared data table: one wrapper, one header, one row rule.
+- `Table.test.tsx`: Tests how the keyboard moves through a table: past it in one Tab stop, and between its rows with the arrow keys.
 - `Table.tsx`: Table is the shared scrollable data table: one wrapper, one set of row rules.
 - `TaskActionsMenu.module.css`: Shared task actions menu styles.
 - `TaskActionsMenu.tsx`: Shared task actions menu used by task details and task-card context menus.

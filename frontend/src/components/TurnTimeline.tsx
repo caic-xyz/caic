@@ -444,7 +444,7 @@ export default function TurnTimeline(props: {
                 <tr>
                   <td>{laneNames[item.lane]}</td>
                   <td class={styles.item} data-align="text">
-                    <button type="button" class={styles.itemLink} onClick={() => activate(item)}>
+                    <button type="button" class={styles.itemLink} tabIndex={-1} onClick={() => activate(item)}>
                       {item.name}
                     </button>
                   </td>

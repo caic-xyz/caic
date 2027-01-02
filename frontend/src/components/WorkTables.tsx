@@ -99,7 +99,13 @@ export function RunsTable(props: {
               <tr data-testid="work-run">
                 <td class={styles.name} data-align="text">
                   <span class={styles.nameContent}>
-                    <a link class={styles.link} href={props.href(run())} title={boundTooltipText(runName(run()))}>
+                    <a
+                      link
+                      class={styles.link}
+                      href={props.href(run())}
+                      tabIndex={-1}
+                      title={boundTooltipText(runName(run()))}
+                    >
                       {runName(run())}
                     </a>
                     <NativeActivityStatus activity={run().activity} settled={props.work.settled} />
@@ -135,6 +141,7 @@ function TurnName(props: { turn: { number: number; prompt?: string }; href: stri
           link
           class={styles.link}
           href={props.href}
+          tabIndex={-1}
           aria-label={`Turn ${props.turn.number} ${props.turn.prompt ?? ""}`.trim()}
           title={boundTooltipText(props.turn.prompt ?? "")}
         >
