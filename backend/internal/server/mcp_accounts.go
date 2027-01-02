@@ -75,7 +75,7 @@ func (s *accountService) list(ctx context.Context) (mcpschema.AccountsOutput, er
 	users := s.store.Users()
 	for i := range users {
 		u := &users[i]
-		out.Accounts = append(out.Accounts, mcpschema.Account{UserID: u.ID, Provider: mcpschema.AccountProvider(u.Provider), ProviderID: u.ProviderID, Username: u.Username, Role: mcpschema.AccountRole(u.Role), Enabled: !u.Disabled})
+		out.Accounts = append(out.Accounts, mcpschema.Account{UserID: u.ID, Provider: mcpschema.AccountProvider(u.Provider), ProviderID: u.ProviderID, GitLabURL: u.GitLabURL, Username: u.Username, Role: mcpschema.AccountRole(u.Role), Enabled: !u.Disabled})
 	}
 	return out, nil
 }

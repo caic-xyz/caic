@@ -42,7 +42,8 @@
 # Optional configuration-owned super administrator for authenticated use.
 # Use github, gitlab, or google plus the provider's stable account ID, not a
 # username, email address, or caic account ID. The matching account may sign in
-# later; signing in first never grants authority. Restart after changing this.
+# later; signing in first never grants authority. A gitlab ID is that of the
+# instance at gitlab.url. Restart after changing this.
 # The application cannot change this role or disable this account.
 # Get a GitHub account ID with:
 #   curl -s https://api.github.com/users/<login> | jq .id
@@ -206,7 +207,8 @@
 [gitlab]
 # GitLab instance for login, merge requests, CI, and webhooks. Empty is
 # gitlab.com. caic supports one: once set, it treats gitlab.com repositories as
-# plain Git remotes.
+# plain Git remotes. Each GitLab account of caic belongs to the instance at this
+# address: after a change, users get new accounts.
 #url = ""  # e.g. "https://gitlab.example.com"
 
 # Shared secret for webhook verification.

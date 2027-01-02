@@ -149,7 +149,7 @@
             "string",
             "null"
           ],
-          "description": "Instance that issued the tokens of a GitLab user."
+          "description": "Instance of a GitLab user, which numbers its own users."
         },
         "id": {
           "type": [

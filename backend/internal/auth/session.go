@@ -76,6 +76,7 @@ type User struct {
 	AccountEpoch int      // invalidates sessions permanently when an account is disabled
 	Provider     Provider // "github" | "gitlab" | "google"
 	ProviderID   string   // provider's stable user ID as string
+	GitLabURL    string   // instance of a GitLab user, set by the Store; ProviderID is unique only within it
 	Username     string
 	AvatarURL    string
 	AccessToken  string    // OAuth access token for provider/forge API calls
@@ -83,6 +84,15 @@ type User struct {
 	TokenExpiry  time.Time // zero value means no expiry
 	CreatedAt    time.Time
 	LastSeenAt   time.Time
+}
+
+// selector returns the provider:account-id of u on a server whose GitLab instance
+// is gitLabURL, or "" for a user of another instance, who cannot sign in there.
+func (u *User) selector(gitLabURL string) string {
+	if u.Provider == ProviderGitLab && u.GitLabURL != gitLabURL {
+		return ""
+	}
+	return string(u.Provider) + ":" + u.ProviderID
 }
 
 // Role identifies effective instance authority. Super administration is derived

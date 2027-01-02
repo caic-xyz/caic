@@ -526,31 +526,64 @@ func TestStore(t *testing.T) {
 				t.Fatalf("permissions = %v", info.Mode().Perm())
 			}
 		})
-		t.Run("GitLab tokens stay with their instance", func(t *testing.T) {
+		t.Run("GitLab accounts stay with their instance", func(t *testing.T) {
 			t.Parallel()
 			p := filepath.Join(t.TempDir(), "users.json")
 			const a, b = "https://a.example.com", "https://b.example.com"
-			s, err := Open(t.Context(), logtest.New(t), p, "", a)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, provider := range []Provider{ProviderGitHub, ProviderGitLab} {
-				if _, err := s.UpsertUser(&User{Provider: provider, ProviderID: "1", AccessToken: "access", RefreshToken: "refresh"}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for _, tc := range []struct {
-				instance string
-				provider Provider
-				kept     bool
-			}{{a, ProviderGitLab, true}, {b, ProviderGitLab, false}, {b, ProviderGitHub, true}} {
-				s, err := Open(t.Context(), logtest.New(t), p, "", tc.instance)
+			open := func(instance string) *Store {
+				s, err := Open(t.Context(), logtest.New(t), p, "gitlab:1", instance)
 				if err != nil {
 					t.Fatal(err)
 				}
-				u, ok := findByProvider(s, tc.provider)
-				if !ok || (u.AccessToken != "") != tc.kept || (u.RefreshToken != "") != tc.kept {
-					t.Errorf("%s user on %s = %+v, %t, want tokens: %t", tc.provider, tc.instance, u, ok, tc.kept)
+				return s
+			}
+			login := func(s *Store, provider Provider) User {
+				u, err := s.UpsertUser(&User{Provider: provider, ProviderID: "1", AccessToken: "access", RefreshToken: "refresh"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return u
+			}
+			s := open(a)
+			gitHub, onA := login(s, ProviderGitHub), login(s, ProviderGitLab)
+			if onA.Role != RoleSuperAdmin {
+				t.Errorf("role on its own instance = %q", onA.Role)
+			}
+			if u, ok := open(a).FindByID(onA.ID); !ok || u.AccessToken == "" || u.Role != RoleSuperAdmin {
+				t.Errorf("after a restart = %+v, want %+v", u, onA)
+			}
+
+			s = open(b)
+			if u, ok := s.FindByID(onA.ID); !ok || u.AccessToken != "" || u.RefreshToken != "" || u.Role != RoleMember {
+				t.Errorf("on another instance = %+v, want a member without tokens", u)
+			}
+			if u, ok := s.FindByID(gitHub.ID); !ok || u.AccessToken == "" {
+				t.Errorf("GitHub user = %+v, want %+v", u, gitHub)
+			}
+			onB := login(s, ProviderGitLab)
+			if onB.ID == onA.ID || onB.Role != RoleSuperAdmin {
+				t.Errorf("same number on another instance = %+v, want a new super administrator", onB)
+			}
+
+			if u := login(open(a), ProviderGitLab); u.ID != onA.ID {
+				t.Errorf("account back on the first instance = %q, want %q", u.ID, onA.ID)
+			}
+		})
+		t.Run("GitLab account without an instance gets the configured one", func(t *testing.T) {
+			t.Parallel()
+			p := filepath.Join(t.TempDir(), "users.json")
+			const released = `{"version":2,"users":[{"id":"usr_a","provider":"gitlab","providerID":"1","username":"a","accessToken":"access","createdAt":1735689600,"lastSeenAt":1738368000}]}`
+			if err := os.WriteFile(p, []byte(released), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// The second store reads what the first one recorded.
+			for _, instance := range []string{"https://a.example.com", "https://b.example.com"} {
+				s, err := Open(t.Context(), logtest.New(t), p, "", instance)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if u, ok := s.FindByID("usr_a"); !ok || u.GitLabURL != "https://a.example.com" || u.AccessToken != "" {
+					t.Errorf("on %s = %+v, want the first instance and no token", instance, u)
 				}
 			}
 		})
@@ -651,7 +684,7 @@ func TestStore(t *testing.T) {
 			if !bytes.Equal(kept, data) {
 				t.Fatalf("failed rewrite changed users.json:\n%s", kept)
 			}
-			if !strings.Contains(logs.String(), `level=WARN msg="cannot rewrite users file in the current version; keeping the old one"`) {
+			if !strings.Contains(logs.String(), `level=WARN msg="cannot save the migrated users file; do not change gitlab.url until a start succeeds without this warning"`) {
 				t.Fatalf("failed rewrite was not reported: %s", logs.String())
 			}
 		})

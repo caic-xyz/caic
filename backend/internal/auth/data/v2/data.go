@@ -30,7 +30,7 @@ type User struct {
 	ProviderID   string      `json:"providerID"`
 	Username     string      `json:"username"`
 	AvatarURL    string      `json:"avatarURL,omitempty"`
-	GitLabURL    string      `json:"gitLabURL,omitempty"` // Instance that issued the tokens of a GitLab user.
+	GitLabURL    string      `json:"gitLabURL,omitempty"` // Instance of a GitLab user, which numbers its own users.
 	AccessToken  string      `json:"accessToken"`
 	RefreshToken string      `json:"refreshToken,omitempty"`
 	TokenExpiry  apidto.Time `json:"tokenExpiry,omitzero"` // Zero means no expiry.

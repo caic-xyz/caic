@@ -56,6 +56,7 @@ type Account struct {
 	UserID     string          `json:"user_id"`
 	Provider   AccountProvider `json:"provider" jsonschema:"enum=github,enum=gitlab,enum=google"`
 	ProviderID string          `json:"provider_id"`
+	GitLabURL  string          `json:"gitlab_url,omitempty"` // Instance of a GitLab account, which numbers its own users.
 	Username   string          `json:"username"`
 	Role       AccountRole     `json:"role" jsonschema:"enum=admin,enum=member,enum=super_admin"`
 	Enabled    bool            `json:"enabled"`
