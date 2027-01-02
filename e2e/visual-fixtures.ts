@@ -1,13 +1,7 @@
 // Deterministic API fixtures and timing rules for documentation resource charts, usage trends, and turns.
 import { reportedUsageCost } from "../frontend/tests/usage";
 import { ok } from "node:assert/strict";
-import type {
-  EventStats,
-  ServerHealth,
-  SystemStatsResp,
-  UsageDashboardResp,
-  UsageDashboardDay,
-} from "../sdk/caic/ts/v2/types.gen";
+import type { EventStats, UsageDashboardResp, UsageDashboardDay } from "../sdk/caic/ts/v2/types.gen";
 
 export const visualEpoch = Date.UTC(2026, 8, 2, 12);
 
@@ -35,22 +29,6 @@ export function visualTurnLengthMs(turn: { startedAt: Date; at: Date; durationMs
   return Math.min(turn.at.getTime() - turn.startedAt.getTime(), turn.durationMs);
 }
 
-/** Server health for the header level badge. The real server samples the host,
- *  so a capture would otherwise record whichever CPU level the machine had. */
-export function serverHealth(): ServerHealth {
-  return {
-    time: new Date(visualEpoch),
-    cpuPerc: 34,
-    cpuCount: 8,
-    memUsed: 568 * 1024 * 1024,
-    memTotal: 2 * 1024 * 1024 * 1024,
-    cpuLevel: "normal",
-    memLevel: "normal",
-    cpuHigh: false,
-    memHigh: false,
-  };
-}
-
 export function resourceHistory(): EventStats[] {
   return Array.from({ length: 24 }, (_, index) => {
     const ts = visualEpoch + index * 5000;
@@ -73,24 +51,6 @@ export function resourceHistory(): EventStats[] {
       diskUsed: 842 * 1024 * 1024,
     };
   });
-}
-
-/** Server statistics for the System page. The real endpoint samples the host,
- *  so a capture would record the machine that rendered it. */
-export function systemStats(): SystemStatsResp {
-  return {
-    samples: resourceHistory().map((sample) => ({
-      time: new Date(sample.ts),
-      cpus: Array.from({ length: 8 }, (_, index) => ({ id: `cpu${index}`, usagePerc: sample.cpuPerc / 8 })),
-      memUsed: sample.memUsed,
-      memTotal: sample.memLimit,
-      memPerc: sample.memPerc,
-      netRx: sample.netRx,
-      netTx: sample.netTx,
-      diskUsed: sample.diskUsed,
-      diskTotal: 20 * 1024 * 1024 * 1024,
-    })),
-  };
 }
 
 export function usageHistory(): UsageDashboardResp {

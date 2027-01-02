@@ -212,7 +212,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	// requests a minute.
 	mcpRateLimiter := ratelimit.New(120, time.Minute, 120)
 	oauthRateLimiter := ratelimit.New(60, time.Minute, 20)
-	systemStats := newSystemStats(ctx, workers, d.TaskMgr.ResourceActivity) //nolint:contextcheck // router context derives from the caller and ends at shutdown
+	systemStats := newSystemStats(ctx, workers, d.SampleSystem, d.TaskMgr.ResourceActivity) //nolint:contextcheck // router context derives from the caller and ends at shutdown
 	update := newServerUpdate()
 
 	usageAPI := &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker, resolver: net.DefaultResolver}
@@ -737,6 +737,7 @@ type Dependencies struct {
 	GoogleOAuth                *oauthclient.ProviderConfig
 	HostPolicy                 *httpserver.HostPolicy
 	UsageFetchers              []usage.ProviderFetcher
+	SampleSystem               SystemSampler // nil samples this machine
 	UsageRollup                *usagedb.Store
 	VoiceBridge                *voicertc.Bridge
 	VoiceGateway               VoiceGatewayConfig

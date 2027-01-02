@@ -414,6 +414,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		GoogleOAuth:                googleOAuth,
 		HostPolicy:                 hostPolicy,
 		UsageFetchers:              fetchers,
+		SampleSystem:               cfg.SampleSystem,
 		UsageRollup:                usageRollup,
 		VoiceBridge:                voiceBridge,
 		VoiceGateway:               cfg.Voice.Gateway,

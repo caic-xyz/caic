@@ -19,5 +19,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `runtime_smoke.go`: Real runtime fixtures for the caic smoke test.
 - `runtime_test.go`: Tests for fake agent, runtime, and repository fixtures used by smoke and e2e tests.
 - `smoke_test.go`: Smoke tests group real md lifecycle, native replay, submodule synchronization, pushes, and container-free helper checks.
+- `system.go`: Fixed machine readings for the fake server, whose header and captures must not show the load of the real host.
 - `usage.go`: Fake usage providers that return canned quota data for smoke and e2e tests.
 - `vnc.go`: Minimal VNC (RFB) server that serves a fake IDE screenshot for e2e

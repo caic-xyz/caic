@@ -50,6 +50,9 @@ type Config struct {
 	// When non-nil, provider auto-detection is skipped entirely.
 	// App owns these fetchers and closes those that implement [io.Closer].
 	UsageFetchers []usage.ProviderFetcher
+
+	// SampleSystem replaces the readings of this machine's resources. nil samples the machine.
+	SampleSystem SystemSampler
 }
 
 // Validate returns an error if the configuration is invalid.

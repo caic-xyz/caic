@@ -139,7 +139,7 @@ func TestSystemStats(t *testing.T) {
 			s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 			var wg sync.WaitGroup
 			wg.Go(func() {
-				s.run(ctx, func() (bool, <-chan struct{}) {
+				s.run(ctx, nil, func() (bool, <-chan struct{}) {
 					activityMu.Lock()
 					defer activityMu.Unlock()
 					return active, changed

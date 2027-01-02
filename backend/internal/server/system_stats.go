@@ -20,6 +20,9 @@ import (
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
+// SystemSampler reads the resources of the machine now.
+type SystemSampler func(ctx context.Context) (v2.SystemSample, error)
+
 type systemStats struct {
 	mu      sync.Mutex
 	samples []v2.SystemSample
@@ -27,9 +30,15 @@ type systemStats struct {
 	changed chan struct{}
 }
 
-func newSystemStats(ctx context.Context, workers *backgroundWorkers, activity func() (bool, <-chan struct{})) *systemStats {
+// newSystemStats samples with sampler, or this machine when it is nil. A
+// sampler needs no CPU baseline, so its first reading is there at once.
+func newSystemStats(ctx context.Context, workers *backgroundWorkers, sampler SystemSampler, activity func() (bool, <-chan struct{})) *systemStats {
 	s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
-	workers.Go(func() { s.run(ctx, activity) })
+	if sampler != nil {
+		sample, err := sampler(ctx)
+		s.record(&sample, err)
+	}
+	workers.Go(func() { s.run(ctx, sampler, activity) })
 	return s
 }
 
@@ -107,11 +116,12 @@ func (s *systemStats) snapshot() v2.SystemStatsResp {
 	return v2.SystemStatsResp{Samples: samples, Error: s.err}
 }
 
-func (s *systemStats) run(ctx context.Context, activity func() (bool, <-chan struct{})) {
-	// Establish a CPU baseline before publishing the first interval.
-	previous, err := cpu.TimesWithContext(ctx, true)
-	if err != nil {
-		s.record(&v2.SystemSample{}, fmt.Errorf("CPU: %w", err))
+func (s *systemStats) run(ctx context.Context, sampler SystemSampler, activity func() (bool, <-chan struct{})) {
+	if sampler == nil {
+		var err error
+		if sampler, err = newHostSampler(ctx); err != nil {
+			s.record(&v2.SystemSample{}, err)
+		}
 	}
 	active, changed := activity()
 	last := time.Now()
@@ -130,8 +140,7 @@ func (s *systemStats) run(ctx context.Context, activity func() (bool, <-chan str
 				continue
 			}
 		case <-timer.C:
-			sample, next, err := readSystemSample(ctx, previous)
-			previous = next
+			sample, err := sampler(ctx)
 			s.record(&sample, err)
 			last = time.Now()
 			first = false
@@ -150,6 +159,19 @@ const (
 	systemIdleInterval   = 30 * time.Second
 	systemHistoryWindow  = 5 * time.Minute
 )
+
+// newHostSampler establishes the CPU baseline of the first interval. The
+// sampler works after an error too: its first reading takes the baseline again.
+func newHostSampler(ctx context.Context) (SystemSampler, error) {
+	previous, err := cpu.TimesWithContext(ctx, true)
+	if err != nil {
+		err = fmt.Errorf("CPU: %w", err)
+	}
+	return func(ctx context.Context) (sample v2.SystemSample, err error) {
+		sample, previous, err = readSystemSample(ctx, previous)
+		return sample, err
+	}, err
+}
 
 func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v2.SystemSample, []cpu.TimesStat, error) {
 	current, err := cpu.TimesWithContext(ctx, true)

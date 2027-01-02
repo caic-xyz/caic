@@ -11,14 +11,11 @@ import type {
   HistoryManifest,
   HistoryStats,
   ImageRefreshStatus,
-  ServerHealth,
   Task,
   UsageResp,
 } from "../sdk/caic/ts/v2/types.gen";
 import {
   resourceHistory,
-  serverHealth,
-  systemStats,
   usageHistory,
   visualEpoch,
   visualPositionTime,
@@ -93,7 +90,6 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     return route.fulfill({ json: status });
   });
   await page.route(apiRoute("/usage/dashboard"), (route) => route.fulfill({ json: toWire(usageHistory()) }));
-  await page.route(apiRoute("/server/system-stats"), (route) => route.fulfill({ json: toWire(systemStats()) }));
   const recordedOrigin = (id: string) => {
     const origin = recordedOrigins.get(id);
     if (origin === undefined) throw new Error(`Visual history loaded before its manifest: ${id}`);
@@ -228,17 +224,14 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   });
   // Preserve real SSE ordering and checkpoints while matching finite fixture
   // bodies and payload-free metadata to the same deterministic raw positions.
-  // The health events are replaced too: the server samples the real host, so a
-  // capture would record whichever CPU level the machine happened to report.
   // The server also tints a provider by the real hour's pricing; the fixed
   // clock is off-peak.
   const fixtures = {
     apiPrefix: API_PREFIX,
     samples: toWire(resourceHistory()) as Wire<EventStats[]>,
-    health: toWire(serverHealth()) as Wire<ServerHealth>,
     stride: visualRecordStrideMs,
   };
-  await page.addInitScript(({ apiPrefix, samples, health, stride }) => {
+  await page.addInitScript(({ apiPrefix, samples, stride }) => {
     type Lifecycle = { recordID: number; index: number; id: string; status: string };
     type History = {
       taskStart: number;
@@ -352,18 +345,12 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           this.addEventListener("message", (event) => {
             const value = JSON.parse(event.data) as {
               kind?: string;
-              health?: unknown;
               usage?: Wire<UsageResp>;
             };
-            if (value.kind === "health") {
-              value.health = health;
-            } else if (value.kind === "usage") {
-              for (const provider of value.usage?.providers ?? []) {
-                if (provider.pricingPhase) provider.pricingPhase = "off-peak";
-                delete provider.pricingTransitionAt;
-              }
-            } else {
-              return;
+            if (value.kind !== "usage") return;
+            for (const provider of value.usage?.providers ?? []) {
+              if (provider.pricingPhase) provider.pricingPhase = "off-peak";
+              delete provider.pricingTransitionAt;
             }
             Object.defineProperty(event, "data", { value: JSON.stringify(value) });
           });
