@@ -271,8 +271,11 @@
 .imageLink {
   display: inline-block;
   max-width: min(100%, 720px);
-  cursor: zoom-in;
   border-radius: var(--radius-md);
+}
+
+.imageLink[data-app-link] {
+  cursor: zoom-in;
 }
 
 .imageLink img {

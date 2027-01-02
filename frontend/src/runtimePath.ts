@@ -146,10 +146,11 @@ export function taskAttachmentURL(taskId: string, location: string, maxDimension
   return `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/attachments/${location.split("/").map(encodeURIComponent).join("/")}${query.size ? `?${query}` : ""}`;
 }
 
-/** Opens prompt images in the document viewer using their resource identity. */
+/** Opens prompt images full screen in the document viewer using their resource identity. */
 export function inputImageViewURL(taskId: string, url: string): string {
   const prefix = `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/attachments/`;
   const query = new URLSearchParams(url.startsWith(prefix) ? { attachment: url.slice(prefix.length) } : { image: url });
+  query.set("fullscreen", "1");
   return `/task/@${encodeURIComponent(taskId)}/view?${query}`;
 }
 

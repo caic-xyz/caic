@@ -7,7 +7,7 @@ import { test, expect, createTaskAPI, waitForTaskState, API_PREFIX, apiRoute } f
 // when we need valid image bytes to send via the API.
 const TINY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQAABjE+ibYAAAAASUVORK5CYII=";
 
-test("UI: a sent image opens in the document pane and survives a reload", async ({ page, api, uniquePrompt }) => {
+test("UI: a sent image opens full screen and survives a reload", async ({ page, api, uniquePrompt }) => {
   const id = await createTaskAPI(api, uniquePrompt("attachment-pane"));
   await waitForTaskState(api, id, "waiting");
   const portrait = await page.evaluate(() => {
@@ -50,7 +50,9 @@ test("UI: a sent image opens in the document pane and survives a reload", async 
   });
   await link.click();
   expect((await previewResponse).headers()["cache-control"]).toBe("private, max-age=2592000, immutable");
-  await expect(page).toHaveURL(new RegExp(`/task/@${id}/view\\?attachment=[1-9][0-9]*%2F[0-9]+%2F[0-9]+$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/task/@${id}/view\\?attachment=[1-9][0-9]*%2F[0-9]+%2F[0-9]+&fullscreen=1$`),
+  );
   const image = page.getByRole("img", { name: "attachment" });
   await expect(image).toBeVisible();
   await expect(image).toHaveJSProperty("naturalWidth", 256);
@@ -61,6 +63,8 @@ test("UI: a sent image opens in the document pane and survives a reload", async 
   await page.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();
   await expect(page.getByRole("img", { name: "attachment" })).toHaveJSProperty("naturalWidth", 320);
   await expect(page.getByRole("img", { name: "attachment" })).toHaveJSProperty("naturalHeight", 1600);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
 
   await api.purgeTask(id);
   await waitForTaskState(api, id, "purged");

@@ -42,7 +42,9 @@ export default function TaskViewHeader(props: {
       if (!isTaskViewEscape(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (fullscreen() && !location.state?.closeOnEscape) {
+      if (fullscreen() && location.state?.escapeBack) {
+        navigate(-1);
+      } else if (fullscreen()) {
         focusAfterFullscreen = true;
         toggleFullscreen();
       } else close();

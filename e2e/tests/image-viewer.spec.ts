@@ -131,10 +131,13 @@ for (const width of [390, 1280]) {
       if (path === "/diagram.png") {
         return route.fulfill({ contentType: "image/png", body: Buffer.from(pngBase64, "base64") });
       }
+      if (path === "/guide.md") {
+        return route.fulfill({ contentType: "text/plain", body: "# Guide\n\n![Doc Diagram](/diagram.png)\n" });
+      }
       return route.continue();
     });
 
-    const id = await createTaskAPI(api, uniquePrompt("Inspect ![Diagram](/diagram.png)"));
+    const id = await createTaskAPI(api, uniquePrompt("Inspect ![Diagram](/diagram.png) and [Guide](/guide.md)"));
     await waitForTaskState(api, id, "waiting");
     await page.goto(`/task/@${id}`);
 
@@ -170,6 +173,29 @@ for (const width of [390, 1280]) {
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
     await expect(pane).toBeHidden();
+
+    // Opening an inline image from a docked Markdown document returns to that
+    // document on a single Escape rather than stepping through a docked image.
+    await page.getByRole("link", { name: "Guide", exact: true }).click();
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fguide.md`);
+    await expect(pane.getByRole("heading", { name: "Guide", exact: true })).toBeVisible();
+    await pane.getByRole("link", { name: "Doc Diagram", exact: true }).click();
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fdiagram.png&fullscreen=1`);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fguide.md`);
+    await expect(pane.getByRole("heading", { name: "Guide", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
+
+    // From a slugged full-screen document URL, opening an inline image and
+    // pressing Escape returns straight to that slugged full-screen document.
+    const sluggedGuide = `/task/@${id}+repo-title/view?path=%2Fguide.md&fullscreen=1`;
+    await page.goto(sluggedGuide);
+    await expect(pane.getByRole("heading", { name: "Guide", exact: true })).toBeVisible();
+    await pane.getByRole("link", { name: "Doc Diagram", exact: true }).click();
+    await expect(page).toHaveURL(`/task/@${id}/view?path=%2Fdiagram.png&fullscreen=1`);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(sluggedGuide);
     expect(errors).toEqual([]);
   });
 }

@@ -167,6 +167,7 @@
   justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
+  cursor: zoom-in;
 }
 
 .queuedImageLink:focus-visible {

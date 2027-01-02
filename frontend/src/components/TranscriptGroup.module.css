@@ -107,6 +107,7 @@
 .userInputImageLink {
   display: block;
   max-width: min(100%, 720px);
+  cursor: zoom-in;
 }
 
 .userInputImageLink:focus-visible {

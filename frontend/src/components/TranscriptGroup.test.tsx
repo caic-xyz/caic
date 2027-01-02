@@ -187,7 +187,7 @@ describe("GroupContent", () => {
     const image = screen.getByRole("img", { name: "attached" });
     expect(image.getAttribute("src")).toBe(`/api/caic/v2/tasks/abc/attachments/${location}?max=480`);
     const link = screen.getByRole("link", { name: "Open attached image" });
-    expect(link.getAttribute("href")).toBe("/task/@abc/view?attachment=2%2F0%2F0");
+    expect(link.getAttribute("href")).toBe("/task/@abc/view?attachment=2%2F0%2F0&fullscreen=1");
   });
 
   it("resolves file URIs and relative paths while preserving web links", () => {

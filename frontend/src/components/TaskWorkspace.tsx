@@ -12,7 +12,21 @@ import {
   type TaskViewNavigationState,
 } from "../taskView";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
+import { taskIdFromParam } from "../taskPath";
 import styles from "./TaskWorkspace.module.css";
+
+function withoutFullscreen(pathname: string, search: string): string {
+  const query = new URLSearchParams(search);
+  query.delete("fullscreen");
+  const rest = query.toString();
+  return rest ? `${pathname}?${rest}` : pathname;
+}
+
+function targetTaskSubview(pathname: string, taskId: string): string | null {
+  const match = /^\/task\/([^/]+)\/([^/]+)/.exec(pathname);
+  if (!match?.[1] || !match[2] || taskIdFromParam(match[1]) !== taskId) return null;
+  return match[2];
+}
 
 export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const location = useLocation<TaskViewNavigationState>();
@@ -51,9 +65,10 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
 
   useBeforeLeave((event) => {
     if (mode() === "closed") origin = typeof event.to === "string" && clicked ? new WeakRef(clicked) : null;
-    // Carry conversation return state into subview navigations: returning to a
-    // full-screen conversation, and dismissing a subview opened directly in
-    // full screen with a single Escape. History traversal keeps its own state.
+    // Carry return state into subview navigations: returning to a full-screen
+    // conversation on close, and stepping back to the previous history entry
+    // on Escape when an in-app link opens another subview directly in full
+    // screen. History traversal keeps its own state.
     if (event.defaultPrevented || typeof event.to !== "string") return;
     const id = view.id();
     if (id === null) return;
@@ -67,10 +82,15 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
       nextState.fullscreenTaskId = id;
       changed = true;
     }
-    if (mode() === "closed" && !state?.closeOnEscape) {
+    if (!state?.escapeBack) {
       const target = new URL(event.to, window.location.origin);
-      if (target.pathname !== location.pathname && target.searchParams.get("fullscreen") === "1") {
-        nextState.closeOnEscape = true;
+      const targetSubview = targetTaskSubview(target.pathname, id);
+      const opensDifferentFullscreen =
+        targetSubview !== null &&
+        target.searchParams.get("fullscreen") === "1" &&
+        withoutFullscreen(target.pathname, target.search) !== withoutFullscreen(location.pathname, location.search);
+      if (opensDifferentFullscreen && (mode() !== "fullscreen" || targetSubview === "view")) {
+        nextState.escapeBack = true;
         changed = true;
       }
     }

@@ -201,15 +201,18 @@ it("accepts immutable image resources and rejects external or alternate endpoint
     url + "/../x",
   ])
     expect(inputImageSource(invalid)).toBeNull();
-  expect(new URL(inputImageViewURL("abc", url), "https://caic.test").searchParams.get("image")).toBe(url);
+  const imageView = new URL(inputImageViewURL("abc", url), "https://caic.test");
+  expect(imageView.searchParams.get("image")).toBe(url);
+  expect(imageView.searchParams.get("fullscreen")).toBe("1");
 });
 
-it("opens conversation images with downscaled pane previews", async () => {
+it("opens conversation images full screen with downscaled pane previews", async () => {
   const { inputImageViewURL, taskAttachmentURL } = await import("./runtimePath");
   const location = "2/0/0";
   const source = `/api/caic/v2/tasks/abc/attachments/${location}`;
   const view = new URL(inputImageViewURL("abc", source), "https://caic.test");
   expect(view.searchParams.get("attachment")).toBe(location);
+  expect(view.searchParams.get("fullscreen")).toBe("1");
   expect(taskAttachmentURL("abc", location, 1280)).toBe(source + "?max=1280");
   expect(taskAttachmentURL("abc", location, null)).toBe(source);
 });
