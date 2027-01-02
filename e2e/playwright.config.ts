@@ -160,7 +160,12 @@ export default defineConfig({
             "--disable-font-subpixel-positioning",
           ],
         }
-      : { executablePath },
+      : {
+          executablePath,
+          // While Chrome animates keyboard scrolling, a busy host can make it
+          // ignore a scroll key, such as End pressed right after a focus change.
+          args: ["--disable-smooth-scrolling"],
+        },
     locale: "en-US",
     timezoneId: "UTC",
     // Retain action logs and console output on failure for
