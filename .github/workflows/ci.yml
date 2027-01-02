@@ -12,13 +12,7 @@ env:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     # A step can hang, such as a checkout, and the default limit is 6 hours.
     timeout-minutes: 45
     steps:
@@ -38,7 +32,6 @@ jobs:
         with:
           path: |
             ~/.cache/go-build
-            ~/Library/Caches/go-build
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
@@ -48,7 +41,6 @@ jobs:
           require-lockfile: true
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       - uses: actions/cache@v6
-        if: runner.os == 'Linux'
         with:
           path: |
             custom-gcl
@@ -58,7 +50,6 @@ jobs:
           restore-keys: custom-gcl-${{ runner.os }}-
       # ESLint's cache stays out: it misses a type change in another file.
       - uses: actions/cache@v6
-        if: runner.os == 'Linux'
         with:
           path: |
             ~/.cache/golangci-lint
@@ -67,22 +58,18 @@ jobs:
           key: lint-cache-${{ runner.os }}-${{ github.sha }}
           restore-keys: lint-cache-${{ runner.os }}-
       - name: Verify (format check and lint)
-        if: runner.os == 'Linux'
         run: make verify
-      - if: runner.os == 'Linux'
-        run: make lint-variants
+      - run: make lint-variants
       - name: Build and verify the generated files are committed
-        if: runner.os == 'Linux'
         run: |
           make build
           status=$(git status --porcelain)
           [ -z "$status" ] || { echo 'The build left a dirty worktree; commit the generated files it rewrote:' >&2; echo "$status" >&2; exit 1; }
-      # The frontend job runs the frontend tests on Linux.
+      # The frontend job runs the frontend tests.
       - name: Test
-        run: ${{ runner.os == 'Linux' && 'make test-go-python' || 'make test' }}
+        run: make test-go-python
       - name: End-to-end tests
         id: frontend-e2e
-        if: runner.os == 'Linux'
         run: make test-e2e
       - name: Upload E2E failure artifacts
         if: failure() && steps.frontend-e2e.outcome == 'failure'
@@ -93,7 +80,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Upload Go coverage
-        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

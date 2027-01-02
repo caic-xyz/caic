@@ -134,7 +134,7 @@ test: frontend-deps
 		'$(PYTHON_TEST)'
 
 # The suites of test without the frontend one, which takes the longest. CI's
-# Linux test job runs it, and its frontend job runs test-frontend.
+# test job runs it, and its frontend job runs test-frontend.
 test-go-python: frontend-deps
 	@./scripts/run-concurrently.sh go,python '$(GO_TEST)' '$(PYTHON_TEST)'
 
