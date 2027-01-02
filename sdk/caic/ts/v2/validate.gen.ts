@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AntigravitySettings, AskOption, AskQuestion, BranchAction, BranchInfo, CILogResp, CIStatus, CPUThrottlePeriod, CPUUsage, CacheMappingResp, CacheSize, CacheSizesResp, CheckConclusion, CheckStatus, ClaudeSettings, CodexSettings, Config, CreateGitHubRepoResp, DiffBaseKind, DiffFileStat, DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository, DshSettings, ErrorCode, ErrorDetails, ErrorResponse, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentSpawn, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, FileDiffResp, Forge, ForgeCheck, ForgePRState, GitHubOrgsResp, GitOperation, GitRepositoryState, Harness, HarnessInfo, HarnessSettings, HistoryActivity, HistoryActivityRun, HistoryAgentUsage, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, HistoryTurnCall, HistoryTurnCallOmission, HistoryTurnEstimate, HistoryTurnOmission, HistoryTurnRow, HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline, HistoryTurnTokens, HistoryTurnTool, ImageConstraints, ImageRefreshState, ImageRefreshStatus, InputImage, LocalUsage, LocalWindow, MetricResource, MetricSeries, MetricsResp, Model, MountMappingResp, OAuthGrantResp, OAuthGrantStatus, OAuthGrantsResp, OpenCodeSettings, PendingInput, PiSettings, Platform, PreferencesResp, ProcessInfo, ProcessListResp, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, RepoBranchesResp, RepoPrefsResp, ResourceLevel, Role, RuntimeInfo, RuntimeInstance, RuntimeSettings, SafetyIssue, ServerHealth, SessionResp, SessionsResp, StatusResp, StreamHeartbeat, SubmoduleDiffStat, SyncResp, SystemSample, SystemStatsResp, TailscaleKeyResp, TailscaleKeySource, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskDiffIndexResp, TaskHandoffResp, TaskHistoryStreamError, TaskInfo, TaskInfoCacheMount, TaskInfoCapability, TaskInfoMount, TaskInfoObservedRuntime, TaskInfoRecorded, TaskInfoRepo, TaskListEvent, TaskListEventKind, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TaskToolInputResp, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UpdateResp, UpdateState, UpdateStatus, UsageDashboardCacheWrite, UsageDashboardCost, UsageDashboardCount, UsageDashboardDay, UsageDashboardHarness, UsageDashboardModel, UsageDashboardRepo, UsageDashboardResp, UsageDashboardTokens, UsageDashboardToolDuration, UsageDashboardToolTiming, UsageResp, UserResp, UserSettings, VersionResp, Warning, WarningCategory, WarningDetail, WebFetchResp, WellKnownCache, WellKnownCachesResp } from "./types.gen";
+import type { AntigravitySettings, AskOption, AskQuestion, BranchAction, BranchInfo, CILogResp, CIStatus, CPUThrottlePeriod, CPUUsage, CacheMappingResp, CacheSize, CacheSizesResp, CheckConclusion, CheckStatus, ClaudeSettings, CodexSettings, Config, CreateGitHubRepoResp, DiffBaseKind, DiffFileStat, DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository, DshSettings, ErrorCode, ErrorDetails, ErrorResponse, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentSpawn, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, FileDiffResp, Forge, ForgeCheck, ForgePRState, GitHubOrgsResp, GitOperation, GitRepositoryState, Harness, HarnessInfo, HarnessSettings, HistoryActivity, HistoryActivityRun, HistoryAgentUsage, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryCostPoint, HistoryCostTimeline, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistorySpan, HistoryStats, HistoryToolTiming, HistoryTurn, HistoryTurnCall, HistoryTurnCallOmission, HistoryTurnCostShare, HistoryTurnEstimate, HistoryTurnOmission, HistoryTurnRow, HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline, HistoryTurnTokens, HistoryTurnTool, ImageConstraints, ImageRefreshState, ImageRefreshStatus, InputImage, LocalUsage, LocalWindow, MetricResource, MetricSeries, MetricsResp, Model, MountMappingResp, OAuthGrantResp, OAuthGrantStatus, OAuthGrantsResp, OpenCodeSettings, PendingInput, PiSettings, Platform, PreferencesResp, ProcessInfo, ProcessListResp, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, RepoBranchesResp, RepoPrefsResp, ResourceLevel, Role, RuntimeInfo, RuntimeInstance, RuntimeSettings, SafetyIssue, ServerHealth, SessionResp, SessionsResp, StatusResp, StreamHeartbeat, SubmoduleDiffStat, SyncResp, SystemSample, SystemStatsResp, TailscaleKeyResp, TailscaleKeySource, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskDiffIndexResp, TaskHandoffResp, TaskHistoryStreamError, TaskInfo, TaskInfoCacheMount, TaskInfoCapability, TaskInfoMount, TaskInfoObservedRuntime, TaskInfoRecorded, TaskInfoRepo, TaskListEvent, TaskListEventKind, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TaskToolInputResp, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UpdateResp, UpdateState, UpdateStatus, UsageDashboardCacheWrite, UsageDashboardCost, UsageDashboardCount, UsageDashboardDay, UsageDashboardHarness, UsageDashboardModel, UsageDashboardRepo, UsageDashboardResp, UsageDashboardTokens, UsageDashboardToolDuration, UsageDashboardToolTiming, UsageResp, UserResp, UserSettings, VersionResp, Warning, WarningCategory, WarningDetail, WebFetchResp, WellKnownCache, WellKnownCachesResp } from "./types.gen";
 
 // ---- helpers ----
 
@@ -2290,6 +2290,16 @@ export function validateHistoryRoute(raw: ValidatorInput): HistoryRoute {
   };
 }
 
+export function validateHistorySpan(raw: ValidatorInput): HistorySpan {
+  const obj = asObject(raw, "HistorySpan");
+  if (!Object.prototype.hasOwnProperty.call(obj, "startedAt")) throw new TypeError("missing required field: HistorySpan.startedAt");
+  if (!Object.prototype.hasOwnProperty.call(obj, "endedAt")) throw new TypeError("missing required field: HistorySpan.endedAt");
+  return {
+    startedAt: asTime(obj["startedAt"], "HistorySpan.startedAt"),
+    endedAt: asTime(obj["endedAt"], "HistorySpan.endedAt"),
+  };
+}
+
 export function validateHistoryTurnRow(raw: ValidatorInput): HistoryTurnRow {
   const obj = asObject(raw, "HistoryTurnRow");
   return {
@@ -2317,6 +2327,7 @@ export function validateHistoryTurn(raw: ValidatorInput): HistoryTurn {
     index: asNumber(obj["index"], "HistoryTurn.index"),
     number: asNumber(obj["number"], "HistoryTurn.number"),
     sectionID: asString(obj["sectionID"], "HistoryTurn.sectionID"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "prompt") ? { prompt: asString(obj["prompt"], "HistoryTurn.prompt") } : {}),
     startedAt: asTime(obj["startedAt"], "HistoryTurn.startedAt"),
     at: asTime(obj["at"], "HistoryTurn.at"),
     model: asString(obj["model"], "HistoryTurn.model"),
@@ -2325,6 +2336,7 @@ export function validateHistoryTurn(raw: ValidatorInput): HistoryTurn {
     durationMs: asNumber(obj["durationMs"], "HistoryTurn.durationMs"),
     durationAPIMs: asNumber(obj["durationAPIMs"], "HistoryTurn.durationAPIMs"),
     ...(Object.prototype.hasOwnProperty.call(obj, "askMs") ? { askMs: asNumber(obj["askMs"], "HistoryTurn.askMs") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "asks") ? { asks: validateArray(obj["asks"], "HistoryTurn.asks", (v) => validateHistorySpan(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "waitInput") ? { waitInput: validateHistoryPosition(obj["waitInput"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "waitMs") ? { waitMs: asNumber(obj["waitMs"], "HistoryTurn.waitMs") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "changeStat") ? { changeStat: validateEventChangeStat(obj["changeStat"]) } : {}),
@@ -2342,8 +2354,10 @@ export function validateHistoryRunningTurn(raw: ValidatorInput): HistoryRunningT
   return {
     number: asNumber(obj["number"], "HistoryRunningTurn.number"),
     sectionID: asString(obj["sectionID"], "HistoryRunningTurn.sectionID"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "prompt") ? { prompt: asString(obj["prompt"], "HistoryRunningTurn.prompt") } : {}),
     startedAt: asTime(obj["startedAt"], "HistoryRunningTurn.startedAt"),
     ...(Object.prototype.hasOwnProperty.call(obj, "askMs") ? { askMs: asNumber(obj["askMs"], "HistoryRunningTurn.askMs") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "asks") ? { asks: validateArray(obj["asks"], "HistoryRunningTurn.asks", (v) => validateHistorySpan(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "askingSince") ? { askingSince: asTime(obj["askingSince"], "HistoryRunningTurn.askingSince") } : {}),
   };
 }
@@ -2475,6 +2489,40 @@ export function validateHistoryTurnEstimate(raw: ValidatorInput): HistoryTurnEst
     ...(Object.prototype.hasOwnProperty.call(obj, "model") ? { model: asString(obj["model"], "HistoryTurnEstimate.model") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "cost") ? { cost: validateEventCost(obj["cost"]) } : {}),
     totalUSD: asNumber(obj["totalUSD"], "HistoryTurnEstimate.totalUSD"),
+  };
+}
+
+export function validateHistoryTurnCostShare(raw: ValidatorInput): HistoryTurnCostShare {
+  const obj = asObject(raw, "HistoryTurnCostShare");
+  if (!Object.prototype.hasOwnProperty.call(obj, "recordID")) throw new TypeError("missing required field: HistoryTurnCostShare.recordID");
+  if (!Object.prototype.hasOwnProperty.call(obj, "index")) throw new TypeError("missing required field: HistoryTurnCostShare.index");
+  if (!Object.prototype.hasOwnProperty.call(obj, "rootUSD")) throw new TypeError("missing required field: HistoryTurnCostShare.rootUSD");
+  return {
+    recordID: asNumber(obj["recordID"], "HistoryTurnCostShare.recordID"),
+    index: asNumber(obj["index"], "HistoryTurnCostShare.index"),
+    rootUSD: asNumber(obj["rootUSD"], "HistoryTurnCostShare.rootUSD"),
+  };
+}
+
+export function validateHistoryCostPoint(raw: ValidatorInput): HistoryCostPoint {
+  const obj = asObject(raw, "HistoryCostPoint");
+  if (!Object.prototype.hasOwnProperty.call(obj, "at")) throw new TypeError("missing required field: HistoryCostPoint.at");
+  if (!Object.prototype.hasOwnProperty.call(obj, "rootUSD")) throw new TypeError("missing required field: HistoryCostPoint.rootUSD");
+  if (!Object.prototype.hasOwnProperty.call(obj, "agentUSD")) throw new TypeError("missing required field: HistoryCostPoint.agentUSD");
+  return {
+    at: asTime(obj["at"], "HistoryCostPoint.at"),
+    rootUSD: asNumber(obj["rootUSD"], "HistoryCostPoint.rootUSD"),
+    agentUSD: asNumber(obj["agentUSD"], "HistoryCostPoint.agentUSD"),
+  };
+}
+
+export function validateHistoryCostTimeline(raw: ValidatorInput): HistoryCostTimeline {
+  const obj = asObject(raw, "HistoryCostTimeline");
+  if (!Object.prototype.hasOwnProperty.call(obj, "turns")) throw new TypeError("missing required field: HistoryCostTimeline.turns");
+  if (!Object.prototype.hasOwnProperty.call(obj, "points")) throw new TypeError("missing required field: HistoryCostTimeline.points");
+  return {
+    turns: validateArray(obj["turns"], "HistoryCostTimeline.turns", (v) => validateHistoryTurnCostShare(v)),
+    points: validateArray(obj["points"], "HistoryCostTimeline.points", (v) => validateHistoryCostPoint(v)),
   };
 }
 

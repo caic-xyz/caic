@@ -5416,6 +5416,34 @@ public struct HistoryRoute: Codable {
     }
 }
 
+/// HistorySpan is a period of wall-clock time.
+public struct HistorySpan: Codable {
+    public let startedAt: Date
+    public let endedAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case startedAt
+        case endedAt
+    }
+
+    public init(startedAt: Date, endedAt: Date) {
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
+        self.endedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .endedAt))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
+        try c.encode(self.endedAt.apiSeconds, forKey: .endedAt)
+    }
+}
+
 /// HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
 /// which is At minus DurationMS but not before the previous turn's At, until the
 /// next turn's start. The task's work time is the sum over its turns of
@@ -5470,20 +5498,25 @@ public struct HistoryTurnRow: Codable {
 /// prompt or activity starts at its result. At is the result. DurationMS is the
 /// harness-reported turn duration, else the time from StartedAt to At, as in
 /// the task's turn metrics. AskMS is the part of DurationMS that the turn spent
-/// only waiting for the user's answers: a root question is open, from its ask
-/// to its answer or the result, and no other tool call, subagent, or background
-/// command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
-/// WaitInput, which starts the next turn.
+/// only waiting for the user's answers: a root question is open, from its ask to
+/// its answer or the result, and no other tool call, subagent, or background
+/// command runs, watches aside. Asks holds these waits in order, and those
+/// before a harness exit, which a harness-reported duration and AskMS leave out.
+/// The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to
+/// the prompt at WaitInput, which starts the next turn.
 /// Effort is the root reasoning effort reported by the last init.
 /// ContextTokens is the root context size when the turn ended, as the task's
 /// context meter measures it: the native occupancy when the harness reports it,
 /// else the input context of the last root API call. Zero means unknown.
+/// Prompt is the start of the root prompt that started the turn, on one line and
+/// cut with "…". It is empty when the harness started the turn.
 /// Row places the turn, and the background work and idle time around it.
 public struct HistoryTurn: Codable {
     public let recordID: Int
     public let index: Int
     public let number: Int
     public let sectionID: String
+    public let prompt: String?
     public let startedAt: Date
     public let at: Date
     public let model: String
@@ -5492,6 +5525,7 @@ public struct HistoryTurn: Codable {
     public let durationMs: Int
     public let durationAPIMs: Int
     public let askMs: Int?
+    public let asks: [HistorySpan]?
     public let waitInput: HistoryPosition?
     public let waitMs: Int?
     public let changeStat: EventChangeStat?
@@ -5504,6 +5538,7 @@ public struct HistoryTurn: Codable {
         case index
         case number
         case sectionID
+        case prompt
         case startedAt
         case at
         case model
@@ -5512,6 +5547,7 @@ public struct HistoryTurn: Codable {
         case durationMs
         case durationAPIMs
         case askMs
+        case asks
         case waitInput
         case waitMs
         case changeStat
@@ -5520,11 +5556,12 @@ public struct HistoryTurn: Codable {
         case row
     }
 
-    public init(recordID: Int, index: Int, number: Int, sectionID: String, startedAt: Date, at: Date, model: String, effort: String? = nil, usage: EventUsage, durationMs: Int, durationAPIMs: Int, askMs: Int? = nil, waitInput: HistoryPosition? = nil, waitMs: Int? = nil, changeStat: EventChangeStat? = nil, cost: EventCost? = nil, contextTokens: Int? = nil, row: HistoryTurnRow) {
+    public init(recordID: Int, index: Int, number: Int, sectionID: String, prompt: String? = nil, startedAt: Date, at: Date, model: String, effort: String? = nil, usage: EventUsage, durationMs: Int, durationAPIMs: Int, askMs: Int? = nil, asks: [HistorySpan]? = nil, waitInput: HistoryPosition? = nil, waitMs: Int? = nil, changeStat: EventChangeStat? = nil, cost: EventCost? = nil, contextTokens: Int? = nil, row: HistoryTurnRow) {
         self.recordID = recordID
         self.index = index
         self.number = number
         self.sectionID = sectionID
+        self.prompt = prompt
         self.startedAt = startedAt
         self.at = at
         self.model = model
@@ -5533,6 +5570,7 @@ public struct HistoryTurn: Codable {
         self.durationMs = durationMs
         self.durationAPIMs = durationAPIMs
         self.askMs = askMs
+        self.asks = asks
         self.waitInput = waitInput
         self.waitMs = waitMs
         self.changeStat = changeStat
@@ -5547,6 +5585,7 @@ public struct HistoryTurn: Codable {
         self.index = try c.decode(Int.self, forKey: .index)
         self.number = try c.decode(Int.self, forKey: .number)
         self.sectionID = try c.decode(String.self, forKey: .sectionID)
+        self.prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
         self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
         self.at = Date(apiSeconds: try c.decode(Double.self, forKey: .at))
         self.model = try c.decode(String.self, forKey: .model)
@@ -5555,6 +5594,7 @@ public struct HistoryTurn: Codable {
         self.durationMs = try c.decode(Int.self, forKey: .durationMs)
         self.durationAPIMs = try c.decode(Int.self, forKey: .durationAPIMs)
         self.askMs = try c.decodeIfPresent(Int.self, forKey: .askMs)
+        self.asks = try c.decodeIfPresent([HistorySpan].self, forKey: .asks)
         self.waitInput = try c.decodeIfPresent(HistoryPosition.self, forKey: .waitInput)
         self.waitMs = try c.decodeIfPresent(Int.self, forKey: .waitMs)
         self.changeStat = try c.decodeIfPresent(EventChangeStat.self, forKey: .changeStat)
@@ -5569,6 +5609,7 @@ public struct HistoryTurn: Codable {
         try c.encode(self.index, forKey: .index)
         try c.encode(self.number, forKey: .number)
         try c.encode(self.sectionID, forKey: .sectionID)
+        try c.encodeIfPresent(self.prompt, forKey: .prompt)
         try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
         try c.encode(self.at.apiSeconds, forKey: .at)
         try c.encode(self.model, forKey: .model)
@@ -5577,6 +5618,7 @@ public struct HistoryTurn: Codable {
         try c.encode(self.durationMs, forKey: .durationMs)
         try c.encode(self.durationAPIMs, forKey: .durationAPIMs)
         try c.encodeIfPresent(self.askMs, forKey: .askMs)
+        try c.encodeIfPresent(self.asks, forKey: .asks)
         try c.encodeIfPresent(self.waitInput, forKey: .waitInput)
         try c.encodeIfPresent(self.waitMs, forKey: .waitMs)
         try c.encodeIfPresent(self.changeStat, forKey: .changeStat)
@@ -5588,34 +5630,41 @@ public struct HistoryTurn: Codable {
 
 /// HistoryRunningTurn is the root turn in progress: a root prompt or root
 /// activity started it, and no root result has ended it yet. Number is one past
-/// the last completed `HistoryTurn`, and StartedAt follows the `HistoryTurn` rules,
-/// so the turn keeps both when it completes. SectionID is the context it runs
-/// in; compaction can move it to a later one. A turn stops running when the
-/// harness process exits without ending it: the turn does not complete, and a
-/// later root prompt or activity resumes it from the same start. AskMS is the
-/// time the turn has only waited for the user's answers so far, as in
-/// `HistoryTurn`. AskingSince is when the current such wait started, absent when
-/// no question is open or other work runs; AskMS excludes that wait.
+/// the last completed `HistoryTurn`, and StartedAt and Prompt follow the
+/// `HistoryTurn` rules, so the turn keeps all three when it completes. SectionID
+/// is the context it runs in; compaction can move it to a later one. A turn stops
+/// running when the harness process exits without ending it: the turn does not
+/// complete, and a later root prompt or activity resumes it from the same start.
+/// AskMS is the time the turn has only waited for the user's answers so far, and
+/// Asks holds these waits, as in `HistoryTurn`. AskingSince is when the current
+/// such wait started, absent when no question is open or other work runs; AskMS
+/// and Asks exclude that wait.
 public struct HistoryRunningTurn: Codable {
     public let number: Int
     public let sectionID: String
+    public let prompt: String?
     public let startedAt: Date
     public let askMs: Int?
+    public let asks: [HistorySpan]?
     public let askingSince: Date?
 
     private enum CodingKeys: String, CodingKey {
         case number
         case sectionID
+        case prompt
         case startedAt
         case askMs
+        case asks
         case askingSince
     }
 
-    public init(number: Int, sectionID: String, startedAt: Date, askMs: Int? = nil, askingSince: Date? = nil) {
+    public init(number: Int, sectionID: String, prompt: String? = nil, startedAt: Date, askMs: Int? = nil, asks: [HistorySpan]? = nil, askingSince: Date? = nil) {
         self.number = number
         self.sectionID = sectionID
+        self.prompt = prompt
         self.startedAt = startedAt
         self.askMs = askMs
+        self.asks = asks
         self.askingSince = askingSince
     }
 
@@ -5623,8 +5672,10 @@ public struct HistoryRunningTurn: Codable {
         let c = try decoder.container(keyedBy: Self.CodingKeys.self)
         self.number = try c.decode(Int.self, forKey: .number)
         self.sectionID = try c.decode(String.self, forKey: .sectionID)
+        self.prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
         self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
         self.askMs = try c.decodeIfPresent(Int.self, forKey: .askMs)
+        self.asks = try c.decodeIfPresent([HistorySpan].self, forKey: .asks)
         self.askingSince = try c.decodeIfPresent(Double.self, forKey: .askingSince).map { Date(apiSeconds: $0) }
     }
 
@@ -5632,8 +5683,10 @@ public struct HistoryRunningTurn: Codable {
         var c = encoder.container(keyedBy: Self.CodingKeys.self)
         try c.encode(self.number, forKey: .number)
         try c.encode(self.sectionID, forKey: .sectionID)
+        try c.encodeIfPresent(self.prompt, forKey: .prompt)
         try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
         try c.encodeIfPresent(self.askMs, forKey: .askMs)
+        try c.encodeIfPresent(self.asks, forKey: .asks)
         try c.encodeIfPresent(self.askingSince.map { $0.apiSeconds }, forKey: .askingSince)
     }
 }
@@ -6033,6 +6086,73 @@ public struct HistoryTurnEstimate: Codable {
         self.model = model
         self.cost = cost
         self.totalUSD = totalUSD
+    }
+}
+
+/// HistoryTurnCostShare is the cost of one turn's own calls, without those of the
+/// subagents that ran until its end. Its position is that of the `HistoryTurn`.
+public struct HistoryTurnCostShare: Codable {
+    public let recordID: Int
+    public let index: Int
+    public let rootUSD: Double
+
+    public init(recordID: Int, index: Int, rootUSD: Double) {
+        self.recordID = recordID
+        self.index = index
+        self.rootUSD = rootUSD
+    }
+}
+
+/// HistoryCostPoint is what the root agent and its subagents had cost at a time.
+public struct HistoryCostPoint: Codable {
+    public let at: Date
+    public let rootUSD: Double
+    public let agentUSD: Double
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case rootUSD
+        case agentUSD
+    }
+
+    public init(at: Date, rootUSD: Double, agentUSD: Double) {
+        self.at = at
+        self.rootUSD = rootUSD
+        self.agentUSD = agentUSD
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.at = Date(apiSeconds: try c.decode(Double.self, forKey: .at))
+        self.rootUSD = try c.decode(Double.self, forKey: .rootUSD)
+        self.agentUSD = try c.decode(Double.self, forKey: .agentUSD)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.at.apiSeconds, forKey: .at)
+        try c.encode(self.rootUSD, forKey: .rootUSD)
+        try c.encode(self.agentUSD, forKey: .agentUSD)
+    }
+}
+
+/// HistoryCostTimeline is the task's cost over time, split between the root agent
+/// and its subagents. A harness such as Claude Code reports a turn's cost with
+/// that of the subagents that ran until its end, so the server splits it: calls
+/// with complete token counts cost their price, and the rest of the turn's cost
+/// belongs to the other calls.
+///
+/// Turns holds the root agent's share of each completed turn whose cost is known;
+/// subagents spent the rest. Points holds at most 501 running totals in time
+/// order, and is empty while no cost is known. Calls that no result covers yet
+/// count at their price.
+public struct HistoryCostTimeline: Codable {
+    public let turns: [HistoryTurnCostShare]
+    public let points: [HistoryCostPoint]
+
+    public init(turns: [HistoryTurnCostShare], points: [HistoryCostPoint]) {
+        self.turns = turns
+        self.points = points
     }
 }
 

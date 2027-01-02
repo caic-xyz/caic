@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/maruel/apisdkgen/apidto"
 )
@@ -14,8 +15,9 @@ import (
 // its current state, and the task details show every past one.
 type workClock struct {
 	work       task.Work
-	asking     time.Time // Start of the running turn's wait for an answer.
-	background []span    // The last one is open while its end is 0.
+	asking     time.Time        // Start of the pending turn's wait for an answer.
+	asks       []v2.HistorySpan // The pending turn's finished waits.
+	background []span           // The last one is open while its end is 0.
 }
 
 // observe folds one raw message and reports whether a span or a wait changed.
@@ -26,6 +28,9 @@ func (c *workClock) observe(msg agent.Message, at time.Time) bool {
 	}
 	_, asking := c.work.Metrics.Asked()
 	changed := !asking.Equal(c.asking)
+	if changed && !c.asking.IsZero() && at.After(c.asking) {
+		c.asks = append(c.asks, v2.HistorySpan{StartedAt: apidto.FromTime(c.asking.UTC()), EndedAt: apidto.FromTime(at.UTC())})
+	}
 	c.asking = asking
 	ts := at.UnixMilli()
 	if at.IsZero() || ts <= 0 {

@@ -494,24 +494,13 @@ func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, th
 // can follow the turn. API calls come from the compact pricing journal, priced
 // with pricer when the harness does not report their cost.
 func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pricer usage.ModelPricer) (v2.HistoryTurnTimeline, error) {
-	if err := s.lock(ctx); err != nil {
-		return v2.HistoryTurnTimeline{}, err
-	}
-	if s.err != nil {
-		err := s.err
-		s.unlock()
+	if err := s.lockJournal(ctx); err != nil {
 		return v2.HistoryTurnTimeline{}, err
 	}
 	// The lifecycle index and the projected prefix advance together under the
 	// lock, so the running turn's records end at this prefix.
 	snap := Snapshot{Through: s.through, MetadataRevision: s.sections.revision}
 	b, err := newTurnBuilder(&s.sections, snap.Through, number)
-	if err == nil {
-		err = s.journal.writer.Flush()
-		if err != nil {
-			s.err = err
-		}
-	}
 	end := s.journal.end
 	s.unlock()
 	if err != nil {
@@ -540,12 +529,7 @@ func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pr
 // prefix, ordered by subagent ID, then by run. It reads the compact pricing
 // journal, not the transcript. [v2.HistoryAgentUsage] documents the totals.
 func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2.HistoryAgentUsage, error) {
-	if err := s.lock(ctx); err != nil {
-		return nil, err
-	}
-	if s.err != nil {
-		err := s.err
-		s.unlock()
+	if err := s.lockJournal(ctx); err != nil {
 		return nil, err
 	}
 	b := agentUsageBuilder{runs: make(map[string][]v2.HistoryActivityRun, len(s.sections.activities)), totals: map[agentRunKey]*v2.HistoryAgentUsage{}}
@@ -558,11 +542,6 @@ func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2
 		return []v2.HistoryAgentUsage{}, nil
 	}
 	b.routes, b.pending = s.sections.ownership()
-	if err := s.journal.writer.Flush(); err != nil {
-		s.err = err
-		s.unlock()
-		return nil, err
-	}
 	end, through := s.journal.end, s.through
 	s.unlock()
 
@@ -605,6 +584,32 @@ func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2
 	return out, nil
 }
 
+// CostTimeline splits the task's cost through the projected prefix.
+// [v2.HistoryCostTimeline] documents the split.
+func (s *Source) CostTimeline(ctx context.Context, pricer usage.ModelPricer) (v2.HistoryCostTimeline, error) {
+	if err := s.lockJournal(ctx); err != nil {
+		return v2.HistoryCostTimeline{}, err
+	}
+	end, through := s.journal.end, s.through
+	s.unlock()
+
+	b := costTimelineBuilder{
+		tracker: task.CostTracker{Harness: s.cursor.Harness, Model: s.cursor.RequestedModel},
+		pricer:  pricer,
+		calls:   callFold{latest: map[v2.EventMessageSource]int{}},
+		turns:   []v2.HistoryTurnCostShare{},
+	}
+	for fact, err := range s.journal.facts(ctx, 0, end, through) {
+		if err != nil {
+			return v2.HistoryCostTimeline{}, err
+		}
+		if err := b.observe(&fact); err != nil {
+			return v2.HistoryCostTimeline{}, err
+		}
+	}
+	return b.timeline(), nil
+}
+
 func (s *Source) lock(ctx context.Context) error {
 	select {
 	case s.gate <- struct{}{}:
@@ -612,6 +617,23 @@ func (s *Source) lock(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// lockJournal locks s with its journal flushed, so that readers of the journal
+// file see every fact through the projected prefix. The caller unlocks, unless
+// it fails.
+func (s *Source) lockJournal(ctx context.Context) error {
+	if err := s.lock(ctx); err != nil {
+		return err
+	}
+	if s.err == nil {
+		s.err = s.journal.writer.Flush()
+	}
+	if s.err != nil {
+		defer s.unlock()
+		return s.err
+	}
+	return nil
 }
 
 func (s *Source) unlock() { <-s.gate }

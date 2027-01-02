@@ -629,6 +629,10 @@ public final class ApiClient {
     public func getHistoryCosts(id: String, generation: String, through: String) async throws -> [HistoryTurnEstimate] {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/history/costs?generation=\(generation.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")&through=\(through.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
     }
+    /// Returns the task's cost over time, split between the root agent and its subagents. It is mutable: running work adds cost, and estimates follow current prices. An optional generation must match the manifest bootstrap.
+    public func getHistoryCostTimeline(id: String, generation: String) async throws -> HistoryCostTimeline {
+        try await request("GET", path: "/api/caic/v2/tasks/\(id)/history/costs/timeline?generation=\(generation.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
+    }
     /// Returns the token and cost totals of each subagent run, for the runs whose harness attributes usage to them. It is mutable: a running subagent adds calls, and cost estimates follow current prices. An optional generation must match the manifest bootstrap.
     public func getHistoryAgentUsage(id: String, generation: String) async throws -> [HistoryAgentUsage] {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/history/agents?generation=\(generation.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")

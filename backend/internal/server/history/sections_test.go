@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"reflect"
 	"slices"
@@ -107,7 +108,7 @@ func TestSectionIndex(t *testing.T) {
 		s := newSectionIndex()
 		child := v2.EventMessageSource{AgentID: "child"}
 		input := func(ts int64) v2.EventMessage {
-			return v2.EventMessage{Kind: v2.EventKindUserInput, Ts: ts, UserInput: &v2.Prompt{Text: "prompt"}}
+			return v2.EventMessage{Kind: v2.EventKindUserInput, Ts: ts, UserInput: &v2.Prompt{Text: fmt.Sprintf("prompt\n at %d", ts)}}
 		}
 		failed := func(ts int64) v2.EventMessage {
 			return v2.EventMessage{Kind: v2.EventKindSystem, Ts: ts, System: &v2.EventSystem{Subtype: v2.EventSystemSubtypeInputDeliveryFailed}}
@@ -163,19 +164,20 @@ func TestSectionIndex(t *testing.T) {
 			section        string
 			started, ended int64
 			effort         string
+			prompt         string
 		}
 		got := make([]turn, 0, len(metadata.Turns))
 		for _, tr := range metadata.Turns {
-			got = append(got, turn{tr.Number, tr.SectionID, tr.StartedAt.UnixMilli(), tr.At.UnixMilli(), tr.Effort})
+			got = append(got, turn{tr.Number, tr.SectionID, tr.StartedAt.UnixMilli(), tr.At.UnixMilli(), tr.Effort, tr.Prompt})
 		}
 		want := []turn{
-			{1, "1", 1000, 2000, "high"},
-			{2, "2", 3000, 4000, "high"},
-			{3, "2", 4600, 5000, "high"},
-			{4, "3", 7000, 7000, ""},
-			{5, "3", 9000, 10000, ""},
-			{6, "3", 11000, 12000, ""},
-			{7, "3", 13000, 14000, ""},
+			{1, "1", 1000, 2000, "high", "prompt at 1000"},
+			{2, "2", 3000, 4000, "high", "prompt at 3000"},
+			{3, "2", 4600, 5000, "high", ""},
+			{4, "3", 7000, 7000, "", ""},
+			{5, "3", 9000, 10000, "", "prompt at 9000"},
+			{6, "3", 11000, 12000, "", "prompt at 11000"},
+			{7, "3", 13000, 14000, "", ""},
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("turns = %+v, want %+v", got, want)
@@ -194,6 +196,20 @@ func TestSectionIndex(t *testing.T) {
 			}
 			if tr.WaitMS == nil || *tr.WaitMS != w.ms || tr.WaitInput == nil || tr.WaitInput.RecordID != w.record {
 				t.Errorf("turn %d wait = %v at %v, want %dms at record %d", tr.Number, tr.WaitMS, tr.WaitInput, w.ms, w.record)
+			}
+		}
+	})
+	t.Run("prompt starts fit one bounded line", func(t *testing.T) {
+		t.Parallel()
+		for _, c := range []struct{ text, want string }{
+			{" \n", ""},
+			{"  fix\n\n the   build ", "fix the build"},
+			{strings.Repeat("é", 80), strings.Repeat("é", 80)},
+			{strings.Repeat("é", 81), strings.Repeat("é", 79) + "…"},
+			{strings.Repeat("a", 78) + " bc", strings.Repeat("a", 78) + "…"},
+		} {
+			if got := promptStart(c.text); got != c.want {
+				t.Errorf("promptStart(%q) = %q, want %q", c.text, got, c.want)
 			}
 		}
 	})

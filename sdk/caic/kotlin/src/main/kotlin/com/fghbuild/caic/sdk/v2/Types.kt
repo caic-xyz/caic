@@ -4219,6 +4219,10 @@ data class HistoryRoute(
     @SerialName("agentID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val agentID: String? = null,
 )
 
+/** HistorySpan is a period of wall-clock time. */
+@Serializable
+data class HistorySpan(val startedAt: Instant, val endedAt: Instant)
+
 /**
  * HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
  * which is At minus DurationMS but not before the previous turn's At, until the
@@ -4253,14 +4257,18 @@ data class HistoryTurnRow(
  * prompt or activity starts at its result. At is the result. DurationMS is the
  * harness-reported turn duration, else the time from StartedAt to At, as in
  * the task's turn metrics. AskMS is the part of DurationMS that the turn spent
- * only waiting for the user's answers: a root question is open, from its ask
- * to its answer or the result, and no other tool call, subagent, or background
- * command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
- * WaitInput, which starts the next turn.
+ * only waiting for the user's answers: a root question is open, from its ask to
+ * its answer or the result, and no other tool call, subagent, or background
+ * command runs, watches aside. Asks holds these waits in order, and those
+ * before a harness exit, which a harness-reported duration and AskMS leave out.
+ * The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to
+ * the prompt at WaitInput, which starts the next turn.
  * Effort is the root reasoning effort reported by the last init.
  * ContextTokens is the root context size when the turn ended, as the task's
  * context meter measures it: the native occupancy when the harness reports it,
  * else the input context of the last root API call. Zero means unknown.
+ * Prompt is the start of the root prompt that started the turn, on one line and
+ * cut with "…". It is empty when the harness started the turn.
  * Row places the turn, and the background work and idle time around it.
  */
 @Serializable
@@ -4269,6 +4277,7 @@ data class HistoryTurn(
     val index: Long,
     val number: Int,
     @SerialName("sectionID") val sectionID: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prompt: String? = null,
     val startedAt: Instant,
     val at: Instant,
     val model: String,
@@ -4277,6 +4286,7 @@ data class HistoryTurn(
     val durationMs: Long,
     @SerialName("durationAPIMs") val durationAPIMs: Long,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val askMs: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val asks: List<HistorySpan>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val waitInput: HistoryPosition? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val waitMs: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val changeStat: EventChangeStat? = null,
@@ -4288,21 +4298,24 @@ data class HistoryTurn(
 /**
  * HistoryRunningTurn is the root turn in progress: a root prompt or root
  * activity started it, and no root result has ended it yet. Number is one past
- * the last completed `HistoryTurn`, and StartedAt follows the `HistoryTurn` rules,
- * so the turn keeps both when it completes. SectionID is the context it runs
- * in; compaction can move it to a later one. A turn stops running when the
- * harness process exits without ending it: the turn does not complete, and a
- * later root prompt or activity resumes it from the same start. AskMS is the
- * time the turn has only waited for the user's answers so far, as in
- * `HistoryTurn`. AskingSince is when the current such wait started, absent when
- * no question is open or other work runs; AskMS excludes that wait.
+ * the last completed `HistoryTurn`, and StartedAt and Prompt follow the
+ * `HistoryTurn` rules, so the turn keeps all three when it completes. SectionID
+ * is the context it runs in; compaction can move it to a later one. A turn stops
+ * running when the harness process exits without ending it: the turn does not
+ * complete, and a later root prompt or activity resumes it from the same start.
+ * AskMS is the time the turn has only waited for the user's answers so far, and
+ * Asks holds these waits, as in `HistoryTurn`. AskingSince is when the current
+ * such wait started, absent when no question is open or other work runs; AskMS
+ * and Asks exclude that wait.
  */
 @Serializable
 data class HistoryRunningTurn(
     val number: Int,
     @SerialName("sectionID") val sectionID: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prompt: String? = null,
     val startedAt: Instant,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val askMs: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val asks: List<HistorySpan>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val askingSince: Instant? = null,
 )
 
@@ -4456,6 +4469,40 @@ data class HistoryTurnEstimate(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val cost: EventCost? = null,
     @SerialName("totalUSD") val totalUSD: Double,
 )
+
+/**
+ * HistoryTurnCostShare is the cost of one turn's own calls, without those of the
+ * subagents that ran until its end. Its position is that of the `HistoryTurn`.
+ */
+@Serializable
+data class HistoryTurnCostShare(
+    @SerialName("recordID") val recordID: Long,
+    val index: Long,
+    @SerialName("rootUSD") val rootUSD: Double,
+)
+
+/** HistoryCostPoint is what the root agent and its subagents had cost at a time. */
+@Serializable
+data class HistoryCostPoint(
+    val at: Instant,
+    @SerialName("rootUSD") val rootUSD: Double,
+    @SerialName("agentUSD") val agentUSD: Double,
+)
+
+/**
+ * HistoryCostTimeline is the task's cost over time, split between the root agent
+ * and its subagents. A harness such as Claude Code reports a turn's cost with
+ * that of the subagents that ran until its end, so the server splits it: calls
+ * with complete token counts cost their price, and the rest of the turn's cost
+ * belongs to the other calls.
+ *
+ * Turns holds the root agent's share of each completed turn whose cost is known;
+ * subagents spent the rest. Points holds at most 501 running totals in time
+ * order, and is empty while no cost is known. Calls that no result covers yet
+ * count at their price.
+ */
+@Serializable
+data class HistoryCostTimeline(val turns: List<HistoryTurnCostShare>, val points: List<HistoryCostPoint>)
 
 /**
  * HistoryAgentUsage totals the API calls of one subagent run, excluding those of

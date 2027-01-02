@@ -3621,6 +3621,88 @@
         }
       }
     },
+    "/api/caic/v2/tasks/{id}/history/costs/timeline": {
+      "get": {
+        "operationId": "getHistoryCostTimeline",
+        "tags": [
+          "Tasks"
+        ],
+        "description": "Returns the task's cost over time, split between the root agent and its subagents. It is mutable: running work adds cost, and estimates follow current prices. An optional generation must match the manifest bootstrap.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryCostTimeline"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "406": {
+            "description": "No offered success media type is acceptable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
+          }
+        }
+      }
+    },
     "/api/caic/v2/tasks/{id}/history/events": {
       "get": {
         "operationId": "historyEvents",
@@ -8075,6 +8157,51 @@
           "through"
         ]
       },
+      "HistoryCostPoint": {
+        "type": "object",
+        "description": "HistoryCostPoint is what the root agent and its subagents had cost at a time.",
+        "properties": {
+          "agentUSD": {
+            "type": "number",
+            "format": "double"
+          },
+          "at": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "rootUSD": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "required": [
+          "at",
+          "rootUSD",
+          "agentUSD"
+        ]
+      },
+      "HistoryCostTimeline": {
+        "type": "object",
+        "description": "HistoryCostTimeline is the task's cost over time, split between the root agent\nand its subagents. A harness such as Claude Code reports a turn's cost with\nthat of the subagents that ran until its end, so the server splits it: calls\nwith complete token counts cost their price, and the rest of the turn's cost\nbelongs to the other calls.\n\nTurns holds the root agent's share of each completed turn whose cost is known;\nsubagents spent the rest. Points holds at most 501 running totals in time\norder, and is empty while no cost is known. Calls that no result covers yet\ncount at their price.",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryCostPoint"
+            }
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryTurnCostShare"
+            }
+          }
+        },
+        "required": [
+          "turns",
+          "points"
+        ]
+      },
       "HistoryEvent": {
         "type": "object",
         "description": "HistoryEvent is an immutable normalized output; the identity is scoped to the\nprojection version and timeline generation supplied by `HistoryBootstrap`.",
@@ -8245,7 +8372,7 @@
       },
       "HistoryRunningTurn": {
         "type": "object",
-        "description": "HistoryRunningTurn is the root turn in progress: a root prompt or root\nactivity started it, and no root result has ended it yet. Number is one past\nthe last completed `HistoryTurn`, and StartedAt follows the `HistoryTurn` rules,\nso the turn keeps both when it completes. SectionID is the context it runs\nin; compaction can move it to a later one. A turn stops running when the\nharness process exits without ending it: the turn does not complete, and a\nlater root prompt or activity resumes it from the same start. AskMS is the\ntime the turn has only waited for the user's answers so far, as in\n`HistoryTurn`. AskingSince is when the current such wait started, absent when\nno question is open or other work runs; AskMS excludes that wait.",
+        "description": "HistoryRunningTurn is the root turn in progress: a root prompt or root\nactivity started it, and no root result has ended it yet. Number is one past\nthe last completed `HistoryTurn`, and StartedAt and Prompt follow the\n`HistoryTurn` rules, so the turn keeps all three when it completes. SectionID\nis the context it runs in; compaction can move it to a later one. A turn stops\nrunning when the harness process exits without ending it: the turn does not\ncomplete, and a later root prompt or activity resumes it from the same start.\nAskMS is the time the turn has only waited for the user's answers so far, and\nAsks holds these waits, as in `HistoryTurn`. AskingSince is when the current\nsuch wait started, absent when no question is open or other work runs; AskMS\nand Asks exclude that wait.",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -8255,9 +8382,18 @@
             "type": "number",
             "description": "Seconds since the Unix epoch, with millisecond precision."
           },
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySpan"
+            }
+          },
           "number": {
             "type": "integer",
             "format": "int64"
+          },
+          "prompt": {
+            "type": "string"
           },
           "sectionID": {
             "type": "string"
@@ -8350,6 +8486,24 @@
           "last"
         ]
       },
+      "HistorySpan": {
+        "type": "object",
+        "description": "HistorySpan is a period of wall-clock time.",
+        "properties": {
+          "endedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          }
+        },
+        "required": [
+          "startedAt",
+          "endedAt"
+        ]
+      },
       "HistoryStats": {
         "type": "object",
         "description": "HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.\nReplace samples sharing a timestamp: disk usage can revise the latest sample.\nThese host observations are separate from immutable raw task history.",
@@ -8401,11 +8555,17 @@
       },
       "HistoryTurn": {
         "type": "object",
-        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask\nto its answer or the result, and no other tool call, subagent, or background\ncommand runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at\nWaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.\nRow places the turn, and the background work and idle time around it.",
+        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask to\nits answer or the result, and no other tool call, subagent, or background\ncommand runs, watches aside. Asks holds these waits in order, and those\nbefore a harness exit, which a harness-reported duration and AskMS leave out.\nThe agent's own time is DurationMS minus AskMS. WaitMS is the time from At to\nthe prompt at WaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.\nPrompt is the start of the root prompt that started the turn, on one line and\ncut with \"…\". It is empty when the harness started the turn.\nRow places the turn, and the background work and idle time around it.",
         "properties": {
           "askMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySpan"
+            }
           },
           "at": {
             "type": "number",
@@ -8443,6 +8603,9 @@
           "number": {
             "type": "integer",
             "format": "int64"
+          },
+          "prompt": {
+            "type": "string"
           },
           "recordID": {
             "type": "integer",
@@ -8578,6 +8741,30 @@
           "outputTokens",
           "reasoningOutputTokens",
           "count"
+        ]
+      },
+      "HistoryTurnCostShare": {
+        "type": "object",
+        "description": "HistoryTurnCostShare is the cost of one turn's own calls, without those of the\nsubagents that ran until its end. Its position is that of the `HistoryTurn`.",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "recordID": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rootUSD": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "required": [
+          "recordID",
+          "index",
+          "rootUSD"
         ]
       },
       "HistoryTurnEstimate": {

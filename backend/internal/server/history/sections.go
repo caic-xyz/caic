@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -56,7 +57,8 @@ type sectionIndex struct {
 	// accepted; activity is output, so it accepts the prompt it follows.
 	promptPos      v2.HistoryPosition
 	promptAccepted bool
-	promptWait     int // Turn whose wait the pending prompt ended, or -1.
+	promptWait     int    // Turn whose wait the pending prompt ended, or -1.
+	promptText     string // The pending prompt's start, as [v2.HistoryTurn] reports it.
 	startAt        time.Time
 	startPos       v2.HistoryPosition
 	clock          workClock
@@ -186,6 +188,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 			}
 			if s.promptPos.RecordID == 0 {
 				s.promptPos = p
+				s.promptText = promptStart(m.UserInput.Text)
 			}
 			s.observeStart(p, m.Ts)
 			if s.waiting >= 0 {
@@ -229,7 +232,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 				duration = max(0, m.Ts-s.startAt.UnixMilli())
 				s.facts[len(s.facts)-1].duration = float64(duration) / 1000
 			}
-			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.clock.work.Metrics.LastAsked().Milliseconds(), duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
+			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, Prompt: s.turnPrompt(), StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.clock.work.Metrics.LastAsked().Milliseconds(), duration), Asks: s.clock.asks, Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
 			s.turnStarts = append(s.turnStarts, s.startPos)
 			s.waiting = len(s.turns) - 1
 			s.clearPrompt()
@@ -336,6 +339,7 @@ func (s *sectionIndex) clearPrompt() {
 	s.promptWait = -1
 	s.startAt = time.Time{}
 	s.startPos = v2.HistoryPosition{}
+	s.clock.asks = nil
 }
 
 // observeStart records the first root prompt or activity since the last result.
@@ -378,13 +382,46 @@ func (s *sectionIndex) observeTurnEnd(msg agent.Message) {
 	}
 }
 
+// turnPrompt is the start of the prompt that started the pending turn, or empty
+// when root activity did.
+func (s *sectionIndex) turnPrompt() string {
+	if s.startPos != s.promptPos {
+		return ""
+	}
+	return s.promptText
+}
+
+// maxTurnPrompt bounds the characters of a prompt in the turn metadata.
+const maxTurnPrompt = 80
+
+// promptStart returns the start of text on one line, cut with "…".
+func promptStart(text string) string {
+	var out []rune
+	space := false
+	for _, r := range text {
+		if unicode.IsSpace(r) {
+			space = len(out) > 0
+			continue
+		}
+		if space {
+			out = append(out, ' ')
+			space = false
+		}
+		if len(out) >= maxTurnPrompt {
+			return strings.TrimRight(string(out[:maxTurnPrompt-1]), " ") + "…"
+		}
+		out = append(out, r)
+	}
+	return string(out)
+}
+
 // runningTurn reports the turn in progress, if any.
 func (s *sectionIndex) runningTurn() *v2.HistoryRunningTurn {
 	if s.startPos.RecordID == 0 || s.halted {
 		return nil
 	}
 	asked, since := s.clock.work.Metrics.Asked()
-	turn := &v2.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: asked.Milliseconds()}
+	turn := &v2.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, Prompt: s.turnPrompt(), StartedAt: apidto.FromTime(s.startAt), AskMS: asked.Milliseconds(), Asks: slices.Clone(s.clock.asks)}
 	if !since.IsZero() {
 		turn.AskingSince = apidto.FromTime(since.UTC())
 	}

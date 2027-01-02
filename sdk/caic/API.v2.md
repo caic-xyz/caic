@@ -91,6 +91,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[]` |
+| GET | `/api/caic/v2/tasks/{id}/history/costs/timeline` | Returns the task's cost over time, split between the root agent and its subagents. It is mutable: running work adds cost, and estimates follow current prices. An optional generation must match the manifest bootstrap. |  | `HistoryCostTimeline` |
 | GET | `/api/caic/v2/tasks/{id}/history/agents` | Returns the token and cost totals of each subagent run, for the runs whose harness attributes usage to them. It is mutable: a running subagent adds calls, and cost estimates follow current prices. An optional generation must match the manifest bootstrap. |  | `HistoryAgentUsage[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents at work in it, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands can end after the turn, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
 | GET | `/api/caic/v2/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`), `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
@@ -2840,6 +2841,15 @@ An absent AgentID records a namespace that participates in ambiguity checks.
 | `namespace` | `string` |  | yes |
 | `agentID` | `string` |  |  |
 
+### HistorySpan
+
+HistorySpan is a period of wall-clock time.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `startedAt` | `time (seconds)` |  | yes |
+| `endedAt` | `time (seconds)` |  | yes |
+
 ### HistoryTurnRow
 
 HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
@@ -2869,14 +2879,18 @@ starting prompt before root output accepted it. A turn without any root
 prompt or activity starts at its result. At is the result. DurationMS is the
 harness-reported turn duration, else the time from StartedAt to At, as in
 the task's turn metrics. AskMS is the part of DurationMS that the turn spent
-only waiting for the user's answers: a root question is open, from its ask
-to its answer or the result, and no other tool call, subagent, or background
-command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
-WaitInput, which starts the next turn.
+only waiting for the user's answers: a root question is open, from its ask to
+its answer or the result, and no other tool call, subagent, or background
+command runs, watches aside. Asks holds these waits in order, and those
+before a harness exit, which a harness-reported duration and AskMS leave out.
+The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to
+the prompt at WaitInput, which starts the next turn.
 Effort is the root reasoning effort reported by the last init.
 ContextTokens is the root context size when the turn ended, as the task's
 context meter measures it: the native occupancy when the harness reports it,
 else the input context of the last root API call. Zero means unknown.
+Prompt is the start of the root prompt that started the turn, on one line and
+cut with "…". It is empty when the harness started the turn.
 Row places the turn, and the background work and idle time around it.
 
 | Field | Type | Description | Required |
@@ -2885,6 +2899,7 @@ Row places the turn, and the background work and idle time around it.
 | `index` | `uint32` |  | yes |
 | `number` | `int` |  | yes |
 | `sectionID` | `string` |  | yes |
+| `prompt` | `string` |  |  |
 | `startedAt` | `time (seconds)` |  | yes |
 | `at` | `time (seconds)` |  | yes |
 | `model` | `string` |  | yes |
@@ -2893,6 +2908,7 @@ Row places the turn, and the background work and idle time around it.
 | `durationMs` | `int64` |  | yes |
 | `durationAPIMs` | `int64` |  | yes |
 | `askMs` | `int64` |  |  |
+| `asks` | `HistorySpan[]` |  |  |
 | `waitInput` | `HistoryPosition` |  |  |
 | `waitMs` | `int64` |  |  |
 | `changeStat` | `EventChangeStat` |  |  |
@@ -2904,21 +2920,24 @@ Row places the turn, and the background work and idle time around it.
 
 HistoryRunningTurn is the root turn in progress: a root prompt or root
 activity started it, and no root result has ended it yet. Number is one past
-the last completed `HistoryTurn`, and StartedAt follows the `HistoryTurn` rules,
-so the turn keeps both when it completes. SectionID is the context it runs
-in; compaction can move it to a later one. A turn stops running when the
-harness process exits without ending it: the turn does not complete, and a
-later root prompt or activity resumes it from the same start. AskMS is the
-time the turn has only waited for the user's answers so far, as in
-`HistoryTurn`. AskingSince is when the current such wait started, absent when
-no question is open or other work runs; AskMS excludes that wait.
+the last completed `HistoryTurn`, and StartedAt and Prompt follow the
+`HistoryTurn` rules, so the turn keeps all three when it completes. SectionID
+is the context it runs in; compaction can move it to a later one. A turn stops
+running when the harness process exits without ending it: the turn does not
+complete, and a later root prompt or activity resumes it from the same start.
+AskMS is the time the turn has only waited for the user's answers so far, and
+Asks holds these waits, as in `HistoryTurn`. AskingSince is when the current
+such wait started, absent when no question is open or other work runs; AskMS
+and Asks exclude that wait.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `number` | `int` |  | yes |
 | `sectionID` | `string` |  | yes |
+| `prompt` | `string` |  |  |
 | `startedAt` | `time (seconds)` |  | yes |
 | `askMs` | `int64` |  |  |
+| `asks` | `HistorySpan[]` |  |  |
 | `askingSince` | `time (seconds)` |  |  |
 
 ### HistoryToolTiming
@@ -3048,6 +3067,45 @@ pricing is unknown; canonical output bytes are unchanged.
 | `model` | `string` |  |  |
 | `cost` | `EventCost` |  |  |
 | `totalUSD` | `float64` |  | yes |
+
+### HistoryTurnCostShare
+
+HistoryTurnCostShare is the cost of one turn's own calls, without those of the
+subagents that ran until its end. Its position is that of the `HistoryTurn`.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `recordID` | `uint64` |  | yes |
+| `index` | `uint32` |  | yes |
+| `rootUSD` | `float64` |  | yes |
+
+### HistoryCostPoint
+
+HistoryCostPoint is what the root agent and its subagents had cost at a time.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `at` | `time (seconds)` |  | yes |
+| `rootUSD` | `float64` |  | yes |
+| `agentUSD` | `float64` |  | yes |
+
+### HistoryCostTimeline
+
+HistoryCostTimeline is the task's cost over time, split between the root agent
+and its subagents. A harness such as Claude Code reports a turn's cost with
+that of the subagents that ran until its end, so the server splits it: calls
+with complete token counts cost their price, and the rest of the turn's cost
+belongs to the other calls.
+
+Turns holds the root agent's share of each completed turn whose cost is known;
+subagents spent the rest. Points holds at most 501 running totals in time
+order, and is empty while no cost is known. Calls that no result covers yet
+count at their price.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `turns` | `HistoryTurnCostShare[]` |  | yes |
+| `points` | `HistoryCostPoint[]` |  | yes |
 
 ### HistoryAgentUsage
 

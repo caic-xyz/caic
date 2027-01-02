@@ -133,20 +133,25 @@ type HistorySection struct {
 // prompt or activity starts at its result. At is the result. DurationMS is the
 // harness-reported turn duration, else the time from StartedAt to At, as in
 // the task's turn metrics. AskMS is the part of DurationMS that the turn spent
-// only waiting for the user's answers: a root question is open, from its ask
-// to its answer or the result, and no other tool call, subagent, or background
-// command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
-// WaitInput, which starts the next turn.
+// only waiting for the user's answers: a root question is open, from its ask to
+// its answer or the result, and no other tool call, subagent, or background
+// command runs, watches aside. Asks holds these waits in order, and those
+// before a harness exit, which a harness-reported duration and AskMS leave out.
+// The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to
+// the prompt at WaitInput, which starts the next turn.
 // Effort is the root reasoning effort reported by the last init.
 // ContextTokens is the root context size when the turn ended, as the task's
 // context meter measures it: the native occupancy when the harness reports it,
 // else the input context of the last root API call. Zero means unknown.
+// Prompt is the start of the root prompt that started the turn, on one line and
+// cut with "…". It is empty when the harness started the turn.
 // Row places the turn, and the background work and idle time around it.
 type HistoryTurn struct {
 	HistoryPosition
 
 	Number        int              `json:"number"`
 	SectionID     string           `json:"sectionID"`
+	Prompt        string           `json:"prompt,omitempty"`
 	StartedAt     apidto.Time      `json:"startedAt"`
 	At            apidto.Time      `json:"at"`
 	Model         string           `json:"model"`
@@ -155,12 +160,19 @@ type HistoryTurn struct {
 	DurationMS    int64            `json:"durationMs"`
 	DurationAPIMS int64            `json:"durationAPIMs"`
 	AskMS         int64            `json:"askMs,omitzero"`
+	Asks          []HistorySpan    `json:"asks,omitempty"`
 	WaitInput     *HistoryPosition `json:"waitInput,omitzero"`
 	WaitMS        *int64           `json:"waitMs,omitzero"`
 	ChangeStat    *EventChangeStat `json:"changeStat,omitzero"`
 	Cost          EventCost        `json:"cost,omitzero"`
 	ContextTokens int              `json:"contextTokens,omitzero"`
 	Row           HistoryTurnRow   `json:"row"`
+}
+
+// HistorySpan is a period of wall-clock time.
+type HistorySpan struct {
+	StartedAt apidto.Time `json:"startedAt"`
+	EndedAt   apidto.Time `json:"endedAt"`
 }
 
 // HistoryTurnRow is a turn's share of the task's elapsed time: from its start,
@@ -179,20 +191,23 @@ type HistoryTurnRow struct {
 
 // HistoryRunningTurn is the root turn in progress: a root prompt or root
 // activity started it, and no root result has ended it yet. Number is one past
-// the last completed [HistoryTurn], and StartedAt follows the [HistoryTurn] rules,
-// so the turn keeps both when it completes. SectionID is the context it runs
-// in; compaction can move it to a later one. A turn stops running when the
-// harness process exits without ending it: the turn does not complete, and a
-// later root prompt or activity resumes it from the same start. AskMS is the
-// time the turn has only waited for the user's answers so far, as in
-// [HistoryTurn]. AskingSince is when the current such wait started, absent when
-// no question is open or other work runs; AskMS excludes that wait.
+// the last completed [HistoryTurn], and StartedAt and Prompt follow the
+// [HistoryTurn] rules, so the turn keeps all three when it completes. SectionID
+// is the context it runs in; compaction can move it to a later one. A turn stops
+// running when the harness process exits without ending it: the turn does not
+// complete, and a later root prompt or activity resumes it from the same start.
+// AskMS is the time the turn has only waited for the user's answers so far, and
+// Asks holds these waits, as in [HistoryTurn]. AskingSince is when the current
+// such wait started, absent when no question is open or other work runs; AskMS
+// and Asks exclude that wait.
 type HistoryRunningTurn struct {
-	Number      int         `json:"number"`
-	SectionID   string      `json:"sectionID"`
-	StartedAt   apidto.Time `json:"startedAt"`
-	AskMS       int64       `json:"askMs,omitzero"`
-	AskingSince apidto.Time `json:"askingSince,omitzero"`
+	Number      int           `json:"number"`
+	SectionID   string        `json:"sectionID"`
+	Prompt      string        `json:"prompt,omitempty"`
+	StartedAt   apidto.Time   `json:"startedAt"`
+	AskMS       int64         `json:"askMs,omitzero"`
+	Asks        []HistorySpan `json:"asks,omitempty"`
+	AskingSince apidto.Time   `json:"askingSince,omitzero"`
 }
 
 // HistoryTurnSpanKind names the lane of a turn timeline span.
@@ -371,6 +386,36 @@ type HistoryAgentUsage struct {
 	TokensPartial bool          `json:"tokensPartial,omitzero"`
 	Cost          EventCost     `json:"cost,omitzero"`
 	CostPartial   bool          `json:"costPartial,omitzero"`
+}
+
+// HistoryCostTimeline is the task's cost over time, split between the root agent
+// and its subagents. A harness such as Claude Code reports a turn's cost with
+// that of the subagents that ran until its end, so the server splits it: calls
+// with complete token counts cost their price, and the rest of the turn's cost
+// belongs to the other calls.
+//
+// Turns holds the root agent's share of each completed turn whose cost is known;
+// subagents spent the rest. Points holds at most 501 running totals in time
+// order, and is empty while no cost is known. Calls that no result covers yet
+// count at their price.
+type HistoryCostTimeline struct {
+	Turns  []HistoryTurnCostShare `json:"turns"`
+	Points []HistoryCostPoint     `json:"points"`
+}
+
+// HistoryTurnCostShare is the cost of one turn's own calls, without those of the
+// subagents that ran until its end. Its position is that of the [HistoryTurn].
+type HistoryTurnCostShare struct {
+	HistoryPosition
+
+	RootUSD float64 `json:"rootUSD"`
+}
+
+// HistoryCostPoint is what the root agent and its subagents had cost at a time.
+type HistoryCostPoint struct {
+	At       apidto.Time `json:"at"`
+	RootUSD  float64     `json:"rootUSD"`
+	AgentUSD float64     `json:"agentUSD"`
 }
 
 // HistoryToolTiming aggregates completed tools across root and child actors.

@@ -154,7 +154,7 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(3_000, prompt()), at(4_000, use("a", "Bash", &root)))
-		want := &v2.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apidto.FromTime(time.UnixMilli(3_000).UTC())}
+		want := &v2.HistoryRunningTurn{Number: 2, SectionID: "1", Prompt: "go", StartedAt: apidto.FromTime(time.UnixMilli(3_000).UTC())}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("running = %+v, want %+v", r, want)
 		}
@@ -209,9 +209,16 @@ func testRunningTurn(t *testing.T) {
 		// Minimized from a task log: Claude asks through AskUserQuestion, the
 		// turn stays open, and the answer arrives as the question's tool result.
 		ask := func(id string) *agent.AskMessage { return &agent.AskMessage{ToolUseID: id} }
+		asks := func(ms ...int64) []v2.HistorySpan {
+			var out []v2.HistorySpan
+			for pair := range slices.Chunk(ms, 2) {
+				out = append(out, v2.HistorySpan{StartedAt: apidto.UnixMilli(pair[0]), EndedAt: apidto.UnixMilli(pair[1])})
+			}
+			return out
+		}
 		f := newLiveTimeline(t)
 		f.add(at(1_000, prompt()), at(2_000, ask("q")))
-		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskingSince: apidto.UnixMilli(2_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000), AskingSince: apidto.UnixMilli(2_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("asking: running = %+v, want %+v", r, want)
 		}
@@ -226,7 +233,7 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(6_000, done("q", &root)), at(6_500, ask("late")))
-		want = &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskMS: 4_000}
+		want = &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000), AskMS: 4_000, Asks: asks(2_000, 6_000)}
 		want.AskingSince = apidto.UnixMilli(6_500)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("answered: running = %+v, want %+v", r, want)
@@ -237,8 +244,8 @@ func testRunningTurn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if turn := meta.Turns[0]; turn.DurationMS != 6_000 || turn.AskMS != 4_500 {
-			t.Fatalf("completed: duration = %d, ask = %d; want 6000, 4500", turn.DurationMS, turn.AskMS)
+		if turn := meta.Turns[0]; turn.DurationMS != 6_000 || turn.AskMS != 4_500 || !slices.Equal(turn.Asks, asks(2_000, 6_000, 6_500, 7_000)) {
+			t.Fatalf("completed: duration = %d, ask = %d, asks = %v; want 6000, 4500", turn.DurationMS, turn.AskMS, turn.Asks)
 		}
 		// The context's duration leaves out the same waits.
 		if section := sections[0]; section.DurationMS != 6_000 || section.AskMS != 4_500 {
@@ -263,7 +270,7 @@ func testRunningTurn(t *testing.T) {
 			at(2_000, agent.InputDeliveryStarted(), prompt()), at(2_500, agent.InputDeliveryFailed(errors.New("closed"))),
 			at(3_000, &agent.TextMessage{Text: "working"}),
 		)
-		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("running = %+v, want %+v", r, want)
 		}
@@ -275,7 +282,7 @@ func testRunningTurn(t *testing.T) {
 		f := newLiveTimeline(t)
 		spawned := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", ToolUseID: "bg", Status: agent.NativeSubagentStatusRunning, Background: true}}
 		f.add(at(1_000, prompt()), at(2_000, use("bg", "Agent", &root), spawned), at(2_500, done("bg", &root)), at(3_000, &agent.AskMessage{ToolUseID: "q"}))
-		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("subagent working: running = %+v, want %+v", r, want)
 		}
@@ -371,7 +378,7 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after exit: err = %v, want ErrUnknownTurn", err)
 		}
 		f.add(at(5_000, prompt()))
-		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", Prompt: "go", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("resumed: running = %+v, want %+v", r, want)
 		}

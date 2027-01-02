@@ -610,6 +610,7 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("GET /tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}", hh.handleHistoryActivity)
 	m.HandleFunc("GET /tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}", hh.handleHistorySetup)
 	m.HandleFunc("GET /tasks/{id}/history/costs", hh.handleHistoryCosts)
+	m.HandleFunc("GET /tasks/{id}/history/costs/timeline", hh.handleHistoryCostTimeline)
 	m.HandleFunc("GET /tasks/{id}/history/agents", hh.handleHistoryAgentUsage)
 	m.HandleFunc("GET /tasks/{id}/history/turns/{n}", hh.handleHistoryTurn)
 	m.HandleFunc("GET /tasks/{id}/history/events", hh.handleHistoryEvents)
