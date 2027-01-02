@@ -238,21 +238,8 @@
   color: var(--color-text-tertiary);
 }
 
-.spans {
-  margin-top: 0.4rem;
-  font-size: 0.68rem;
-  color: var(--color-text-secondary);
-}
-
-.spans summary {
-  width: fit-content;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-}
-
 .spanTable {
-  max-height: 14rem;
-  margin-top: 0.3rem;
+  margin-top: 0.4rem;
 }
 
 /* The item column takes the width the others leave and truncates its names;

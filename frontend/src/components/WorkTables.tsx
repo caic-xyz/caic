@@ -75,7 +75,7 @@ export function RunsTable(props: {
   const showCompactions = () => runs().some((run) => (usageOf(run)?.compactedAt ?? []).length > 0);
   const busy = () => (props.updating ? "true" : undefined);
   return (
-    <Table label="Subagent runs" class={styles.table}>
+    <Table label="Subagent runs" short class={styles.table}>
       <thead>
         <tr>
           <th scope="col" data-align="text">
@@ -159,7 +159,7 @@ function TurnsTable(props: {
   const split = () => props.work.runs.length > 0;
   const busy = () => (props.updating ? "true" : undefined);
   return (
-    <Table label="Turns" class={`${styles.table} ${styles.turns}`}>
+    <Table label="Turns" short class={`${styles.table} ${styles.turns}`}>
       <thead>
         <tr>
           <th scope="col" data-align="text">

@@ -1,12 +1,12 @@
-// ChartDataTable renders a chart's text alternative, inline or behind a disclosure.
+// ChartDataTable lists the exact values behind a chart.
 
 import { Index } from "solid-js";
 
 import styles from "./ChartDataTable.module.css";
 import Table from "./Table";
 
-interface DataTableProps {
-  regionLabel: string;
+export default function ChartDataTable(props: {
+  label: string;
   columns: readonly string[];
   rows: readonly (readonly string[])[];
   // textColumns lists the indexes of columns holding text, which read from the
@@ -14,15 +14,10 @@ interface DataTableProps {
   textColumns?: readonly number[];
   // updatingColumns lists the indexes of columns whose values are refreshing.
   updatingColumns?: readonly number[];
-  // fit sizes the table to its columns for a pane narrower than its panel.
-  fit?: boolean;
-  class?: string;
-}
-
-export function DataTable(props: DataTableProps) {
+}) {
   const align = (i: number) => (props.textColumns?.includes(i) ? "text" : undefined);
   return (
-    <Table class={props.class} dense fit={props.fit} label={props.regionLabel}>
+    <Table class={styles.table} dense short label={props.label}>
       <thead>
         <tr>
           <Index each={props.columns}>
@@ -54,25 +49,5 @@ export function DataTable(props: DataTableProps) {
         </Index>
       </tbody>
     </Table>
-  );
-}
-
-export default function ChartDataTable(
-  props: DataTableProps & {
-    caption: string;
-  },
-) {
-  return (
-    <details class={`${styles.details} ${props.class ?? ""}`}>
-      <summary>{`${props.caption} (${props.rows.length})`}</summary>
-      <DataTable
-        class={styles.collapsed}
-        columns={props.columns}
-        regionLabel={props.regionLabel}
-        rows={props.rows}
-        textColumns={props.textColumns}
-        updatingColumns={props.updatingColumns}
-      />
-    </details>
   );
 }

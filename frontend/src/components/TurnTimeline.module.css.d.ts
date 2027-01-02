@@ -21,7 +21,6 @@ declare const classes: {
   readonly "row": string;
   readonly "span": string;
   readonly "spanTable": string;
-  readonly "spans": string;
   readonly "tick": string;
   readonly "timeline": string;
   readonly "title": string;

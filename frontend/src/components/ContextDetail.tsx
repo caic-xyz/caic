@@ -261,8 +261,7 @@ export default function ContextDetail(props: {
               {growthSummary()}
             </p>
             <ChartDataTable
-              caption="Turns in this context"
-              regionLabel="Turns in this context"
+              label="Turns in this context"
               columns={growthColumns}
               rows={growthRows()}
               updatingColumns={props.costUpdating ? [growthColumns.indexOf("Cost")] : undefined}

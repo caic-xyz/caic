@@ -1,24 +1,5 @@
-/* Styles for a chart's collapsed text alternative table. */
+/* Styles for the table of a chart's exact values. */
 
-.details {
-  font-size: 0.68rem;
-  color: var(--color-text-secondary);
-}
-
-.details summary {
-  width: fit-content;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-}
-
-/* A disclosure keeps its table short and its header in place while scrolling. */
-.collapsed {
-  max-height: 12rem;
-  margin-top: 0.3rem;
-}
-
-.collapsed thead th {
-  position: sticky;
-  top: 0;
-  background: var(--color-bg-elevated);
+.table {
+  margin-top: 0.4rem;
 }

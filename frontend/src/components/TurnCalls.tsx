@@ -284,8 +284,7 @@ export default function TurnCalls(props: {
           )}
         </Show>
         <ChartDataTable
-          caption="Call tokens"
-          regionLabel="Call tokens"
+          label="Call tokens"
           columns={columns}
           textColumns={textColumns}
           updatingColumns={props.costUpdating ? costColumns : undefined}

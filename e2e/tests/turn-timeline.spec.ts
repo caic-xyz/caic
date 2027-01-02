@@ -84,7 +84,6 @@ async function expectCallsAndTools(pane: Locator, path: string) {
   );
   expect(labels.map((label) => label.text)).toEqual(["1", "5", "10", "15", "20", "25", "29"]);
   for (const [i, label] of labels.slice(1).entries()) expect(label.left).toBeGreaterThan(labels[i]?.right ?? 0);
-  await calls.getByText(/^Call tokens \(29\)$/).click();
   const table = calls.getByRole("region", { name: "Call tokens" });
   await expect(table.getByRole("row")).toHaveCount(30);
   await expect(table.getByRole("row").nth(1)).toContainText("~$");
@@ -98,7 +97,6 @@ async function expectCallsAndTools(pane: Locator, path: string) {
   await calls.page().screenshot({ path });
   await tools.scrollIntoViewIfNeeded();
   await calls.page().screenshot({ path: path.replace("turn-calls-", "turn-tools-") });
-  await calls.getByText(/^Call tokens/).click();
 }
 
 async function settledTask(api: APIClient, prompt: string, turns: number): Promise<string> {
@@ -241,7 +239,6 @@ for (const width of [1280, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`turn-calls-empty-${width}.png`) });
 
     // The exact values stay available as text.
-    await timeline.getByText(/^Timeline spans \(\d+\)$/).click();
     const table = timeline.getByRole("region", { name: "Timeline spans" });
     await expect(table.getByRole("row").nth(1)).toBeVisible();
     // Every column fits the pane without scrolling the table sideways.
@@ -362,7 +359,6 @@ for (const width of [1280, 390]) {
     await expectContained(page);
     await resources.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`turn-resources-${width}.png`) });
-    await resources.getByText("Resource samples (5)").click();
     const table = resources.getByRole("region", { name: "Resource samples in this turn" });
     await expect(table.getByRole("row")).toHaveCount(6);
     expect(await table.evaluate((wrap) => wrap.scrollWidth <= wrap.clientWidth)).toBe(true);

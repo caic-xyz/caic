@@ -23,6 +23,17 @@
   font-size: 0.68rem;
 }
 
+/* A short table keeps its header and its sideways scrollbar in reach. Its
+   height follows from the rows below: the edge cuts one in half to show that
+   more follow. */
+.short {
+  max-height: 16.75rem;
+}
+
+.shortDense {
+  max-height: 12.5rem;
+}
+
 /* A table fits its columns instead of its panel. */
 .fit {
   width: auto;

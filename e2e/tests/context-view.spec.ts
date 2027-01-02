@@ -85,7 +85,6 @@ for (const width of [1280, 390]) {
     const growth = detail.getByTestId("context-growth");
     await expect(growth.getByTestId("context-growth-turn")).toHaveCount(1);
     await expect(growth).toContainText("45kt after turn 1");
-    await growth.getByText("Turns in this context (1)").click();
     await expect(growth.getByRole("region", { name: "Turns in this context" }).getByRole("row").nth(1)).toContainText(
       "45,000",
     );

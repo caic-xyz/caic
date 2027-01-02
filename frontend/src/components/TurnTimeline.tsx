@@ -226,6 +226,12 @@ export default function TurnTimeline(props: {
     ),
   );
   const lanes = () => view.lanes;
+  // The table reads as a log of the turn, across the lanes.
+  const log = createMemo(() =>
+    lanes()
+      .flatMap((lane) => lane.spans)
+      .toSorted((a, b) => a.span.startMs - b.span.startMs),
+  );
   const step = () => durationTickStep(duration(), 5);
   // The end label and room for one tick label own the last stretch of the
   // axis, as a share of its width.
@@ -420,9 +426,8 @@ export default function TurnTimeline(props: {
           .
         </p>
       </Show>
-      <details class={styles.spans}>
-        <summary>Timeline spans ({props.timeline.spans?.length ?? 0})</summary>
-        <Table label="Timeline spans" dense class={styles.spanTable}>
+      <Show when={log().length > 0}>
+        <Table label="Timeline spans" dense short class={styles.spanTable}>
           <thead>
             <tr>
               <th scope="col">Lane</th>
@@ -434,7 +439,7 @@ export default function TurnTimeline(props: {
             </tr>
           </thead>
           <tbody>
-            <For each={lanes().flatMap((lane) => lane.spans)}>
+            <For each={log()}>
               {(item) => (
                 <tr>
                   <td>{laneNames[item.lane]}</td>
@@ -459,7 +464,7 @@ export default function TurnTimeline(props: {
             </For>
           </tbody>
         </Table>
-      </details>
+      </Show>
     </figure>
   );
 }

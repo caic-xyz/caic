@@ -50,8 +50,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `CameraCapture.module.css`: Styles for the CameraCapture dialog.
 - `CameraCapture.test.tsx`: Tests camera permission and Blob capture completion after dialog disposal.
 - `CameraCapture.tsx`: Camera capture dialog: opens webcam, lets user take a photo, returns a Blob, and releases delayed camera streams.
-- `ChartDataTable.module.css`: Styles for a chart's collapsed text alternative table.
-- `ChartDataTable.tsx`: ChartDataTable renders a chart's text alternative, inline or behind a disclosure.
+- `ChartDataTable.module.css`: Styles for the table of a chart's exact values.
+- `ChartDataTable.tsx`: ChartDataTable lists the exact values behind a chart.
 - `CompactionLine.module.css`: The dashed rule of a compaction and its legend.
 - `CompactionLine.tsx`: CompactionLine marks a context compaction as a vertical dashed rule across a turn chart, and CompactionNote is the chart's legend for the rules.
 - `ContextDetail.module.css`: Styles for one context's Performance view: context stepper, summary, end reason, the strip lane's per-turn context against the window and compaction level, its legend, and totals.

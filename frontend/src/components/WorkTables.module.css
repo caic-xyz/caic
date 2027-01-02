@@ -11,12 +11,6 @@
   display: none;
 }
 
-/* A long table scrolls inside itself, which keeps its header and its sideways
-   scrollbar in reach. The edge cuts a row in half to show that more follow. */
-.table {
-  max-height: 16.75rem;
-}
-
 /* The name takes the width that the figures leave. */
 .table td.name {
   width: 100%;

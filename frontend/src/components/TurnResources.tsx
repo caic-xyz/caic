@@ -84,12 +84,7 @@ export default function TurnResources(props: {
             )}
           </For>
         </div>
-        <ChartDataTable
-          caption="Resource samples"
-          regionLabel="Resource samples in this turn"
-          columns={columns}
-          rows={rows()}
-        />
+        <ChartDataTable label="Resource samples in this turn" columns={columns} rows={rows()} />
       </div>
     </Show>
   );

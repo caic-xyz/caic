@@ -130,6 +130,17 @@ describe("TurnTimeline", () => {
       "Not shown: 3 shorter tool calls (0:02 in total).",
     );
     const table = within(screen.getByRole("region", { name: "Timeline spans" }));
+    // The spans of every lane read in the order in which they started.
+    expect(table.getAllByRole("button").map((item) => item.textContent)).toEqual([
+      "Model time",
+      "Bash go test",
+      "explore",
+      "Read",
+      "Model time",
+      "Bash",
+      "npm run dev",
+      "Edit",
+    ]);
     const row = table.getByRole("button", { name: "npm run dev" }).closest("tr");
     expect(row).toHaveTextContent("Backgroundnpm run dev35.000 s3,660.000 s (after the turn)");
   });

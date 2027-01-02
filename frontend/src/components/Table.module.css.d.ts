@@ -3,6 +3,8 @@ declare const classes: {
   readonly "dense": string;
   readonly "fit": string;
   readonly "labels": string;
+  readonly "short": string;
+  readonly "shortDense": string;
   readonly "table": string;
   readonly "wrap": string;
 };
