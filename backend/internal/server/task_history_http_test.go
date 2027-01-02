@@ -1814,11 +1814,13 @@ func TestHistoryProcessRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The child is killed, so it does not remove its own temporary directories.
+	childTemp := t.TempDir()
 	start := func(address string) (string, func()) {
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 		cmd := exec.CommandContext(ctx, executable, "-test.run=^TestHistoryProcessRestart$")
-		cmd.Env = append(os.Environ(), "CAIC_HISTORY_RESTART_LOG="+path, "CAIC_HISTORY_RESTART_ADDR="+address)
+		cmd.Env = append(os.Environ(), "CAIC_HISTORY_RESTART_LOG="+path, "CAIC_HISTORY_RESTART_ADDR="+address, "TMPDIR="+childTemp)
 		output, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
